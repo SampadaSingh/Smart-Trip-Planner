@@ -1,0 +1,559 @@
+SMART TRIP PLANNER DATABASE REVIEW
+Total tables: 40
+
+========== admin_activity_logs ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+admin_user_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+action | varchar(100) | Nullable: NO | Key: 
+entity_type | varchar(100) | Nullable: NO | Key: 
+entity_id | bigint(20) unsigned | Nullable: YES | Key: 
+description | text | Nullable: YES | Key: 
+created_at | timestamp | Nullable: NO | Key: 
+FK: admin_user_id -> users.id
+
+========== algorithm_runs ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+trip_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+itinerary_version_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+algorithm_name | enum('weighted_scoring','tsp_2opt','dijkstra','scheduler','replanning') | Nullable: NO | Key: 
+input_summary_json | longtext | Nullable: YES | Key: 
+output_summary_json | longtext | Nullable: YES | Key: 
+initial_cost | decimal(12,3) | Nullable: YES | Key: 
+final_cost | decimal(12,3) | Nullable: YES | Key: 
+execution_time_ms | int(10) unsigned | Nullable: YES | Key: 
+iterations_or_swaps | int(10) unsigned | Nullable: YES | Key: 
+status | enum('success','failed','partial') | Nullable: NO | Key: 
+created_at | timestamp | Nullable: NO | Key: 
+FK: itinerary_version_id -> itinerary_versions.id
+FK: trip_id -> trips.id
+
+========== attraction_categories ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+name | varchar(100) | Nullable: NO | Key: UNI
+slug | varchar(120) | Nullable: NO | Key: UNI
+description | text | Nullable: YES | Key: 
+is_active | tinyint(1) | Nullable: NO | Key: 
+created_at | timestamp | Nullable: YES | Key: 
+updated_at | timestamp | Nullable: YES | Key: 
+
+========== attraction_date_exceptions ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+attraction_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+exception_date | date | Nullable: NO | Key: 
+is_closed | tinyint(1) | Nullable: NO | Key: 
+opens_at | time | Nullable: YES | Key: 
+closes_at | time | Nullable: YES | Key: 
+reason | varchar(255) | Nullable: YES | Key: 
+source_url | varchar(500) | Nullable: YES | Key: 
+verified_at | date | Nullable: YES | Key: 
+FK: attraction_id -> attractions.id
+
+========== attraction_opening_hours ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+attraction_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+day_of_week | tinyint(3) unsigned | Nullable: NO | Key: 
+opens_at | time | Nullable: YES | Key: 
+closes_at | time | Nullable: YES | Key: 
+is_closed | tinyint(1) | Nullable: NO | Key: 
+notes | varchar(255) | Nullable: YES | Key: 
+FK: attraction_id -> attractions.id
+
+========== attraction_tags ==========
+attraction_id | bigint(20) unsigned | Nullable: NO | Key: PRI
+tag_id | bigint(20) unsigned | Nullable: NO | Key: PRI
+FK: attraction_id -> attractions.id
+FK: tag_id -> interest_tags.id
+
+========== attractions ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+destination_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+category_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+name | varchar(180) | Nullable: NO | Key: 
+slug | varchar(200) | Nullable: NO | Key: 
+place_type | varchar(80) | Nullable: NO | Key: MUL
+description | text | Nullable: YES | Key: 
+latitude | decimal(10,7) | Nullable: YES | Key: 
+longitude | decimal(10,7) | Nullable: YES | Key: 
+estimated_visit_minutes | smallint(5) unsigned | Nullable: YES | Key: 
+entrance_fee | decimal(10,2) | Nullable: YES | Key: 
+fee_currency | char(3) | Nullable: NO | Key: 
+indoor_outdoor | varchar(20) | Nullable: YES | Key: 
+difficulty_level | varchar(30) | Nullable: YES | Key: 
+osm_type | varchar(20) | Nullable: YES | Key: MUL
+osm_id | bigint(20) unsigned | Nullable: YES | Key: 
+source_provider | varchar(30) | Nullable: NO | Key: 
+source_url | varchar(500) | Nullable: YES | Key: 
+osm_tags | longtext | Nullable: YES | Key: 
+last_synced_at | timestamp | Nullable: YES | Key: 
+data_source | varchar(30) | Nullable: NO | Key: 
+verification_status | varchar(30) | Nullable: NO | Key: MUL
+is_active | tinyint(1) | Nullable: NO | Key: 
+created_at | timestamp | Nullable: YES | Key: 
+updated_at | timestamp | Nullable: YES | Key: 
+quality_score | decimal(5,2) | Nullable: YES | Key: 
+popularity_score | decimal(5,2) | Nullable: YES | Key: 
+accessibility_notes | text | Nullable: YES | Key: 
+seasonal_notes | text | Nullable: YES | Key: 
+image_path | varchar(255) | Nullable: YES | Key: 
+source_name | varchar(180) | Nullable: YES | Key: 
+last_verified_at | date | Nullable: YES | Key: 
+FK: category_id -> attraction_categories.id
+FK: destination_id -> destinations.id
+
+========== cache ==========
+key | varchar(255) | Nullable: NO | Key: PRI
+value | mediumtext | Nullable: NO | Key: 
+expiration | int(11) | Nullable: NO | Key: 
+
+========== cache_locks ==========
+key | varchar(255) | Nullable: NO | Key: PRI
+owner | varchar(255) | Nullable: NO | Key: 
+expiration | int(11) | Nullable: NO | Key: 
+
+========== destinations ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+parent_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+name | varchar(150) | Nullable: NO | Key: 
+slug | varchar(180) | Nullable: NO | Key: UNI
+destination_type | varchar(30) | Nullable: NO | Key: MUL
+country_code | char(2) | Nullable: NO | Key: 
+province | varchar(100) | Nullable: YES | Key: MUL
+district | varchar(100) | Nullable: YES | Key: 
+latitude | decimal(10,7) | Nullable: YES | Key: 
+longitude | decimal(10,7) | Nullable: YES | Key: 
+verification_source | varchar(255) | Nullable: YES | Key: 
+verified_at | timestamp | Nullable: YES | Key: 
+is_active | tinyint(1) | Nullable: NO | Key: 
+created_at | timestamp | Nullable: YES | Key: 
+updated_at | timestamp | Nullable: YES | Key: 
+description | text | Nullable: YES | Key: 
+hero_image | varchar(255) | Nullable: YES | Key: 
+best_season_notes | text | Nullable: YES | Key: 
+source_url | varchar(500) | Nullable: YES | Key: 
+FK: parent_id -> destinations.id
+
+========== expense_estimates ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+itinerary_version_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+itinerary_day_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+category | enum('intercity_transport','local_transport','entrance_fee','activity','food','accommodation','permit','guide','miscellaneous') | Nullable: NO | Key: 
+description | varchar(255) | Nullable: YES | Key: 
+quantity | decimal(10,2) | Nullable: NO | Key: 
+unit_cost | decimal(10,2) | Nullable: NO | Key: 
+total_cost | decimal(12,2) | Nullable: NO | Key: 
+currency | char(3) | Nullable: NO | Key: 
+estimate_source | varchar(180) | Nullable: YES | Key: 
+is_assumption | tinyint(1) | Nullable: NO | Key: 
+created_at | timestamp | Nullable: NO | Key: 
+FK: itinerary_day_id -> itinerary_days.id
+FK: itinerary_version_id -> itinerary_versions.id
+
+========== expense_records ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+trip_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+user_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+itinerary_stop_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+expense_date | date | Nullable: NO | Key: 
+category | enum('transport','food','accommodation','entrance_fee','activity','permit','guide','miscellaneous') | Nullable: NO | Key: 
+description | varchar(255) | Nullable: YES | Key: 
+amount | decimal(12,2) | Nullable: NO | Key: 
+currency | char(3) | Nullable: NO | Key: 
+created_at | timestamp | Nullable: YES | Key: 
+updated_at | timestamp | Nullable: YES | Key: 
+FK: itinerary_stop_id -> itinerary_stops.id
+FK: trip_id -> trips.id
+FK: user_id -> users.id
+
+========== failed_jobs ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+uuid | varchar(255) | Nullable: NO | Key: UNI
+connection | text | Nullable: NO | Key: 
+queue | text | Nullable: NO | Key: 
+payload | longtext | Nullable: NO | Key: 
+exception | longtext | Nullable: NO | Key: 
+failed_at | timestamp | Nullable: NO | Key: 
+
+========== graph_edges ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+from_node_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+to_node_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+transport_mode_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+segment_type | enum('road_vehicle','urban_walk','trek_access','trek_stage','local_exploration') | Nullable: NO | Key: MUL
+distance_km | decimal(10,3) | Nullable: YES | Key: 
+duration_minutes | decimal(10,2) | Nullable: YES | Key: 
+estimated_cost | decimal(10,2) | Nullable: YES | Key: 
+currency | char(3) | Nullable: NO | Key: 
+is_bidirectional | tinyint(1) | Nullable: NO | Key: 
+geometry_json | longtext | Nullable: YES | Key: 
+source_name | varchar(180) | Nullable: YES | Key: 
+source_url | varchar(500) | Nullable: YES | Key: 
+last_verified_at | date | Nullable: YES | Key: 
+is_active | tinyint(1) | Nullable: NO | Key: MUL
+created_at | timestamp | Nullable: YES | Key: 
+updated_at | timestamp | Nullable: YES | Key: 
+FK: from_node_id -> graph_nodes.id
+FK: to_node_id -> graph_nodes.id
+FK: transport_mode_id -> transport_modes.id
+
+========== graph_nodes ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+attraction_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+destination_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+node_name | varchar(180) | Nullable: NO | Key: 
+node_type | enum('attraction','transport_hub','trailhead','village','viewpoint','other') | Nullable: NO | Key: MUL
+latitude | decimal(10,7) | Nullable: YES | Key: 
+longitude | decimal(10,7) | Nullable: YES | Key: 
+is_active | tinyint(1) | Nullable: NO | Key: MUL
+created_at | timestamp | Nullable: YES | Key: 
+updated_at | timestamp | Nullable: YES | Key: 
+FK: attraction_id -> attractions.id
+FK: destination_id -> destinations.id
+
+========== interest_tags ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+name | varchar(100) | Nullable: NO | Key: UNI
+slug | varchar(120) | Nullable: NO | Key: UNI
+description | text | Nullable: YES | Key: 
+is_active | tinyint(1) | Nullable: NO | Key: 
+created_at | timestamp | Nullable: YES | Key: 
+updated_at | timestamp | Nullable: YES | Key: 
+
+========== itinerary_days ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+itinerary_version_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+day_number | smallint(5) unsigned | Nullable: NO | Key: 
+itinerary_date | date | Nullable: NO | Key: 
+day_type | enum('travel','sightseeing','rest','trek_stage','mixed') | Nullable: NO | Key: 
+title | varchar(180) | Nullable: YES | Key: 
+start_time | time | Nullable: YES | Key: 
+end_time | time | Nullable: YES | Key: 
+estimated_cost | decimal(10,2) | Nullable: YES | Key: 
+notes | text | Nullable: YES | Key: 
+FK: itinerary_version_id -> itinerary_versions.id
+
+========== itinerary_route_segments ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+itinerary_version_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+from_stop_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+to_stop_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+segment_type | enum('road_vehicle','urban_walk','trek_access','trek_stage','local_exploration') | Nullable: NO | Key: 
+distance_km | decimal(10,3) | Nullable: YES | Key: 
+duration_minutes | decimal(8,2) | Nullable: YES | Key: 
+estimated_cost | decimal(10,2) | Nullable: YES | Key: 
+geometry_json | longtext | Nullable: YES | Key: 
+routing_provider | varchar(100) | Nullable: YES | Key: 
+routing_profile | varchar(100) | Nullable: YES | Key: 
+retrieved_at | datetime | Nullable: YES | Key: 
+route_status | enum('available','estimated','unavailable','stale') | Nullable: NO | Key: 
+notes | varchar(500) | Nullable: YES | Key: 
+FK: from_stop_id -> itinerary_stops.id
+FK: itinerary_version_id -> itinerary_versions.id
+FK: to_stop_id -> itinerary_stops.id
+
+========== itinerary_stops ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+itinerary_day_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+attraction_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+trekking_stage_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+stop_order | smallint(5) unsigned | Nullable: NO | Key: 
+stop_type | enum('attraction','meal','rest','transport','overnight','trek_stage','custom') | Nullable: NO | Key: 
+title_override | varchar(180) | Nullable: YES | Key: 
+planned_arrival | datetime | Nullable: YES | Key: 
+planned_departure | datetime | Nullable: YES | Key: 
+visit_duration_minutes | smallint(5) unsigned | Nullable: YES | Key: 
+travel_from_previous_minutes | decimal(8,2) | Nullable: YES | Key: 
+travel_distance_from_previous_km | decimal(10,3) | Nullable: YES | Key: 
+transport_mode_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+estimated_cost | decimal(10,2) | Nullable: YES | Key: 
+status | enum('planned','in_progress','completed','skipped','unavailable') | Nullable: NO | Key: MUL
+is_optional | tinyint(1) | Nullable: NO | Key: 
+notes | text | Nullable: YES | Key: 
+created_at | timestamp | Nullable: YES | Key: 
+updated_at | timestamp | Nullable: YES | Key: 
+FK: attraction_id -> attractions.id
+FK: itinerary_day_id -> itinerary_days.id
+FK: transport_mode_id -> transport_modes.id
+FK: trekking_stage_id -> trekking_stages.id
+
+========== itinerary_versions ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+trip_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+version_number | int(10) unsigned | Nullable: NO | Key: 
+version_reason | enum('initial','manual_edit','replan','regenerated','demo') | Nullable: NO | Key: 
+status | enum('draft','active','superseded') | Nullable: NO | Key: 
+total_estimated_cost | decimal(12,2) | Nullable: YES | Key: 
+currency | char(3) | Nullable: NO | Key: 
+total_travel_minutes | int(10) unsigned | Nullable: YES | Key: 
+total_distance_km | decimal(10,2) | Nullable: YES | Key: 
+algorithm_summary_json | longtext | Nullable: YES | Key: 
+feasibility_summary | text | Nullable: YES | Key: 
+created_by_user_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+created_at | timestamp | Nullable: NO | Key: 
+FK: created_by_user_id -> users.id
+FK: trip_id -> trips.id
+
+========== job_batches ==========
+id | varchar(255) | Nullable: NO | Key: PRI
+name | varchar(255) | Nullable: NO | Key: 
+total_jobs | int(11) | Nullable: NO | Key: 
+pending_jobs | int(11) | Nullable: NO | Key: 
+failed_jobs | int(11) | Nullable: NO | Key: 
+failed_job_ids | longtext | Nullable: NO | Key: 
+options | mediumtext | Nullable: YES | Key: 
+cancelled_at | int(11) | Nullable: YES | Key: 
+created_at | int(11) | Nullable: NO | Key: 
+finished_at | int(11) | Nullable: YES | Key: 
+
+========== jobs ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+queue | varchar(255) | Nullable: NO | Key: MUL
+payload | longtext | Nullable: NO | Key: 
+attempts | tinyint(3) unsigned | Nullable: NO | Key: 
+reserved_at | int(10) unsigned | Nullable: YES | Key: 
+available_at | int(10) unsigned | Nullable: NO | Key: 
+created_at | int(10) unsigned | Nullable: NO | Key: 
+
+========== migrations ==========
+id | int(10) unsigned | Nullable: NO | Key: PRI
+migration | varchar(255) | Nullable: NO | Key: 
+batch | int(11) | Nullable: NO | Key: 
+
+========== occasion_events ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+destination_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+name | varchar(180) | Nullable: NO | Key: 
+event_type | enum('public_holiday','festival','local_event','seasonal_event','personal_reminder') | Nullable: NO | Key: 
+start_date | date | Nullable: NO | Key: MUL
+end_date | date | Nullable: NO | Key: 
+description | text | Nullable: YES | Key: 
+source_name | varchar(180) | Nullable: YES | Key: 
+source_url | varchar(500) | Nullable: YES | Key: 
+last_verified_at | date | Nullable: YES | Key: 
+confidence_status | enum('verified','needs_review','unverified') | Nullable: NO | Key: 
+is_visible | tinyint(1) | Nullable: NO | Key: 
+created_by_user_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+created_at | timestamp | Nullable: YES | Key: 
+updated_at | timestamp | Nullable: YES | Key: 
+FK: created_by_user_id -> users.id
+FK: destination_id -> destinations.id
+
+========== password_reset_tokens ==========
+email | varchar(255) | Nullable: NO | Key: PRI
+token | varchar(255) | Nullable: NO | Key: 
+created_at | timestamp | Nullable: YES | Key: 
+
+========== saved_places ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+user_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+attraction_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+created_at | timestamp | Nullable: NO | Key: 
+FK: attraction_id -> attractions.id
+FK: user_id -> users.id
+
+========== sessions ==========
+id | varchar(255) | Nullable: NO | Key: PRI
+user_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+ip_address | varchar(45) | Nullable: YES | Key: 
+user_agent | text | Nullable: YES | Key: 
+payload | longtext | Nullable: NO | Key: 
+last_activity | int(11) | Nullable: NO | Key: MUL
+
+========== transport_modes ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+name | varchar(100) | Nullable: NO | Key: UNI
+mode_code | varchar(50) | Nullable: NO | Key: UNI
+description | varchar(255) | Nullable: YES | Key: 
+is_active | tinyint(1) | Nullable: NO | Key: MUL
+created_at | timestamp | Nullable: YES | Key: 
+updated_at | timestamp | Nullable: YES | Key: 
+
+========== transport_rates ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+transport_mode_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+destination_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+rate_method | enum('fixed','per_km','base_plus_per_km','per_person') | Nullable: NO | Key: 
+base_fare | decimal(10,2) | Nullable: NO | Key: 
+rate_per_km | decimal(10,2) | Nullable: NO | Key: 
+minimum_fare | decimal(10,2) | Nullable: YES | Key: 
+currency | char(3) | Nullable: NO | Key: 
+effective_from | date | Nullable: YES | Key: 
+effective_to | date | Nullable: YES | Key: 
+source_notes | text | Nullable: YES | Key: 
+is_active | tinyint(1) | Nullable: NO | Key: MUL
+created_at | timestamp | Nullable: YES | Key: 
+updated_at | timestamp | Nullable: YES | Key: 
+FK: destination_id -> destinations.id
+FK: transport_mode_id -> transport_modes.id
+
+========== trekking_routes ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+destination_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+name | varchar(180) | Nullable: NO | Key: 
+slug | varchar(200) | Nullable: NO | Key: UNI
+description | text | Nullable: YES | Key: 
+start_attraction_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+end_attraction_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+difficulty | enum('easy','moderate','hard','unknown') | Nullable: NO | Key: 
+typical_days | smallint(5) unsigned | Nullable: YES | Key: 
+season_notes | text | Nullable: YES | Key: 
+permit_notes | text | Nullable: YES | Key: 
+source_name | varchar(180) | Nullable: YES | Key: 
+source_url | varchar(500) | Nullable: YES | Key: 
+last_verified_at | date | Nullable: YES | Key: 
+is_active | tinyint(1) | Nullable: NO | Key: MUL
+created_at | timestamp | Nullable: YES | Key: 
+updated_at | timestamp | Nullable: YES | Key: 
+FK: destination_id -> destinations.id
+FK: end_attraction_id -> attractions.id
+FK: start_attraction_id -> attractions.id
+
+========== trekking_stages ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+trekking_route_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+stage_order | smallint(5) unsigned | Nullable: NO | Key: 
+from_attraction_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+to_attraction_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+overnight_attraction_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+distance_km | decimal(8,2) | Nullable: YES | Key: 
+walking_duration_minutes | int(10) unsigned | Nullable: YES | Key: 
+elevation_gain_m | int(11) | Nullable: YES | Key: 
+elevation_loss_m | int(11) | Nullable: YES | Key: 
+difficulty | enum('easy','moderate','hard','unknown') | Nullable: NO | Key: 
+rest_notes | text | Nullable: YES | Key: 
+water_notes | text | Nullable: YES | Key: 
+geometry_json | longtext | Nullable: YES | Key: 
+source_name | varchar(180) | Nullable: YES | Key: 
+source_url | varchar(500) | Nullable: YES | Key: 
+last_verified_at | date | Nullable: YES | Key: 
+FK: from_attraction_id -> attractions.id
+FK: overnight_attraction_id -> attractions.id
+FK: to_attraction_id -> attractions.id
+FK: trekking_route_id -> trekking_routes.id
+
+========== trip_attraction_preferences ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+trip_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+attraction_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+preference_type | enum('must_visit','preferred','excluded') | Nullable: NO | Key: 
+notes | varchar(255) | Nullable: YES | Key: 
+FK: attraction_id -> attractions.id
+FK: trip_id -> trips.id
+
+========== trip_disruptions ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+trip_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+itinerary_version_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+reported_by_user_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+disruption_type | enum('delay','extra_visit_time','closure','skip','weather_concern','transport_issue','other') | Nullable: NO | Key: 
+affected_stop_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+delay_minutes | int(10) unsigned | Nullable: YES | Key: 
+reported_at | datetime | Nullable: NO | Key: 
+reported_location_text | varchar(180) | Nullable: YES | Key: 
+description | text | Nullable: YES | Key: 
+is_simulated | tinyint(1) | Nullable: NO | Key: 
+FK: affected_stop_id -> itinerary_stops.id
+FK: itinerary_version_id -> itinerary_versions.id
+FK: reported_by_user_id -> users.id
+FK: trip_id -> trips.id
+
+========== trip_interests ==========
+trip_id | bigint(20) unsigned | Nullable: NO | Key: PRI
+tag_id | bigint(20) unsigned | Nullable: NO | Key: PRI
+importance_weight | decimal(6,4) | Nullable: YES | Key: 
+preference_level | enum('low','medium','high') | Nullable: YES | Key: 
+FK: tag_id -> interest_tags.id
+FK: trip_id -> trips.id
+
+========== trip_preferences ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+trip_id | bigint(20) unsigned | Nullable: NO | Key: UNI
+max_daily_travel_minutes | smallint(5) unsigned | Nullable: YES | Key: 
+indoor_outdoor_preference | enum('indoor','outdoor','mixed') | Nullable: NO | Key: 
+max_travel_between_stops_minutes | smallint(5) unsigned | Nullable: YES | Key: 
+include_meal_breaks | tinyint(1) | Nullable: NO | Key: 
+include_rest_breaks | tinyint(1) | Nullable: NO | Key: 
+preferred_transport_notes | varchar(500) | Nullable: YES | Key: 
+trekking_experience | enum('beginner','intermediate','experienced') | Nullable: YES | Key: 
+trekking_difficulty | enum('easy','moderate','hard') | Nullable: YES | Key: 
+max_walking_hours_per_day | decimal(4,2) | Nullable: YES | Key: 
+max_daily_distance_km | decimal(6,2) | Nullable: YES | Key: 
+rest_acclimatization_preference | varchar(100) | Nullable: YES | Key: 
+scenic_detours | tinyint(1) | Nullable: NO | Key: 
+created_at | timestamp | Nullable: YES | Key: 
+updated_at | timestamp | Nullable: YES | Key: 
+FK: trip_id -> trips.id
+
+========== trip_transport_modes ==========
+trip_id | bigint(20) unsigned | Nullable: NO | Key: PRI
+transport_mode_id | bigint(20) unsigned | Nullable: NO | Key: PRI
+FK: transport_mode_id -> transport_modes.id
+FK: trip_id -> trips.id
+
+========== trips ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+user_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+title | varchar(180) | Nullable: NO | Key: 
+trip_type | enum('city','intercity','hiking','trekking') | Nullable: NO | Key: 
+start_date | date | Nullable: NO | Key: 
+end_date | date | Nullable: NO | Key: 
+status | enum('draft','planned','ongoing','completed','cancelled') | Nullable: NO | Key: 
+budget_amount | decimal(12,2) | Nullable: YES | Key: 
+budget_currency | char(3) | Nullable: NO | Key: 
+created_at | timestamp | Nullable: YES | Key: 
+updated_at | timestamp | Nullable: YES | Key: 
+deleted_at | timestamp | Nullable: YES | Key: 
+destination_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+start_location_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+start_location_text | varchar(180) | Nullable: YES | Key: 
+end_location_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+daily_start_time | time | Nullable: NO | Key: 
+daily_end_time | time | Nullable: NO | Key: 
+traveler_count | smallint(5) unsigned | Nullable: NO | Key: 
+budget_flexibility | enum('strict','flexible') | Nullable: NO | Key: 
+travel_pace | enum('relaxed','balanced','packed') | Nullable: NO | Key: 
+notes | text | Nullable: YES | Key: 
+FK: destination_id -> destinations.id
+FK: end_location_id -> attractions.id
+FK: start_location_id -> attractions.id
+FK: user_id -> users.id
+
+========== user_preferences ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+user_id | bigint(20) unsigned | Nullable: NO | Key: UNI
+default_travel_pace | enum('relaxed','balanced','packed') | Nullable: NO | Key: 
+default_currency | char(3) | Nullable: NO | Key: 
+indoor_outdoor_preference | enum('indoor','outdoor','mixed') | Nullable: YES | Key: 
+created_at | timestamp | Nullable: YES | Key: 
+updated_at | timestamp | Nullable: YES | Key: 
+default_transport_mode_id | bigint(20) unsigned | Nullable: YES | Key: MUL
+FK: default_transport_mode_id -> transport_modes.id
+FK: user_id -> users.id
+
+========== users ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+name | varchar(255) | Nullable: NO | Key: 
+email | varchar(255) | Nullable: NO | Key: UNI
+email_verified_at | timestamp | Nullable: YES | Key: 
+password | varchar(255) | Nullable: NO | Key: 
+remember_token | varchar(100) | Nullable: YES | Key: 
+created_at | timestamp | Nullable: YES | Key: 
+updated_at | timestamp | Nullable: YES | Key: 
+role | enum('traveler','admin') | Nullable: NO | Key: MUL
+is_active | tinyint(1) | Nullable: NO | Key: MUL
+phone | varchar(30) | Nullable: YES | Key: 
+preferred_currency | char(3) | Nullable: NO | Key: 
+
+========== visit_records ==========
+id | bigint(20) unsigned | Nullable: NO | Key: PRI
+itinerary_stop_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+user_id | bigint(20) unsigned | Nullable: NO | Key: MUL
+action_type | enum('started','completed','skipped','location_updated','time_corrected') | Nullable: NO | Key: 
+actual_start_at | datetime | Nullable: YES | Key: 
+actual_end_at | datetime | Nullable: YES | Key: 
+actual_duration_minutes | int(10) unsigned | Nullable: YES | Key: 
+reported_location_at_action | varchar(180) | Nullable: YES | Key: 
+user_note | text | Nullable: YES | Key: 
+is_simulated | tinyint(1) | Nullable: NO | Key: 
+created_at | timestamp | Nullable: NO | Key: 
+FK: itinerary_stop_id -> itinerary_stops.id
+FK: user_id -> users.id

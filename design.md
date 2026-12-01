@@ -1,12 +1,12 @@
 # Smart Itinerary Planner
-## Complete Updated Product, Software Requirements, Algorithm, Database, UI/UX and Implementation Specification
+## Complete Product, Functional, Algorithm, Database, UI/UX and Implementation Specification
 
-**Document version:** 2.0  
+**Document version:** 2.1  
 **Project level:** BCA Final-Year Software Engineering Project  
 **Project type:** Responsive web-based travel itinerary planning and optimization system  
 **Primary context:** Nepal, with curated city, intercity, hiking and selected trekking datasets  
 **Primary objective:** Generate practical, personalized, time-aware and budget-aware travel itineraries  
-**Implementation direction:** PHP, MySQL, HTML, CSS, JavaScript, Leaflet, OpenStreetMap and OSRM for supported road-routing requests  
+**Implementation direction:** Laravel/PHP, MySQL, HTML, CSS, JavaScript, Leaflet, OpenStreetMap and OSRM for supported road-routing requests  
 **Methodology:** Waterfall, consistent with the approved project proposal  
 
 ---
@@ -72,6 +72,78 @@ A traveler should be able to:
 8. Save, edit, compare and export the plan.
 9. Record progress manually without mandatory GPS tracking.
 10. Report a delay, skipped activity or unavailable attraction and regenerate the remaining plan.
+
+## 1.2 What the system is specifically designed to do
+
+The Smart Itinerary Planner solves one central problem: **turning a traveler's requirements into an organized, practical multi-day itinerary, then adjusting the remaining itinerary when the trip does not go exactly as planned.** It is not simply a directory of tourist places or a map viewer. Its main responsibility is to bring attraction selection, visiting order, travel calculations, time scheduling and expense estimation together in one planning workflow.
+
+### A. Information the traveler provides
+
+The traveler describes the trip by entering or selecting:
+- Destination, region or supported trekking route.
+- Starting location and, where applicable, desired end location.
+- Travel start date and end date.
+- Total or preferred trip budget.
+- Interests such as culture, heritage, nature, adventure, food or sightseeing.
+- Preferred transportation mode or permitted modes.
+- Available start and end time for each travel day.
+- Travel pace and any must-visit or excluded attractions.
+- Trekking-specific preferences when planning a supported outdoor route, such as preferred difficulty and maximum daily walking time.
+
+### B. Work the system performs automatically
+
+After receiving the trip details, the system performs the following connected tasks:
+
+1. **Find candidate places:** retrieve attractions and supported stops from the system database for the selected destination or route.
+2. **Check basic feasibility:** exclude or flag places that cannot reasonably fit the trip because of unavailable data, opening hours, trip dates, strict budget limits, visit duration or unsupported access.
+3. **Evaluate and rank places:** calculate a preference suitability score for each eligible attraction using the Weighted Scoring Algorithm. The system should explain the main reasons for a place's ranking.
+4. **Calculate travel connections:** obtain supported travel distance, estimated duration and estimated transport cost between relevant locations. Use the application's curated graph for its own shortest-path calculation where applicable and an external routing service only for supported road segments.
+5. **Optimize the visiting sequence:** apply TSP with the 2-opt heuristic to improve the order of selected stops using a consistent travel-cost measure.
+6. **Build a day-by-day schedule:** assign stops to trip dates and time slots, accounting for travel time, visit duration, opening hours, daily availability and reasonable breaks.
+7. **Estimate the trip budget:** calculate category-wise and total estimated expenses using available fees and configured cost assumptions. Clearly identify missing or approximate costs.
+8. **Present the plan:** show the traveler the ordered itinerary, dates, planned times, travel legs, route overview where supported, estimated expenses and any feasibility warnings.
+9. **Support review and editing:** allow the traveler to add, remove, skip or manually reorder places and regenerate the plan when inputs change.
+
+### C. Work the system performs when the trip changes
+
+During a trip, the traveler can manually report that an activity took longer than expected, a place was skipped or unavailable, a delay occurred, or their reported location has changed. The system then:
+
+1. Preserves completed activities and visit records.
+2. Uses the latest manually confirmed location and updated time as the new planning context.
+3. Rechecks the remaining trip time, opening hours, travel requirements and budget.
+4. Re-evaluates remaining candidate places when necessary.
+5. Re-optimizes the order of eligible remaining stops.
+6. Rebuilds the schedule for the remaining dates and time slots.
+7. Calculates the revised estimated expenses.
+8. Presents the old and revised plans for comparison and user acceptance.
+
+This is **dynamic itinerary replanning**, not live GPS tracking. The system does not continuously monitor the traveler.
+
+### D. Information the traveler receives
+
+The system's main output is a usable travel plan containing:
+- Recommended and ranked attractions with suitability explanations.
+- An optimized sequence of selected places.
+- A multi-day itinerary with dates and planned arrival/departure times.
+- Estimated travel distance, duration and transport cost for supported segments.
+- Opening-hour and scheduling feasibility information.
+- A calendar and daily agenda.
+- A map showing supported route geometry and ordered stops.
+- Category-wise and total estimated trip expenses.
+- Warnings for unavailable routes, incomplete cost data or activities that cannot fit.
+- Revised itinerary versions when the traveler requests replanning.
+
+### E. What remains the traveler's responsibility
+
+The traveler remains responsible for choosing whether to accept the proposed itinerary, arranging and paying for transportation, accommodation, tickets, permits or guides independently, verifying current local conditions, and updating trip progress. The system provides planning estimates; it does not make reservations, process payments or guarantee real-world availability.
+
+### F. End-to-end system workflow
+
+`Trip details and preferences → Candidate attraction retrieval → Constraint filtering → Weighted Scoring and ranking → Travel connection calculation → TSP with 2-opt visiting-order improvement → Day/time scheduling → Budget estimation → Itinerary, calendar and map presentation → Manual progress updates → Dynamic replanning when required`
+
+### G. Primary value to the user
+
+The system reduces the manual effort of researching places, comparing options, arranging the visiting order, checking whether activities fit into each day and estimating trip expenses. It gives the traveler one structured plan and a way to adapt that plan when delays or other changes occur. The value of the project is the **combined planning workflow**, not any single map, recommendation list or dashboard page.
 
 ## 1.2 Product roles
 
@@ -475,22 +547,27 @@ Calendar design behavior:
 
 ## 7.1 Algorithm classification
 
-The project proposal formally identifies **two primary algorithms**. The updated implementation must retain that academic emphasis.
+The project implements **two primary algorithms**, consistent with the approved project proposal, and **one supporting algorithm**. Keep this classification consistent in the source code, project report, demonstrations and final defense.
 
 ### Primary algorithms
 
-1. **Weighted Scoring Algorithm (Weighted Sum Model / Simple Additive Weighting approach):** ranks attractions based on user preferences and suitability.
-2. **Travelling Salesman Problem (TSP) with 2-opt Heuristic:** improves the visiting order of selected attractions to reduce total route cost.
+1. **Weighted Scoring Algorithm (Weighted Sum Model / Simple Additive Weighting approach):** ranks candidate attractions according to user preferences and trip suitability.
+2. **Travelling Salesman Problem (TSP) with 2-opt Heuristic:** improves the visiting order of selected attractions to reduce the total supported route cost.
 
-### Secondary supporting algorithms and procedures
+### One supporting algorithm
 
-3. **Dijkstra's Shortest Path Algorithm:** calculates shortest paths on the application's own curated weighted graph and can supply path costs for route comparisons.
-4. **Constraint-based scheduling procedure:** assigns visits to day/time slots while checking opening hours, travel time, visit duration and daily availability. This is a rule-based scheduling procedure, not a third headline optimization algorithm.
-5. **Haversine distance calculation:** estimates straight-line geographic proximity for nearby-place filtering only. It must not be represented as road or trail distance.
-6. **Budget aggregation and estimation:** sums configured transport, entrance, meal, accommodation and miscellaneous assumptions. This is a calculation module, not a headline algorithm.
-7. **Dynamic replanning procedure:** preserves completed work, updates constraints and reruns relevant scoring, route-order and scheduling steps for the remaining trip. It reuses the primary algorithms rather than claiming a separate novel algorithm.
+3. **Dijkstra's Shortest Path Algorithm:** finds a minimum-cost path between locations in the application's own curated weighted graph. It supports travel-connection calculations and is not a third primary algorithm.
 
-Do not describe all seven as equally important algorithms. In the proposal, implementation report and defense, clearly state that Weighted Scoring and TSP with 2-opt are the two primary algorithms. Dijkstra and the other procedures support the overall workflow.
+### Other system functionality (not additional headline algorithms)
+
+The following are ordinary system procedures, validation rules or calculation modules. Do not list them as separate algorithms in the project's headline algorithm count:
+- **Day/time scheduling:** assigns visits to time slots and checks opening hours, travel time, visit duration and daily availability.
+- **Budget estimation:** adds configured transport, entrance, meal, accommodation and other estimated costs.
+- **Nearby-place filtering:** uses geographic proximity as a supporting search filter. Any straight-line distance must be labelled as approximate proximity, not road or trail distance.
+- **Dynamic replanning:** a workflow that preserves completed visits, updates the remaining constraints and reuses Weighted Scoring, TSP with 2-opt, Dijkstra where applicable and the scheduling procedure. It is a system feature, not a fourth algorithm.
+- **Opening-hours and feasibility checks:** apply business rules to determine whether an activity can be scheduled.
+
+Do not describe these procedures as additional standalone algorithms. In academic documentation, state simply: **two primary algorithms (Weighted Scoring and TSP with 2-opt) and one supporting algorithm (Dijkstra's Shortest Path).**
 
 ## 7.2 Primary Algorithm 1: Weighted Scoring
 
@@ -628,7 +705,7 @@ Improvement(\%)=\frac{InitialCost-OptimizedCost}{InitialCost}\times100
 
 If initial cost is zero, do not calculate the percentage.
 
-## 7.4 Secondary Algorithm: Dijkstra's Shortest Path
+## 7.4 Supporting Algorithm: Dijkstra's Shortest Path
 
 ### Purpose
 Find a minimum-cost path between two nodes in the application's own weighted graph.
@@ -656,7 +733,7 @@ The default for itinerary route optimization should be travel time when reliable
 ### Distinction from OSRM
 Dijkstra is the project's own secondary graph algorithm. OSRM is an external road-routing service that returns supported road routes and metrics. Do not claim that the project implemented OSRM's internal routing algorithm.
 
-## 7.5 Secondary scheduling procedure
+## 7.5 Scheduling procedure (system functionality, not a separate headline algorithm)
 
 The scheduling procedure converts an optimized sequence into a feasible day-by-day timetable.
 
@@ -676,7 +753,7 @@ For each day:
 
 Scheduling should be deterministic for the same input and dataset, except when a user changes an explicit preference or the external routing result changes.
 
-## 7.6 Nearby-place distance
+## 7.6 Nearby-place filtering (supporting calculation, not a separate headline algorithm)
 
 Use the Haversine formula only to estimate straight-line distance between coordinates for proximity filtering.
 
@@ -688,7 +765,7 @@ Never label Haversine distance as:
 
 Use a configured proximity radius, and label results as nearby suggestions until a supported route is calculated.
 
-## 7.7 Dynamic replanning
+## 7.7 Dynamic replanning workflow (reuses the defined algorithms)
 
 Dynamic replanning is a workflow that reuses the primary algorithms and scheduling procedure.
 
