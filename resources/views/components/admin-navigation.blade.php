@@ -1,12 +1,9 @@
-<nav class="workspace-navigation admin-navigation" aria-label="Administrator navigation">
-    <div class="container site-container workspace-navigation-inner">
-        <a class="workspace-nav-link is-current" href="{{ route('admin.dashboard') }}" aria-current="page">Dashboard</a>
-        <span class="workspace-nav-link is-unavailable" aria-disabled="true" title="Available in a later development phase">Destinations</span>
-        <span class="workspace-nav-link is-unavailable" aria-disabled="true" title="Available in a later development phase">Attractions</span>
-        <span class="workspace-nav-link is-unavailable" aria-disabled="true" title="Available in a later development phase">Transport &amp; Graph</span>
-        <span class="workspace-nav-link is-unavailable" aria-disabled="true" title="Available in a later development phase">Trekking Data</span>
-        <span class="workspace-nav-link is-unavailable" aria-disabled="true" title="Available in a later development phase">Occasions</span>
-        <span class="workspace-nav-link is-unavailable" aria-disabled="true" title="Available in a later development phase">Reports</span>
-        <span class="workspace-nav-link is-unavailable" aria-disabled="true" title="Available in a later development phase">Settings</span>
+<nav class="workspace-navigation" id="workspaceNavigation" data-menu-panel aria-label="Administrator navigation">
+    <div class="site-container workspace-navigation-inner">
+        <a @class(['workspace-nav-link', 'is-current' => request()->routeIs('admin.dashboard')]) href="{{ route('admin.dashboard') }}" @if(request()->routeIs('admin.dashboard')) aria-current="page" @endif>Dashboard</a>
+        @foreach (['Destinations', 'Attractions', 'Transport & Graph', 'Trekking Data', 'Occasions', 'Reports'] as $label)
+            <span class="workspace-nav-link is-unavailable" aria-disabled="true" title="Coming soon">{{ $label }}</span>
+        @endforeach
+        <a @class(['workspace-nav-link', 'is-current' => request()->routeIs('account.password.*')]) href="{{ route('account.password.edit') }}" @if(request()->routeIs('account.password.*')) aria-current="page" @endif>Account security</a>
     </div>
 </nav>

@@ -1,11 +1,8 @@
 <footer class="site-footer">
-    <div class="container site-container">
+    <div class="site-container">
         <div class="footer-main">
             <div class="footer-brand">
-                <a class="brand-mark brand-mark-light" href="{{ route('landing') }}">
-                    <span class="brand-symbol" aria-hidden="true">S</span>
-                    <span>Smart <strong>Itinerary Planner</strong></span>
-                </a>
+                <x-brand :href="route('landing')" :light="true" />
                 <p>Thoughtful routes. More meaningful days.</p>
             </div>
             <div class="footer-links">

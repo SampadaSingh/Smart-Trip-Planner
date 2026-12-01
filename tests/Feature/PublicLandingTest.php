@@ -16,7 +16,7 @@ class PublicLandingTest extends TestCase
             ->assertSee('How it works')
             ->assertSee('Illustrative example')
             ->assertSee('Route planning preview')
-            ->assertSee('Does Smart Trip Planner book travel or accommodation?')
+            ->assertSee('Does Smart Itinerary Planner book travel or accommodation?')
             ->assertSee('You arrange and pay for transport, accommodation, tickets, permits, and other services independently.');
     }
 

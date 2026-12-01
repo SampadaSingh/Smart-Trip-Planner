@@ -1,44 +1,23 @@
-<nav class="navbar navbar-expand-lg site-navbar" aria-label="Primary navigation">
-    <div class="container site-container">
-        <a class="navbar-brand brand-mark" href="{{ route('landing') }}">
-            <span class="brand-symbol" aria-hidden="true">S</span>
-            <span>Smart <strong>Itinerary Planner</strong></span>
-        </a>
-
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#primaryNavigation" aria-controls="primaryNavigation" aria-expanded="false" aria-label="Toggle navigation">
-            <span class="navbar-toggler-icon"></span>
+<nav class="site-navbar" aria-label="Primary navigation" data-menu-root>
+    <div class="site-container flex flex-wrap items-center justify-between gap-x-4 py-4 lg:flex-nowrap">
+        <x-brand :href="route('landing')" />
+        <button type="button" class="menu-toggle lg:hidden" hidden data-menu-toggle data-menu-label="primary navigation" aria-controls="primaryNavigation" aria-expanded="false" aria-label="Open primary navigation">
+            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke-linecap="round" /></svg>
+            <span data-menu-text>Menu</span>
         </button>
-
-        <div class="collapse navbar-collapse" id="primaryNavigation">
-            <ul class="navbar-nav ms-auto align-items-lg-center">
-                <li class="nav-item">
-                    <a class="nav-link" href="{{ route('landing') }}">Home</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="{{ route('landing') }}#destinations">Destinations</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="{{ route('landing') }}#how-it-works">How it works</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="{{ route('landing') }}#about">About</a>
-                </li>
+        <div id="primaryNavigation" data-menu-panel class="w-full pt-4 lg:w-auto lg:pt-0">
+            <ul class="m-0 flex list-none flex-col gap-1 p-0 lg:flex-row lg:items-center">
+                <li><a class="public-nav-link" href="{{ route('landing') }}">Home</a></li>
+                <li><a class="public-nav-link" href="{{ route('landing') }}#destinations">Destinations</a></li>
+                <li><a class="public-nav-link" href="{{ route('landing') }}#how-it-works">How it works</a></li>
+                <li><a class="public-nav-link" href="{{ route('landing') }}#about">About</a></li>
                 @guest
-                    <li class="nav-item ms-lg-2">
-                        <a class="nav-link" href="{{ route('login') }}">Log in</a>
-                    </li>
-                    <li class="nav-item ms-lg-2 py-2 py-lg-0">
-                        <a class="button button-primary button-small" href="{{ route('register') }}">Plan a trip</a>
-                    </li>
+                    <li><a class="public-nav-link" href="{{ route('login') }}">Log in</a></li>
+                    <li class="pt-2 lg:pt-0 lg:pl-2"><a class="button button-primary button-small w-full lg:w-auto" href="{{ route('register') }}">Plan a trip</a></li>
                 @else
-                    <li class="nav-item ms-lg-2">
-                        <a class="nav-link" href="{{ auth()->user()->hasRole('admin') ? route('admin.dashboard') : route('traveler.dashboard') }}">Workspace</a>
-                    </li>
-                    <li class="nav-item ms-lg-2 py-2 py-lg-0">
-                        <form method="POST" action="{{ route('logout') }}">
-                            @csrf
-                            <button class="button button-outline button-small" type="submit">Log out</button>
-                        </form>
+                    <li><a class="public-nav-link" href="{{ auth()->user()->hasRole('admin') ? route('admin.dashboard') : route('traveler.dashboard') }}">Workspace</a></li>
+                    <li class="pt-2 lg:pt-0 lg:pl-2">
+                        <form method="POST" action="{{ route('logout') }}">@csrf<button class="button button-outline button-small w-full lg:w-auto" type="submit">Log out</button></form>
                     </li>
                 @endguest
             </ul>

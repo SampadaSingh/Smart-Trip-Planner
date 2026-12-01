@@ -12,10 +12,16 @@ class UserPreference extends Model
         'default_travel_pace',
         'default_currency',
         'indoor_outdoor_preference',
+        'default_transport_mode_id',
     ];
 
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function defaultTransportMode(): BelongsTo
+    {
+        return $this->belongsTo(TransportMode::class, 'default_transport_mode_id');
     }
 }

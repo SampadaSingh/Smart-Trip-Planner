@@ -13,7 +13,7 @@
     </section>
 
     @if (session('status'))
-        <div class="alert alert-success" role="status">{{ session('status') }}</div>
+        <div class="notice notice-success" role="status">{{ session('status') }}</div>
     @endif
 
     <section class="dashboard-summary" aria-label="Trip summary">
@@ -60,7 +60,7 @@
                 <span class="empty-state-mark" aria-hidden="true">+</span>
                 <div>
                     <h3>No trips planned yet</h3>
-                    <p>When you create a trip, its dates and status will appear here. For now, explore the initial destination focus.</p>
+                    <p>Trip creation is coming soon. Explore the first destination previews while you prepare your ideas.</p>
                     <a class="text-link" href="{{ route('landing') }}#destinations">Explore Kathmandu Valley and Pokhara <span aria-hidden="true">&rarr;</span></a>
                 </div>
             </div>
@@ -96,7 +96,7 @@
                     <h2>Saved places</h2>
                 </div>
             </div>
-            <p class="quiet-empty">Place discovery and saved-place storage are part of the next data module. No sample places have been added to your account.</p>
+            <p class="quiet-empty">No saved places yet. Destination discovery is coming soon.</p>
             <a class="text-link" href="{{ route('landing') }}#destinations">Explore destinations <span aria-hidden="true">&rarr;</span></a>
         </section>
     </div>
@@ -105,7 +105,7 @@
         <div>
             <p class="eyebrow">A good place to begin</p>
             <h2>Explore the first curated regions</h2>
-            <p>Kathmandu Valley and Pokhara are the initial focus. Destination records and attraction discovery will be connected in the next module.</p>
+            <p>Kathmandu Valley and Pokhara are the initial focus. Explore a preview of these regions while destination discovery is being prepared.</p>
         </div>
         <a class="button button-outline" href="{{ route('landing') }}#destinations">See destination overview</a>
     </section>

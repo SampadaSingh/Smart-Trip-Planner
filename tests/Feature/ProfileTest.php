@@ -30,6 +30,7 @@ class ProfileTest extends TestCase
             ->put(route('traveler.profile.update'), [
                 'name' => 'Asha Shrestha',
                 'email' => 'asha.shrestha@example.test',
+                'current_password' => 'password',
                 'phone' => '+977 9800000000',
                 'preferred_currency' => 'npr',
                 'default_travel_pace' => 'relaxed',

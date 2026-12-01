@@ -4,14 +4,14 @@
 
 @section('content')
     <section class="auth-section">
-        <div class="container site-container">
+        <div class="site-container">
             <div class="auth-panel">
                 <p class="eyebrow">Start planning thoughtfully</p>
                 <h1>Create your traveler account</h1>
                 <p class="auth-intro">Save your planning work and shape trips around what matters to you.</p>
 
                 @if ($errors->any())
-                    <div class="alert alert-danger" role="alert">Please review the highlighted fields and try again.</div>
+                    <div class="notice notice-error" role="alert">Please review the highlighted fields and try again.</div>
                 @endif
 
                 <form method="POST" action="{{ route('register.store') }}" class="auth-form">
@@ -34,7 +34,7 @@
                         <label for="password">Password</label>
                         <div class="password-field">
                             <input id="password" name="password" type="password" autocomplete="new-password" required>
-                            <button class="password-toggle" type="button" data-password-toggle="password" aria-pressed="false">Show</button>
+                            <button class="password-toggle" type="button" data-password-toggle="password" aria-controls="password" aria-label="Show password" aria-pressed="false">Show</button>
                         </div>
                         <p class="field-hint">Use at least 8 characters.</p>
                         @error('password')
@@ -45,7 +45,7 @@
                         <label for="password_confirmation">Confirm password</label>
                         <div class="password-field">
                             <input id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" required>
-                            <button class="password-toggle" type="button" data-password-toggle="password_confirmation" aria-pressed="false">Show</button>
+                            <button class="password-toggle" type="button" data-password-toggle="password_confirmation" aria-controls="password_confirmation" aria-label="Show password confirmation" aria-pressed="false">Show</button>
                         </div>
                     </div>
                     <label class="checkbox-field checkbox-terms" for="terms">

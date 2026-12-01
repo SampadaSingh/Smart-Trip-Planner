@@ -19,6 +19,14 @@ class Trip extends Model
         'status',
         'budget_amount',
         'budget_currency',
+        'timezone',
+        'route_type',
+        'start_location_text',
+        'end_location_text',
+        'start_latitude',
+        'start_longitude',
+        'end_latitude',
+        'end_longitude',
     ];
 
     protected function casts(): array
@@ -27,6 +35,11 @@ class Trip extends Model
             'start_date' => 'date',
             'end_date' => 'date',
             'budget_amount' => 'decimal:2',
+            'input_revision' => 'integer',
+            'start_latitude' => 'decimal:7',
+            'start_longitude' => 'decimal:7',
+            'end_latitude' => 'decimal:7',
+            'end_longitude' => 'decimal:7',
         ];
     }
 

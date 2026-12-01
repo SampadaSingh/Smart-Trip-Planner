@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Traveler;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Traveler\UpdateProfileRequest;
+use App\Models\InterestTag;
+use App\Models\TransportMode;
+use App\Services\ProfileService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 class ProfileController extends Controller
@@ -14,42 +17,22 @@ class ProfileController extends Controller
     public function edit(Request $request): View
     {
         $user = $request->user();
-        $user->load('preferences');
+        Gate::authorize('view', $user);
+        $user->load(['preferences.defaultTransportMode', 'defaultInterests']);
 
         return view('traveler.profile', [
             'user' => $user,
             'preferences' => $user->preferences,
+            'currencies' => config('travel.currencies'),
+            'transportModes' => TransportMode::where('is_active', true)->orderBy('name')->orderBy('id')->get(),
+            'interestTags' => InterestTag::where('is_active', true)->orderBy('name')->orderBy('id')->get(),
+            'interestWeights' => $user->defaultInterests->mapWithKeys(fn ($tag) => [$tag->id => $tag->pivot->weight]),
         ]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(UpdateProfileRequest $request, ProfileService $profiles): RedirectResponse
     {
-        $user = $request->user();
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
-            'email' => ['required', 'string', 'email', 'max:190', Rule::unique('users', 'email')->ignore($user->id)],
-            'phone' => ['nullable', 'string', 'max:30'],
-            'preferred_currency' => ['required', 'string', 'size:3', 'alpha:ascii'],
-            'default_travel_pace' => ['required', Rule::in(['relaxed', 'balanced', 'packed'])],
-            'indoor_outdoor_preference' => ['required', Rule::in(['indoor', 'outdoor', 'mixed'])],
-        ]);
-
-        $currency = strtoupper($validated['preferred_currency']);
-
-        DB::transaction(function () use ($user, $validated, $currency): void {
-            $user->fill([
-                'name' => $validated['name'],
-                'email' => $validated['email'],
-                'phone' => $validated['phone'] ?? null,
-                'preferred_currency' => $currency,
-            ])->save();
-
-            $user->preferences()->updateOrCreate([], [
-                'default_travel_pace' => $validated['default_travel_pace'],
-                'default_currency' => $currency,
-                'indoor_outdoor_preference' => $validated['indoor_outdoor_preference'],
-            ]);
-        });
+        $profiles->update($request->user(), $request->validated());
 
         return redirect()
             ->route('traveler.profile')

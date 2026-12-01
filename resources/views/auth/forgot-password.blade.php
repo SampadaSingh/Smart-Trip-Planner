@@ -4,17 +4,17 @@
 
 @section('content')
     <section class="auth-section">
-        <div class="container site-container">
+        <div class="site-container">
             <div class="auth-panel">
                 <p class="eyebrow">Account help</p>
                 <h1>Reset your password</h1>
                 <p class="auth-intro">If an account exists for the email address, we’ll send password reset instructions.</p>
 
                 @if (session('status'))
-                    <div class="alert alert-success" role="status">{{ session('status') }}</div>
+                    <div class="notice notice-success" role="status">{{ session('status') }}</div>
                 @endif
                 @if ($errors->any())
-                    <div class="alert alert-danger" role="alert">Please check the email address and try again.</div>
+                    <div class="notice notice-error" role="alert">Please check the email address and try again.</div>
                 @endif
 
                 <form method="POST" action="{{ route('password.email') }}" class="auth-form">

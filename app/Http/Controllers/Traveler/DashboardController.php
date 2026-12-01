@@ -3,13 +3,16 @@
 namespace App\Http\Controllers\Traveler;
 
 use App\Http\Controllers\Controller;
+use App\Models\Trip;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
     public function __invoke(Request $request): View
     {
+        Gate::authorize('viewAny', Trip::class);
         $trips = $request->user()->trips();
 
         return view('traveler.dashboard', [

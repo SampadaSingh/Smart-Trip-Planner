@@ -1,0 +1,34 @@
+<?php
+
+namespace App\Policies;
+
+use App\Models\Trip;
+use App\Models\User;
+
+class TripPolicy
+{
+    public function viewAny(User $user): bool
+    {
+        return $user->is_active && $user->hasRole('traveler');
+    }
+
+    public function create(User $user): bool
+    {
+        return $this->viewAny($user);
+    }
+
+    public function view(User $user, Trip $trip): bool
+    {
+        return $this->viewAny($user) && $user->id === $trip->user_id && ! $trip->trashed();
+    }
+
+    public function update(User $user, Trip $trip): bool
+    {
+        return $this->view($user, $trip);
+    }
+
+    public function delete(User $user, Trip $trip): bool
+    {
+        return $this->view($user, $trip);
+    }
+}

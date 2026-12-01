@@ -1,13 +1,13 @@
 @extends('layouts.app')
 
-@section('title', 'Smart Trip Planner | Plan a better trip')
+@section('title', 'Smart Itinerary Planner | Plan a better trip')
 @section('meta_description', 'Create thoughtful Nepal itineraries with personalized place suggestions, practical scheduling, supported routes, and clear budget estimates.')
 
 @section('content')
     <section class="landing-hero">
-        <div class="container site-container">
-            <div class="row align-items-center g-4 g-lg-5">
-                <div class="col-lg-5">
+        <div class="site-container">
+            <div class="grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
+                <div class="min-w-0 lg:col-span-5">
                     <p class="eyebrow"><span class="eyebrow-dot"></span> Made for exploring Nepal</p>
                     <h1>Plan a trip that feels <span>like yours.</span></h1>
                     <p class="landing-hero-copy">Bring the places you care about into one practical itinerary—with a considered route, time for each day, and budget estimates you can understand.</p>
@@ -21,7 +21,7 @@
                     </div>
                     <p class="hero-note">Planning estimates only. You make your own travel arrangements.</p>
                 </div>
-                <div class="col-lg-7">
+                <div class="min-w-0 lg:col-span-7">
                     <figure class="hero-photo">
                         <img src="{{ asset('images/destinations/pokhara-phewa-lake.jpg') }}" alt="Phewa Lake and the surrounding landscape in Pokhara, Nepal" fetchpriority="high">
                         <figcaption>
@@ -44,14 +44,14 @@
     </section>
 
     <section class="planning-intro section-space" id="about">
-        <div class="container site-container">
-            <div class="row align-items-end g-4">
-                <div class="col-lg-7">
+        <div class="site-container">
+            <div class="grid items-end gap-6 lg:grid-cols-12">
+                <div class="min-w-0 lg:col-span-7">
                     <p class="eyebrow">A little more thought, built into your plan</p>
                     <h2 class="display-heading">Travel planning is more than choosing places.</h2>
                 </div>
-                <div class="col-lg-5">
-                    <p class="section-lead">Smart Trip Planner helps connect what you want to see with the time you have, the way you like to travel, and what you expect to spend.</p>
+                <div class="min-w-0 lg:col-span-5">
+                    <p class="section-lead">Smart Itinerary Planner helps connect what you want to see with the time you have, the way you like to travel, and what you expect to spend.</p>
                 </div>
             </div>
             <div class="feature-row">
@@ -81,7 +81,7 @@
     </section>
 
     <section class="destination-section section-space" id="destinations">
-        <div class="container site-container">
+        <div class="site-container">
             <div class="section-heading-row">
                 <div>
                     <p class="eyebrow">Start with a place</p>
@@ -89,8 +89,8 @@
                 </div>
                 <p class="section-lead">Begin with a city, a valley, or a lakeside base. The initial curated focus is Kathmandu Valley and Pokhara.</p>
             </div>
-            <div class="row g-4 destination-grid">
-                <div class="col-md-7">
+            <div class="destination-grid grid gap-6 md:grid-cols-12">
+                <div class="min-w-0 md:col-span-7">
                     <article class="destination-feature">
                         <img src="{{ asset('images/destinations/kathmandu-durbar-square.jpg') }}" alt="Traditional pagoda architecture at Kathmandu Durbar Square" loading="lazy">
                         <div class="destination-copy">
@@ -106,7 +106,7 @@
                         <p class="image-credit"><a href="https://commons.wikimedia.org/wiki/File:Historic_Pagoda_Style_Architecture_in_Kathmandu_Durbar_Square-IMG_4069.jpg" target="_blank" rel="noopener noreferrer">Photo: Bijay Chaurasia, CC BY-SA 4.0</a></p>
                     </article>
                 </div>
-                <div class="col-md-5">
+                <div class="min-w-0 md:col-span-5">
                     <article class="destination-side">
                         <img src="{{ asset('images/destinations/pokhara-phewa-lake.jpg') }}" alt="Phewa Lake in Pokhara" loading="lazy">
                         <p class="image-credit"><a href="https://commons.wikimedia.org/wiki/File:Pokhara,_Phewa_Lake,_Nepal.jpg" target="_blank" rel="noopener noreferrer">Photo: Vyacheslav Argenberg, CC BY 4.0</a></p>
@@ -128,7 +128,7 @@
     </section>
 
     <section class="how-section section-space" id="how-it-works">
-        <div class="container site-container">
+        <div class="site-container">
             <div class="section-heading-row">
                 <div>
                     <p class="eyebrow">A clear planning process</p>
@@ -157,15 +157,15 @@
     </section>
 
     <section class="preview-section section-space" aria-labelledby="itinerary-preview-heading">
-        <div class="container site-container">
-            <div class="row align-items-center g-5">
-                <div class="col-lg-5">
+        <div class="site-container">
+            <div class="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
+                <div class="min-w-0 lg:col-span-5">
                     <p class="eyebrow">A planning preview</p>
                     <h2 class="display-heading" id="itinerary-preview-heading">See how the pieces come together.</h2>
                     <p class="section-lead">A trip plan can bring selected places, a visit order, available time, and estimated costs into one view.</p>
                     <p class="source-note">The sequence shown here is illustrative only. It is not a generated itinerary or a verified travel schedule.</p>
                 </div>
-                <div class="col-lg-7">
+                <div class="min-w-0 lg:col-span-7">
                     <div class="itinerary-preview">
                         <div class="preview-topline">
                             <div>
@@ -187,9 +187,9 @@
     </section>
 
     <section class="route-preview-section section-space" id="route-preview">
-        <div class="container site-container">
-            <div class="row align-items-center g-5">
-                <div class="col-lg-6">
+        <div class="site-container">
+            <div class="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
+                <div class="min-w-0 lg:col-span-6">
                     <div class="route-preview-panel">
                         <div class="route-preview-header">
                             <span class="route-status-dot"></span>
@@ -206,7 +206,7 @@
                         <p class="route-preview-note">Illustrative layout—not a real map or route. Supported route geometry is shown only when reliable data exists.</p>
                     </div>
                 </div>
-                <div class="col-lg-6">
+                <div class="min-w-0 lg:col-span-6">
                     <p class="eyebrow">Know what the route can tell you</p>
                     <h2 class="display-heading">Useful route context, without pretending every path is mapped.</h2>
                     <p class="section-lead">Supported road segments may use road-routing data. Curated trekking stages are shown in sequence; trail geometry is displayed only when reliable data is available.</p>
@@ -217,14 +217,14 @@
     </section>
 
     <section class="faq-section section-space" id="faq">
-        <div class="container site-container">
+        <div class="site-container">
             <div class="faq-heading">
                 <p class="eyebrow">Before you set out</p>
                 <h2 class="display-heading">A few useful things to know.</h2>
             </div>
             <div class="faq-list">
                 <details>
-                    <summary>Does Smart Trip Planner book travel or accommodation?</summary>
+                    <summary>Does Smart Itinerary Planner book travel or accommodation?</summary>
                     <p>No. It helps organize a trip and estimate costs. You arrange and pay for transport, accommodation, tickets, permits, and other services independently.</p>
                 </details>
                 <details>

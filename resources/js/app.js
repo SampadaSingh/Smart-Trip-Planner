@@ -1,4 +1,6 @@
-import 'bootstrap/dist/js/bootstrap.bundle.min.js';
+import { initializeNavigation } from './navigation';
+
+initializeNavigation();
 
 document.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target : null;
@@ -18,4 +20,5 @@ document.addEventListener('click', (event) => {
     input.type = isVisible ? 'password' : 'text';
     button.textContent = isVisible ? 'Show' : 'Hide';
     button.setAttribute('aria-pressed', String(!isVisible));
+    button.setAttribute('aria-label', `${isVisible ? 'Show' : 'Hide'} ${input.labels?.[0]?.textContent?.trim() || 'password'}`);
 });

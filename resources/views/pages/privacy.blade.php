@@ -4,7 +4,7 @@
 
 @section('content')
     <section class="content-page section-space">
-        <div class="container site-container content-narrow">
+        <div class="site-container content-narrow">
             <p class="eyebrow">Privacy &amp; terms</p>
             <h1 class="display-heading">Clear expectations for your trip plan.</h1>
             <h2>Account and trip information</h2>

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\NewPasswordController;
+use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\Traveler\DashboardController as TravelerDashboardController;
@@ -37,16 +38,23 @@ Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
     ->middleware('auth')
     ->name('logout');
 
-Route::middleware(['auth', 'role:traveler'])
+Route::middleware(['auth', 'auth.session', 'role:traveler,admin'])->group(function () {
+    Route::get('/account/password', [PasswordController::class, 'edit'])->name('account.password.edit');
+    Route::put('/account/password', [PasswordController::class, 'update'])
+        ->middleware('throttle:6,1')->name('account.password.update');
+});
+
+Route::middleware(['auth', 'auth.session', 'role:traveler'])
     ->prefix('app')
     ->name('traveler.')
     ->group(function () {
         Route::get('/dashboard', TravelerDashboardController::class)->name('dashboard');
         Route::get('/profile', [ProfileController::class, 'edit'])->name('profile');
-        Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+        Route::put('/profile', [ProfileController::class, 'update'])
+            ->middleware('throttle:10,1')->name('profile.update');
     });
 
-Route::middleware(['auth', 'role:admin'])
+Route::middleware(['auth', 'auth.session', 'role:admin'])
     ->prefix('admin')
     ->name('admin.')
     ->group(function () {

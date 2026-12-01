@@ -4,17 +4,17 @@
 
 @section('content')
     <section class="auth-section">
-        <div class="container site-container">
+        <div class="site-container">
             <div class="auth-panel">
                 <p class="eyebrow">Welcome back</p>
                 <h1>Log in to your account</h1>
                 <p class="auth-intro">Continue planning your next trip.</p>
 
                 @if (session('status'))
-                    <div class="alert alert-success" role="status">{{ session('status') }}</div>
+                    <div class="notice notice-success" role="status">{{ session('status') }}</div>
                 @endif
                 @if ($errors->any())
-                    <div class="alert alert-danger" role="alert">Please check the highlighted fields and try again.</div>
+                    <div class="notice notice-error" role="alert">Please check the highlighted fields and try again.</div>
                 @endif
 
                 <form method="POST" action="{{ route('login.store') }}" class="auth-form">
@@ -30,7 +30,7 @@
                         <label for="password">Password</label>
                         <div class="password-field">
                             <input id="password" name="password" type="password" autocomplete="current-password" required>
-                            <button class="password-toggle" type="button" data-password-toggle="password" aria-pressed="false">Show</button>
+                            <button class="password-toggle" type="button" data-password-toggle="password" aria-controls="password" aria-label="Show password" aria-pressed="false">Show</button>
                         </div>
                         @error('password')
                             <p class="field-error">{{ $message }}</p>
