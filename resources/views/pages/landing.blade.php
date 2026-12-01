@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.marketing')
 
 @section('title', 'Smart Itinerary Planner | Plan a better trip')
 @section('meta_description', 'Create thoughtful Nepal itineraries with personalized place suggestions, practical scheduling, supported routes, and clear budget estimates.')

@@ -2,6 +2,15 @@ import { initializeNavigation } from './navigation';
 
 initializeNavigation();
 
+if (document.querySelector('[data-map-root]')) {
+    import('./maps/map-manager').then(({ initializeMaps }) => initializeMaps()).catch(() => {
+        document.querySelectorAll('[data-map-notice]').forEach((notice) => { notice.textContent = 'The map could not be loaded. Use the place list to continue exploring.'; });
+    });
+}
+if (document.querySelector('[data-import-run]')) {
+    import('./maps/import-status').then(({ initializeImportStatus }) => initializeImportStatus());
+}
+
 document.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target : null;
     const button = target?.closest('[data-password-toggle]');

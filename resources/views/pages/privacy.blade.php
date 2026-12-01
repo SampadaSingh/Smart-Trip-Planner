@@ -1,4 +1,4 @@
-@extends('layouts.guest')
+@extends('layouts.marketing')
 
 @section('title', 'Privacy & terms | Smart Itinerary Planner')
 

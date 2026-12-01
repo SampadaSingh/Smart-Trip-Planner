@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use Tests\TestCase;
 
 class PublicLandingTest extends TestCase
@@ -26,5 +27,32 @@ class PublicLandingTest extends TestCase
             ->assertOk()
             ->assertSee(route('login'), false)
             ->assertSee(route('register'), false);
+    }
+
+    public function test_authenticated_traveler_can_open_the_landing_page(): void
+    {
+        $traveler = User::factory()->make();
+
+        $this->actingAs($traveler)
+            ->get(route('landing'))
+            ->assertOk()
+            ->assertSee(route('traveler.dashboard'), false);
+    }
+
+    public function test_authenticated_admin_can_open_the_landing_page(): void
+    {
+        $admin = User::factory()->make(['role' => 'admin']);
+
+        $this->actingAs($admin)
+            ->get(route('landing'))
+            ->assertOk()
+            ->assertSee(route('admin.dashboard'), false);
+    }
+
+    public function test_privacy_page_renders_from_the_public_navigation(): void
+    {
+        $this->get(route('privacy'))
+            ->assertOk()
+            ->assertSee('Clear expectations for your trip plan.');
     }
 }

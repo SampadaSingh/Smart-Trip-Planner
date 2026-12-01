@@ -60,8 +60,8 @@
                 <span class="empty-state-mark" aria-hidden="true">+</span>
                 <div>
                     <h3>No trips planned yet</h3>
-                    <p>Trip creation is coming soon. Explore the first destination previews while you prepare your ideas.</p>
-                    <a class="text-link" href="{{ route('landing') }}#destinations">Explore Kathmandu Valley and Pokhara <span aria-hidden="true">&rarr;</span></a>
+                    <p>Trip creation is coming soon. Explore places and save ideas while you prepare your trip.</p>
+                    <a class="text-link" href="{{ route('geographic.explore') }}">Explore destinations <span aria-hidden="true">&rarr;</span></a>
                 </div>
             </div>
         @endif
@@ -96,17 +96,22 @@
                     <h2>Saved places</h2>
                 </div>
             </div>
-            <p class="quiet-empty">No saved places yet. Destination discovery is coming soon.</p>
-            <a class="text-link" href="{{ route('landing') }}#destinations">Explore destinations <span aria-hidden="true">&rarr;</span></a>
+            @if($savedPlaceCount > 0)
+                <p class="quiet-empty">You have {{ number_format($savedPlaceCount) }} saved {{ $savedPlaceCount === 1 ? 'place' : 'places' }}.</p>
+                <a class="text-link" href="{{ route('traveler.saved-places.index') }}">View saved places <span aria-hidden="true">&rarr;</span></a>
+            @else
+                <p class="quiet-empty">No saved places yet. Save a place from its details page as you explore.</p>
+            @endif
+            <a class="text-link" href="{{ route('geographic.explore') }}">Explore destinations <span aria-hidden="true">&rarr;</span></a>
         </section>
     </div>
 
     <section class="dashboard-section planning-shortcuts" id="explore">
         <div>
             <p class="eyebrow">A good place to begin</p>
-            <h2>Explore the first curated regions</h2>
-            <p>Kathmandu Valley and Pokhara are the initial focus. Explore a preview of these regions while destination discovery is being prepared.</p>
+            <h2>Find a place worth exploring</h2>
+            <p>Search destinations and places in the local catalog, discover nearby attractions, and save ideas for your next trip.</p>
         </div>
-        <a class="button button-outline" href="{{ route('landing') }}#destinations">See destination overview</a>
+        <a class="button button-outline" href="{{ route('geographic.explore') }}">Explore places</a>
     </section>
 @endsection

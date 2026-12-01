@@ -1,6 +1,8 @@
 # Database design and migration proposal
 
-Status: Phases 2 and 3 implemented, 2026-12-01. The Phase 1 audit remains historical; current evidence is in [Phase 2 results](PHASE_2_DATABASE_FOUNDATIONS.md) and [Phase 3 results](PHASE_3_ACCOUNTS.md). Changes assigned to later phases remain proposals.
+Current status (2026-12-01): the approved **Phase 4 — Geographic Services** additive migrations are applied to `smart_trip_planner` on MySQL 8.0.46: **42 tables / 29 applied migrations**. Backup/isolated restore matched the prior 41-table baseline; both new attraction CHECKs are enforced. A live user credential/token/timestamp change was detected during the comparison window and is reported separately rather than claimed preserved or restored. Other durable rows matched. See [exact database verification and limitations](PHASE_4_GEOGRAPHIC_REPORT.md). Earlier counts below describe historical baselines; other later-phase proposals remain unimplemented.
+
+Geographic additions reuse existing destination coordinates/provenance, attraction OSM identity/source/tags/freshness/category, structured hours and saved places. Added attraction fields: nullable `subcategory`, `address`, raw `opening_hours`, `website`, `phone`, `wikidata_id`, `wikipedia`, `coordinate_source`, JSON `curated_fields` and `osm_snapshot`. A scalar `(is_active,latitude,longitude)` index supports bounded queries; MySQL checks reject invalid/half coordinate or OSM identity pairs. Preflight refuses invalid legacy rows. `osm_import_runs` adds durable scope/status/fingerprint/counter/heartbeat history with nullable requesting-user and destination FKs. Existing OSM composite uniqueness is retained. No POINT/PostGIS table or duplicate source/category columns are introduced. See [storage and synchronization rules](GEOGRAPHIC_SERVICES.md).
 
 ## 1. Current schema versus proposed schema
 

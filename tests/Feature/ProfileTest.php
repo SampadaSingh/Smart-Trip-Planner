@@ -10,74 +10,91 @@ class ProfileTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_a_traveler_can_view_profile_and_preferences(): void
+    public function test_profile_page_is_displayed(): void
     {
         $user = User::factory()->create();
 
-        $this->actingAs($user)
-            ->get(route('traveler.profile'))
-            ->assertOk()
-            ->assertSee('Profile and preferences')
-            ->assertSee('Default travel preferences')
-            ->assertSee('Save profile and preferences');
+        $response = $this
+            ->actingAs($user)
+            ->get('/profile');
+
+        $response->assertOk();
     }
 
-    public function test_a_traveler_can_update_profile_and_default_preferences(): void
+    public function test_profile_information_can_be_updated(): void
     {
         $user = User::factory()->create();
 
-        $this->actingAs($user)
-            ->put(route('traveler.profile.update'), [
-                'name' => 'Asha Shrestha',
-                'email' => 'asha.shrestha@example.test',
+        $response = $this
+            ->actingAs($user)
+            ->patch('/profile', [
+                'name' => 'Test User',
+                'email' => 'test@example.com',
                 'current_password' => 'password',
-                'phone' => '+977 9800000000',
-                'preferred_currency' => 'npr',
-                'default_travel_pace' => 'relaxed',
-                'indoor_outdoor_preference' => 'outdoor',
-            ])
-            ->assertRedirect(route('traveler.profile'))
-            ->assertSessionHas('status');
-
-        $this->assertDatabaseHas('users', [
-            'id' => $user->id,
-            'name' => 'Asha Shrestha',
-            'email' => 'asha.shrestha@example.test',
-            'phone' => '+977 9800000000',
-            'preferred_currency' => 'NPR',
-        ]);
-        $this->assertDatabaseHas('user_preferences', [
-            'user_id' => $user->id,
-            'default_travel_pace' => 'relaxed',
-            'default_currency' => 'NPR',
-            'indoor_outdoor_preference' => 'outdoor',
-        ]);
-    }
-
-    public function test_profile_validation_preserves_existing_account_data(): void
-    {
-        $user = User::factory()->create();
-        User::factory()->create(['email' => 'taken@example.test']);
-
-        $this->actingAs($user)
-            ->put(route('traveler.profile.update'), [
-                'name' => 'Attempted Change',
-                'email' => 'taken@example.test',
-                'preferred_currency' => 'US',
-                'default_travel_pace' => 'unlimited',
-                'indoor_outdoor_preference' => 'unknown',
-            ])
-            ->assertSessionHasErrors([
-                'email',
-                'preferred_currency',
-                'default_travel_pace',
-                'indoor_outdoor_preference',
             ]);
 
-        $this->assertDatabaseHas('users', [
-            'id' => $user->id,
-            'name' => $user->name,
-            'email' => $user->email,
-        ]);
+        $response
+            ->assertSessionHasNoErrors()
+            ->assertRedirect('/profile');
+
+        $user->refresh();
+
+        $this->assertSame('Test User', $user->name);
+        $this->assertSame('test@example.com', $user->email);
+        $this->assertNull($user->email_verified_at);
+    }
+
+    public function test_email_verification_status_is_unchanged_when_the_email_address_is_unchanged(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this
+            ->actingAs($user)
+            ->patch('/profile', [
+                'name' => 'Test User',
+                'email' => $user->email,
+            ]);
+
+        $response
+            ->assertSessionHasNoErrors()
+            ->assertRedirect('/profile');
+
+        $this->assertNotNull($user->refresh()->email_verified_at);
+    }
+
+    public function test_user_can_delete_their_account(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this
+            ->actingAs($user)
+            ->delete('/profile', [
+                'password' => 'password',
+            ]);
+
+        $response
+            ->assertSessionHasNoErrors()
+            ->assertRedirect('/');
+
+        $this->assertGuest();
+        $this->assertNull($user->fresh());
+    }
+
+    public function test_correct_password_must_be_provided_to_delete_account(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this
+            ->actingAs($user)
+            ->from('/profile')
+            ->delete('/profile', [
+                'password' => 'wrong-password',
+            ]);
+
+        $response
+            ->assertSessionHasErrorsIn('userDeletion', 'password')
+            ->assertRedirect('/profile');
+
+        $this->assertNotNull($user->fresh());
     }
 }

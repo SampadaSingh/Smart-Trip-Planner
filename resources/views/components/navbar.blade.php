@@ -8,7 +8,7 @@
         <div id="primaryNavigation" data-menu-panel class="w-full pt-4 lg:w-auto lg:pt-0">
             <ul class="m-0 flex list-none flex-col gap-1 p-0 lg:flex-row lg:items-center">
                 <li><a class="public-nav-link" href="{{ route('landing') }}">Home</a></li>
-                <li><a class="public-nav-link" href="{{ route('landing') }}#destinations">Destinations</a></li>
+                <li><a class="public-nav-link" href="{{ route('geographic.explore') }}" @if(request()->routeIs('geographic.*')) aria-current="page" @endif>Destinations</a></li>
                 <li><a class="public-nav-link" href="{{ route('landing') }}#how-it-works">How it works</a></li>
                 <li><a class="public-nav-link" href="{{ route('landing') }}#about">About</a></li>
                 @guest

@@ -1,8 +1,12 @@
 # Proposed system architecture
 
-Status: Phases 2–3 complete; Phase 4 Tailwind implementation and automated checks complete, with browser visual acceptance pending. The user authorized Phase 4 with **"start phase 4"** on 2026-12-01. Read [the initial audit](PHASE_1_AUDIT.md), [Phase 2](PHASE_2_DATABASE_FOUNDATIONS.md), [Phase 3](PHASE_3_ACCOUNTS.md), [Phase 4 implementation and limits](PHASE_4_TAILWIND.md), [database plan](DATABASE_DESIGN.md), [algorithm design](ALGORITHMS.md), and [roadmap](DEVELOPMENT_PLAN.md).
+Current status (2026-12-01): **Phase 4 — Geographic Services implementation is delivered**, with final PHP 206/990 assertions, MySQL 16/131, Node 11, build/Blade/Pint and native geographic browser checks passing. Actual Nominatim/OSRM checks passed; real Overpass ingestion acceptance remains pending because bounded providers timed out (0 real POIs imported). Database verification retains the documented concurrent credential-drift exception. This request supersedes the older geography milestone numbering while preserving historical Tailwind Phase 4 results. See [geographic architecture/contracts](GEOGRAPHIC_SERVICES.md), [UI implementation](UI_IMPLEMENTATION.md) and [actual evidence](PHASE_4_GEOGRAPHIC_REPORT.md).
+
+Historical baseline: Phases 2–3 were completed; the earlier Phase 4 Tailwind implementation passed automated checks with visual acceptance pending. Read [the initial audit](PHASE_1_AUDIT.md), [Phase 2](PHASE_2_DATABASE_FOUNDATIONS.md), [Phase 3](PHASE_3_ACCOUNTS.md), [Tailwind implementation and limits](PHASE_4_TAILWIND.md), [database plan](DATABASE_DESIGN.md), [algorithm design](ALGORITHMS.md), and [roadmap](DEVELOPMENT_PLAN.md). Later sections retain their original proposal context unless the geographic addendum explicitly implements them.
 
 ## 1. Decisions and requirement precedence
+
+The 2026-12-01 geographic request adds Overpass ingestion, Nominatim, OSRM, Leaflet/local discovery, geographic catalog administration and minimal saved places. No itinerary generation, optimizer, scoring, schedule, budget or weather engine is included. Existing tables remain authoritative; source/protection metadata is additive. Public provider routes use session-authenticated web middleware and CSRF, while public local catalog routes remain available during provider outages.
 
 The attached current request controls task scope and stack. `smart-itinerary-planner-blade-mysql.md` supplies the broad planning requirements; `design.md` supplies Nepal workflows, academic positioning, page inventory, and visual direction. Existing database documents are proposals, not proof of implementation or approval. Conflicts are resolved as the following reviewable recommendations:
 

@@ -32,6 +32,7 @@ class DashboardController extends Controller
                 ->limit(3)
                 ->get(),
             'tripCount' => (clone $trips)->count(),
+            'savedPlaceCount' => $request->user()->savedPlaces()->count(),
         ]);
     }
 }

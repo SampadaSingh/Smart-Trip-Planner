@@ -1,49 +1,40 @@
-@extends('layouts.guest')
+<x-guest-layout>
+    <h1 class="mb-4 text-xl font-semibold">Choose a new password</h1>
+    <form method="POST" action="{{ route('password.store') }}">
+        @csrf
 
-@section('title', 'Choose a new password | Smart Itinerary Planner')
+        <!-- Password Reset Token -->
+        <input type="hidden" name="token" value="{{ $request->route('token') }}">
 
-@section('content')
-    <section class="auth-section">
-        <div class="site-container">
-            <div class="auth-panel">
-                <p class="eyebrow">Secure your account</p>
-                <h1>Choose a new password</h1>
-                <p class="auth-intro">Use at least 8 characters. Your password is stored as a secure hash.</p>
-
-                @if ($errors->any())
-                    <div class="notice notice-error" role="alert">The reset link may be invalid or expired. Review the details below.</div>
-                @endif
-
-                <form method="POST" action="{{ route('password.update') }}" class="auth-form">
-                    @csrf
-                    <input type="hidden" name="token" value="{{ $token }}">
-                    <div class="form-field">
-                        <label for="email">Email address</label>
-                        <input id="email" name="email" type="email" value="{{ old('email', $email) }}" autocomplete="email" required>
-                        @error('email')
-                            <p class="field-error">{{ $message }}</p>
-                        @enderror
-                    </div>
-                    <div class="form-field">
-                        <label for="password">New password</label>
-                        <div class="password-field">
-                            <input id="password" name="password" type="password" autocomplete="new-password" required>
-                            <button class="password-toggle" type="button" data-password-toggle="password" aria-controls="password" aria-label="Show password" aria-pressed="false">Show</button>
-                        </div>
-                        @error('password')
-                            <p class="field-error">{{ $message }}</p>
-                        @enderror
-                    </div>
-                    <div class="form-field">
-                        <label for="password_confirmation">Confirm new password</label>
-                        <div class="password-field">
-                            <input id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" required>
-                            <button class="password-toggle" type="button" data-password-toggle="password_confirmation" aria-controls="password_confirmation" aria-label="Show password confirmation" aria-pressed="false">Show</button>
-                        </div>
-                    </div>
-                    <button class="button button-primary auth-submit" type="submit">Reset password</button>
-                </form>
-            </div>
+        <!-- Email Address -->
+        <div>
+            <x-input-label for="email" :value="__('Email')" />
+            <x-text-input id="email" class="block mt-1 w-full" type="email" name="email" :value="old('email', $request->email)" required autofocus autocomplete="username" />
+            <x-input-error :messages="$errors->get('email')" class="mt-2" />
         </div>
-    </section>
-@endsection
+
+        <!-- Password -->
+        <div class="mt-4">
+            <x-input-label for="password" :value="__('Password')" />
+            <x-text-input id="password" class="block mt-1 w-full" type="password" name="password" required autocomplete="new-password" />
+            <x-input-error :messages="$errors->get('password')" class="mt-2" />
+        </div>
+
+        <!-- Confirm Password -->
+        <div class="mt-4">
+            <x-input-label for="password_confirmation" :value="__('Confirm new password')" />
+
+            <x-text-input id="password_confirmation" class="block mt-1 w-full"
+                                type="password"
+                                name="password_confirmation" required autocomplete="new-password" />
+
+            <x-input-error :messages="$errors->get('password_confirmation')" class="mt-2" />
+        </div>
+
+        <div class="flex items-center justify-end mt-4">
+            <x-primary-button>
+                {{ __('Reset Password') }}
+            </x-primary-button>
+        </div>
+    </form>
+</x-guest-layout>

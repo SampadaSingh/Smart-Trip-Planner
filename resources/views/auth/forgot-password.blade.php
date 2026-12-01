@@ -1,35 +1,26 @@
-@extends('layouts.guest')
+<x-guest-layout>
+    <h1 class="mb-4 text-xl font-semibold">Reset your password</h1>
+    <div class="mb-4 text-sm text-gray-600">
+        {{ __('Forgot your password? No problem. Just let us know your email address and we will email you a password reset link that will allow you to choose a new one.') }}
+    </div>
 
-@section('title', 'Reset your password | Smart Itinerary Planner')
+    <!-- Session Status -->
+    <x-auth-session-status class="mb-4" :status="session('status')" />
 
-@section('content')
-    <section class="auth-section">
-        <div class="site-container">
-            <div class="auth-panel">
-                <p class="eyebrow">Account help</p>
-                <h1>Reset your password</h1>
-                <p class="auth-intro">If an account exists for the email address, we’ll send password reset instructions.</p>
+    <form method="POST" action="{{ route('password.email') }}">
+        @csrf
 
-                @if (session('status'))
-                    <div class="notice notice-success" role="status">{{ session('status') }}</div>
-                @endif
-                @if ($errors->any())
-                    <div class="notice notice-error" role="alert">Please check the email address and try again.</div>
-                @endif
-
-                <form method="POST" action="{{ route('password.email') }}" class="auth-form">
-                    @csrf
-                    <div class="form-field">
-                        <label for="email">Email address</label>
-                        <input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="email" required autofocus>
-                        @error('email')
-                            <p class="field-error">{{ $message }}</p>
-                        @enderror
-                    </div>
-                    <button class="button button-primary auth-submit" type="submit">Send reset instructions</button>
-                </form>
-                <p class="auth-switch"><a href="{{ route('login') }}">Return to log in</a></p>
-            </div>
+        <!-- Email Address -->
+        <div>
+            <x-input-label for="email" :value="__('Email')" />
+            <x-text-input id="email" class="block mt-1 w-full" type="email" name="email" :value="old('email')" required autofocus />
+            <x-input-error :messages="$errors->get('email')" class="mt-2" />
         </div>
-    </section>
-@endsection
+
+        <div class="flex items-center justify-end mt-4">
+            <x-primary-button>
+                {{ __('Send reset instructions') }}
+            </x-primary-button>
+        </div>
+    </form>
+</x-guest-layout>

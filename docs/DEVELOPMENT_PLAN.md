@@ -1,6 +1,6 @@
 # Incremental development and approval plan
 
-Status: **Phases 1–3 are complete. Phase 4 implementation and automated checks are complete; browser visual acceptance is pending. Phase 5 has not started.** The user authorized Phase 4 with **"start phase 4"** on 2026-12-01. Each later phase requires its own approval.
+Current status (2026-12-01): the approved **Phase 4 — Geographic Services implementation is delivered**, with automated/MySQL/build and substantial native-browser checks passing. Successful real Overpass ingestion remains an unmet acceptance criterion after bounded public-provider timeouts; actual imported real POIs: 0. Stop at this report and wait for user direction; no later phase is started. Earlier Phase 1–3 and Tailwind Phase 4 results remain historical. This request maps the older geographic milestone and minimal necessary catalog/saved-place support into its authorized geographic scope. Each subsequent scope still requires approval. See [approved increments](PHASE_4_GEOGRAPHIC_PLAN.md) and [completion evidence](PHASE_4_GEOGRAPHIC_REPORT.md).
 
 ## 1. Delivery rules
 
@@ -12,6 +12,8 @@ Status: **Phases 1–3 are complete. Phase 4 implementation and automated checks
 6. Never run destructive schema/data commands without explicit approval. Inspect/back up existing data; use additive migrations with verified backfills. Testing RefreshDatabase must target an isolated disposable database, never the application connection.
 
 ## 2. Phase numbering and overall scope
+
+The 2026-12-01 geographic request controls the active work: baseline compatibility and additive storage; configured bounded providers; safe OSM import/sync/jobs/history; local discovery/nearby/saved places; road routes/matrices; reusable Leaflet/administration UI; integrated tests, live smoke and documentation. Focused provider/math/normalizer/nearby tests pass; application MySQL upgrade/import preservation and full browser/integration evidence are tracked separately. No later itinerary optimizer is implied by the matrix service. Preserve the original phase sections below as historical roadmap context.
 
 The original documents use different Waterfall milestone numbering. This roadmap is the current execution sequence: Phase 1 combines the requested inspection and design deliverables; Phases 2–14 are incremental implementation; Phase 15 is final evaluation/hardening; Phase 16 closes operational and academic documentation. This mapping does not authorize simultaneous implementation.
 

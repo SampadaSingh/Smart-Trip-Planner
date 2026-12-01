@@ -1,10 +1,10 @@
 # Native PHP algorithm and scheduling design
 
-Status: algorithm design baseline, updated after Phase 3 on 2026-12-01. **None of these algorithms is implemented or benchmarked yet.** Phase 2 supplies trip timezone, route type, coordinate snapshots and input revision. Phase 3 supplies reusable interest weights (0..1, four decimal places), preferred active transport and supported default currency through validated account settings. These are future engine inputs, not a recommendation implementation. Trip overrides/copying and revision increments belong to later input services. Implement original PHP algorithms without optimization libraries or an imported planner; installed Laravel tools do not replace their math.
+Current status (2026-12-01): **native PHP Haversine is implemented and deterministically tested** in the approved Phase 4 geographic request. `NearbyPlacesService` uses it after a bounded database prefilter. OSRM supplies actual road routes and directed matrices; those adapters do not implement route optimization. All remaining recommendation, selection, grouping, optimization and scheduling algorithms below remain designs, not implemented/benchmarked engines. Phase 2 trip metadata and Phase 3 preferences remain future engine inputs. See [geographic contracts and mathematical limits](GEOGRAPHIC_SERVICES.md) and [actual checks](PHASE_4_GEOGRAPHIC_REPORT.md).
 
 ## 1. Classification and contracts
 
-Phase 4 is presentation/build work only. It does not implement or benchmark any algorithm, add a planning engine, or change the input/persistence contracts below.
+The older Phase 4 Tailwind task was presentation/build work only. The newly supplied Phase 4 geographic request explicitly implements Haversine and road-provider infrastructure, while leaving the planning engine and later algorithms outside scope.
 
 Keep `design.md`'s academic presentation: two primary algorithms, **Weighted Scoring** and **TSP with 2-opt**; **Dijkstra** is supporting. The current request additionally requires content filtering/cosine, knapsack, Haversine, nearest neighbor and geographic grouping. Implement and document these as supporting routines; do not silently omit them or claim the old specification already required all of them.
 
@@ -13,7 +13,7 @@ Keep `design.md`'s academic presentation: two primary algorithms, **Weighted Sco
 | `ContentBasedFilter`, `CosineSimilarity` | Aligned nonnegative user/attraction interest vectors | Similarity [0,1], matched tags, zero-vector reason |
 | `WeightedPreferenceScorer` | Eligible candidates, normalized factors, factor weights | Stable ranking, per-factor contributions and reasons |
 | `KnapsackSelector` | Optional IDs, integer minor-unit cost and integer utility, remaining capacity | Selected IDs/value/cost with deterministic tie-breaking |
-| `HaversineDistance` | Valid latitude/longitude pairs | Approximate great-circle meters, never road/trail time |
+| `Haversine` (implemented) | Valid latitude/longitude pairs | Approximate great-circle meters/kilometers, never road/trail time |
 | `GeographicClusterer` | Places, required regions, daily capacities, proximity/matrix | Proposed day groups; not a feasibility certificate |
 | `NearestNeighbor` | Directed cost matrix, start/end, allowed stops/locks | Reachable initial visiting order or explicit failure |
 | `TwoOpt` | Initial route and directed matrix; feasible-move callback | Non-worsening route, costs, swaps and stop reason |
@@ -66,6 +66,8 @@ Knapsack is exact only for its independent per-item surrogate costs. Routing cos
 Tests: compare selected values to brute-force subsets for small n; exact fit, zero capacity, no items, negative input rejection, item too costly, zero-cost items, ties, mandatory cost exhaustion, unknown costs, per-person expansion, reconstruction uniqueness and reserve-underestimate repair.
 
 ## 5. Haversine, nearby filtering and geographic grouping
+
+Implemented API: `App\Algorithms\Haversine::validate(float $latitude,float $longitude):void`, `meters(float $lat1,float $lng1,float $lat2,float $lng2):float`, `kilometers(...):float`. The implementation uses the numerically stable equivalent `2R atan2(sqrt(clamp(h,0,1)),sqrt(max(0,1-h)))`, R=6,371,000 m, finite/range validation, zero for identical positions and clamping near antipodes. It is O(1) time/space per pair; it ignores ellipsoidal shape, elevation, access, terrain and traffic. Known equatorial, New York/London, dateline, polar, antipodal and invalid-coordinate cases pass deterministic tests. Nearby supports polar/dateline boxes and ranks at most 2,000 candidates; explicit truncation means global nearest-K coverage is incomplete beyond that ceiling. Geographic grouping remains unimplemented.
 
 Convert degrees to radians. For two points, `h = sin²(dLat/2) + cos(lat1)*cos(lat2)*sin²(dLon/2)` and `distance = 2*R*asin(sqrt(clamp(h,0,1)))`, using a documented mean-Earth radius (6,371,000 m). Normalize longitude differences. This estimates great-circle proximity only.
 

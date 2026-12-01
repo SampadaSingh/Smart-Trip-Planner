@@ -4,7 +4,11 @@ Last updated: 2026-12-01 (Asia/Kathmandu).
 
 ## Current status
 
-**Phase 4 Tailwind conversion is implemented and automated checks pass; browser visual acceptance is pending. Phase 5 has not started.** The user authorized Phase 4 with **"start phase 4"** on 2026-12-01. Bootstrap is removed and the existing screens use Tailwind 4.3.5 with vanilla JS. Required native browser checks could not run because Computer Use stopped on browser URL verification. No database or account changes were made in Phase 4; the itinerary engine remains unimplemented.
+**The approved Phase 4 — Geographic Services implementation is delivered, with live Overpass ingestion acceptance still unmet.** Final PHP: **206 passed / 990 assertions / 15.951 s**; isolated MySQL: **16 passed / 131 assertions / 105.960 s**; Node: **11 passed**; production build, Blade compilation and scoped Pint passed. Actual Nominatim forward/reverse and OSRM route/matrix smoke requests succeeded. Additive MySQL migrations are applied (42 tables/29 migrations); verified backup/restore matched the baseline, with an explicitly reported concurrent user credential-drift exception during final comparison. Native map/route/save/admin responsive QA passed on a guarded fixture environment. This request's numbering is distinct from the earlier Tailwind Phase 4; no itinerary optimization or later-phase engine is implemented. See [current geographic report](PHASE_4_GEOGRAPHIC_REPORT.md), [services](GEOGRAPHIC_SERVICES.md), [UI](UI_IMPLEMENTATION.md) and [approved plan](PHASE_4_GEOGRAPHIC_PLAN.md).
+
+Browser/live outcome: actual OSM tiles/Leaflet clusters/selection/fullscreen and road polyline rendered in isolated production-asset QA; traveler save and administrator edit/reopen persisted. Both explore/admin pages had no document overflow across the nine requested widths. Two bounded Overpass POST providers and one small GET diagnostic timed out, so **0 real OSM POIs were imported**; native full queue/outage/permission checks retain explicit limits. Implementation/report delivery is complete; full phase acceptance awaits successful real ingestion. Stop for user review before further work.
+
+Historical Tailwind note: its implementation and automated checks passed, with native browser visual acceptance pending at that time. That styling scope made no database/account changes. Earlier records below are retained as evidence of their own runs, not current geographic completion claims.
 
 Read:
 

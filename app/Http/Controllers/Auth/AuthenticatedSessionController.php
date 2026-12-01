@@ -11,39 +11,40 @@ use Illuminate\View\View;
 
 class AuthenticatedSessionController extends Controller
 {
+    /**
+     * Display the login view.
+     */
     public function create(): View
     {
         return view('auth.login');
     }
 
+    /**
+     * Handle an incoming authentication request.
+     */
     public function store(LoginRequest $request): RedirectResponse
     {
-        $credentials = $request->safe()->only(['email', 'password']);
-
-        if (! Auth::attempt([
-            ...$credentials,
-            'is_active' => true,
-        ], $request->boolean('remember'))) {
-            return back()
-                ->withErrors(['email' => 'These credentials could not be verified.'])
-                ->onlyInput('email');
-        }
+        $request->authenticate();
 
         $request->session()->regenerate();
+
         $user = $request->user();
         $request->session()->put('password_hash_web', Auth::guard('web')->hashPasswordForCookie($user->getAuthPassword()));
-        $dashboard = $user->hasRole('admin') ? 'admin.dashboard' : 'traveler.dashboard';
 
-        return redirect()->route($dashboard);
+        return redirect()->route($user->hasRole('admin') ? 'admin.dashboard' : 'traveler.dashboard');
     }
 
+    /**
+     * Destroy an authenticated session.
+     */
     public function destroy(Request $request): RedirectResponse
     {
-        Auth::logout();
+        Auth::guard('web')->logout();
 
         $request->session()->invalidate();
+
         $request->session()->regenerateToken();
 
-        return redirect()->route('landing')->with('status', 'You have been signed out.');
+        return redirect('/');
     }
 }

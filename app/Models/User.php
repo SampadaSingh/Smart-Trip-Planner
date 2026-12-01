@@ -79,4 +79,9 @@ class User extends Authenticatable
         return $this->belongsToMany(InterestTag::class, 'user_interest_preferences', 'user_id', 'tag_id')
             ->withPivot('weight')->withTimestamps();
     }
+
+    public function savedPlaces(): BelongsToMany
+    {
+        return $this->belongsToMany(Attraction::class, 'saved_places')->withPivot('created_at');
+    }
 }
