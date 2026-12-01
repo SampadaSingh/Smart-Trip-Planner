@@ -1,0 +1,16 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "lms-dev",
+      "url": "http://localhost:8000",
+      "port": 8000
+    },
+    {
+      "name": "lms-serve",
+      "runtimeExecutable": "C:\\Users\\Acer\\.config\\herd\\bin\\php84\\php.exe",
+      "runtimeArgs": ["artisan", "serve", "--port=8000"],
+      "port": 8000
+    }
+  ]
+}
