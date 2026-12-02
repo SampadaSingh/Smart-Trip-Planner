@@ -1,6 +1,8 @@
 # OpenStreetMap GeoJSONSeq ingestion
 
-## Commands and current state
+## Original import setup (2026-12-01)
+
+The setup notes below record the initial import implementation. The migration and country import subsequently ran; current read-only counts and discovery/review verification are in [PROGRESS.md](PROGRESS.md). No country import was repeated for the discovery step.
 
 The corrected source exists at `storage/app/osm/nepal-places.geojsonseq` (6,201,646,912 bytes). A two-record sample confirmed GeoJSON Features with `properties.@type`, `properties.@id` and flat OSM tags. The complete dataset was not scanned/imported. Source files and the original PBF are untouched.
 
@@ -28,7 +30,7 @@ Absolute paths work too. The command runs synchronously; keep the terminal open.
 
 ## Architecture and database
 
-Attractions require destinations and contain reviewed planning data. This nationwide source also contains settlements/facilities without reviewed relationships. The requested new tables form an independently searchable source catalog. Import does not promote source places into attractions, replace the existing Explore UI, modify saved places/trip foreign keys or populate graph edges. Do not pass source place IDs as attraction IDs to planning/saved-place routes. Promotion/review is a future workflow.
+Attractions require destinations and contain reviewed planning data. This nationwide source also contains settlements/facilities without reviewed relationships. The requested new tables form an independently searchable source catalog. Import does not promote source places into attractions, replace the existing Explore UI, modify saved places/trip foreign keys or populate graph edges. Do not pass source place IDs as attraction IDs to planning/saved-place routes. Explore now defaults to clearly labeled source discovery. Administrators review sources at `/admin/geographic/sources` and explicitly assign a destination and attraction category before promotion. The existing unique OSM identity makes promotion repeatable without updating an existing attraction. See [current progress](PROGRESS.md) for fresh verification and remaining limits.
 
 | Table | Storage |
 |---|---|

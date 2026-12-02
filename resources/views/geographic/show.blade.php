@@ -2,8 +2,8 @@
 @section('title', $place->name.' | Smart Itinerary Planner')
 @section('content')
 <article class="site-container geographic-page">
-    <a class="text-link" href="{{ route('geographic.explore', ['destination_id' => $place->destination_id]) }}">← Explore {{ $place->destination?->name }}</a>
-    <header class="workspace-welcome mt-6"><div><p class="eyebrow">{{ $place->category?->name ?? 'Place' }} · {{ $place->destination?->name }}</p><h1>{{ $place->name }}</h1><p>{{ $place->description ?? 'A description has not been verified for this place.' }}</p></div></header>
+    <a class="text-link" href="{{ route('geographic.explore', ['catalog' => 'attractions', 'destination_id' => $place->destination_id]) }}">← Explore {{ $place->destination?->name }}</a>
+    <header class="workspace-welcome mt-6"><div><p class="eyebrow">Attraction catalog · {{ $place->category?->name ?? 'Place' }} · {{ $place->destination?->name }}</p><h1>{{ $place->name }}</h1><p>{{ $place->description ?? 'A description has not been verified for this place.' }}</p></div></header>
     @if(session('status'))<p class="notice notice-success" role="status">{{ session('status') }}</p>@endif
     <div class="discovery-layout">
         <div><dl class="place-facts">

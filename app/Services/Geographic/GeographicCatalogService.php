@@ -39,6 +39,7 @@ class GeographicCatalogService
     public function serialize(Attraction $place): array
     {
         return [
+            'record_type' => 'attraction', 'selection_key' => 'attraction:'.$place->id,
             'id' => $place->id, 'name' => $place->name,
             'latitude' => $place->latitude === null ? null : (float) $place->latitude,
             'longitude' => $place->longitude === null ? null : (float) $place->longitude,

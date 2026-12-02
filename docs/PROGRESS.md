@@ -1,12 +1,12 @@
 # Development progress and next steps
 
-Last updated: **2026-12-01 (Asia/Kathmandu)**.
+Last updated: **2026-12-02 (Asia/Kathmandu)**.
 
 ## 1. Where the project stands
 
 The application has working account and role foundations, database-backed geographic services, a Nepal source-place catalog, administration tools, and a responsive map-first Explore workspace. English basemap labels are now configured and were verified in the browser.
 
-**The next priority is making the imported Nepal data useful in Explore and preparing reviewed places for trip planning.** The live database contains **141,626 source places**, but **0 reviewed attractions**. Explore currently reads the reviewed-attraction catalog, so its empty result list does not mean that the source import failed.
+**Source-place discovery and administrator review/promotion are implemented.** Explore defaults to imported places, with a separate attraction-catalog view. A fresh read-only check still found **141,626 source places** and **0 attractions**. No live promotion or category creation was performed; administrators can now deliberately prepare the reviewed catalog through Geographic data > Review imported source places.
 
 The complete automatic trip planner is still under development. Persistent trip setup, recommendations, budget selection, optimized multi-day itineraries, scheduling, itinerary editing, weather-based replanning, expenses and PDF export are not implemented workflows yet. Existing tables and design documents for these features are foundations, not completed product behavior.
 
@@ -20,11 +20,11 @@ This current snapshot supersedes earlier checklist statements that catalog and m
 | Authentication and access | Registration, session login/logout, reset-password flow, current-password checks, role middleware, policies, validation and sensitive-route throttles | Production reset-email delivery remains unverified; no new 2FA workflow |
 | Accounts and preferences | Traveler/admin dashboards, profile and password updates, currency defaults, weighted-interest storage and transport preference relationships | Live interest and transport reference catalogs are empty |
 | Database foundations | Additive trip timezone/revision/coordinate fields, ownership relationships and geographic storage; schema constraints covered by tests | Many future planning tables exist without corresponding runtime features |
-| Reviewed catalog and admin | Destination create/update, attraction editing, visibility/provenance fields, geographic import history/status/retry and traveler saved places | No live reviewed attractions or reviewed attraction categories yet; complete reference-data/schedule management remains unfinished |
+| Reviewed catalog and admin | Destination/attraction maintenance, source review/promotion with explicit assignments, attraction category creation, provenance/protected fields, import history and traveler saved places | Live attraction/category counts remain zero; promotion reviews suitability, while planning details start as needs review |
 | Geographic providers | Explicit Nominatim forward/reverse search; OSRM road routing and directed matrices; bounded HTTP, cache/rate controls, request validation and provider-error handling | Configured driving profile does not establish walking, cycling or trekking support |
-| Geographic discovery | Reviewed-place search/filter/pagination, map bounds and nearby lookup, details, markers/clusters, selection, fit/expand/location controls | Nearby distance is straight-line; requesting location still requires browser permission |
+| Geographic discovery | Source and attraction search/filter/pagination, map bounds and nearby lookup, distinct details/selection keys, markers/clusters and fit/expand/location controls | Nearby distance is straight-line; requesting location still requires browser permission |
 | OSM ingestion | Overpass import/sync with queued jobs; streamed Nepal PBF extraction/import/resume; bounded GeoJSONSeq import with identity/geometry/category validation, upserts and logs | GeoJSON source catalog and reviewed attractions are separate data paths; full PBF/Overpass live import acceptance is not established by synthetic tests |
-| Local source APIs | `/api/osm/places`, search, autocomplete, bounds, nearby and detail endpoints; category/city/country filters and multilingual labels/search | These APIs are not yet the source for the main Explore list or saved-attraction workflow |
+| Local source APIs | `/api/osm/places`, search, autocomplete, bounds, nearby and detail endpoints; category/city/country filters and multilingual labels/search | Explore consumes these bounded APIs; source records cannot be saved as attraction IDs |
 | Nepal destination seeding | Repeatable seeder for 20 sourced city/town locality records, preserving existing matches | Locality coordinates and seed provenance are not verified visitor entrances |
 | Explore workspace | Desktop search/route/map panels; mobile Explore/Route/Map switching; category controls, selected-place details and ordered road-route preview | Route stops are held in browser memory and reset on reload; this is not a saved itinerary |
 | English basemap labels | MapTiler SDK 5, explicit English language, Leaflet camera synchronization, attribution and map failure notices | Missing translations can retain local names; standard raster fallback retains its provider's language |
@@ -34,12 +34,12 @@ Implementation references: [accounts](PHASE_3_ACCOUNTS.md), [geographic services
 
 ## 3. Live database and import snapshot
 
-The following values were checked read-only against the configured application MySQL database while preparing this report. No migration, seed or application-data write was performed for this reporting task.
+The following values were checked read-only against the configured application MySQL database while preparing this report. Counts and stored import statistics were refreshed on 2026-12-02 inside a read-only transaction. No live migration, seed, import, category creation or promotion was performed. Test writes used separate temporary SQLite storage and one generated MySQL fixture schema.
 
 | Item | Verified value |
 |---|---:|
 | Application database base tables | 45 |
-| Applied migrations | 30; none pending in `migrate:status` |
+| Applied migrations | 30; this change requires no new migration |
 | Active destinations | 20 |
 | Reviewed attractions | 0 |
 | Reviewed attraction categories | 0 |
@@ -66,9 +66,20 @@ The successful source-file log records:
 
 Import counters are taken from the stored log, not from reprocessing the 6.2 GB file during this report. Update and representation counters are not additional unique place counts. Successful source ingestion does not supply verified attraction fees, visit durations, opening hours or administrative containment. No completed PBF/Overpass destination-attraction import appears in the current run table; the successful GeoJSONSeq source import is a different path.
 
-The important data-flow gap is visible in [GeographicController](../app/Http/Controllers/GeographicController.php), which populates Explore through `GeographicCatalogService` and `Attraction`, while [OsmPlaceController](../app/Http/Controllers/OsmPlaceController.php) serves imported `Place` records independently.
+The discovery gap is now closed: [GeographicController](../app/Http/Controllers/GeographicController.php) chooses the source or attraction catalog explicitly. [OsmPlaceController](../app/Http/Controllers/OsmPlaceController.php) serves source search/bounds/nearby/detail data and `/source-places/{place}` pages. Attraction details and saved-place routes still accept attraction identities only.
 
-## 4. Latest change: English map labels
+## 4. Latest change: source discovery and administrator promotion
+
+- Explore defaults to imported/unreviewed places. Category, source city/country and multilingual-name search are available; English labels are preferred without changing original names or tags. Attraction discovery retains its separate destination/category filters.
+- Initial Explore pages use simple pagination (25 records by default). Source search and nearby responses are capped at 100 records; bounds markers use a maximum of 100, respect a smaller configured marker limit, and return pagination/truncation metadata. Source summaries omit geometry and raw tags. MySQL nearby ranking stays in SQL; the SQLite fallback examines at most 2,001 candidates and reports truncation.
+- Source pages show original names, source fields, coordinates/provenance, OSM links, multilingual evidence and map markers. Imported sources have no direct save action. Where an active attraction with the same OSM identity exists, the page links to that attraction's detail/save workflow.
+- Active administrators can search sources at `/admin/geographic/sources`, inspect `/admin/geographic/sources/{place}`, explicitly create attraction categories, and POST a reviewed promotion to `/admin/geographic/sources/{place}/promote`. Destination and active attraction category are mandatory, with no automatic city/category inference. A suitability confirmation is required.
+- Promotion reuses the existing unique `(osm_type, osm_id)` constraint, source-row transaction lock and create-or-first conflict recovery. An existing attraction is returned unchanged, including curated values, assignment, visibility and provenance. New records preserve source identity/tags/freshness and a snapshot of original multilingual names, source record ID, version and timestamps; the source itself is untouched. Successful first promotion writes an administrator activity log.
+- New attractions start with `needs_review`: catalog suitability review does not certify entrances, fees, visit durations or opening schedules. Unknown costs/durations remain null. Name, destination/category and coordinate fields are protected from later synchronization.
+- Selection and marker keys use `source_place:{id}` versus `attraction:{id}`. Route-preview stops retain these typed IDs, including in route request metadata. Source detail URLs remain distinct from attraction URLs and saved-place actions. Stops remain transient; changing catalogs navigates/reloads and resets the preview.
+- Existing Laravel/Blade/Tailwind/vanilla JavaScript, English MapTiler layer and Leaflet integration are retained. Existing OSM identity, metadata and audit tables suffice; no migration or new dependency is necessary.
+
+### Previous change: English map labels (2026-12-01)
 
 - Added the MapTiler SDK and configured the supplied browser API key in ignored local `.env`; the key value is intentionally omitted from this report.
 - Set the basemap language explicitly to English, independent of the browser language.
@@ -83,8 +94,8 @@ See [basemap selection](../resources/js/maps/basemap.js), [Leaflet integration](
 
 | Feature | Current status |
 |---|---|
-| Imported-data consumption in Explore | Raw-source APIs exist; visible reviewed catalog is still empty |
-| Complete reviewed catalog management | Existing destination/attraction maintenance is partial; source review/promotion, interest tags, transport references, sourced costs/durations and opening schedules need completion |
+| Imported-data consumption in Explore | Implemented with bounded source discovery and separate attraction view; live reviewed catalog still needs deliberate population |
+| Complete reviewed catalog management | Existing destination/attraction maintenance is partial; source review/promotion is implemented; interest tags, transport references, sourced costs/durations and opening schedules still need completion |
 | Trip creation and editing | Trip model/storage/policy/dashboard reads exist; no complete traveler trip CRUD/setup workflow |
 | Persistent route stops | Current road-route preview is transient |
 | Personalized recommendations | Weighted scoring and content-based/cosine routines are designed, not implemented |
@@ -100,32 +111,32 @@ See [basemap selection](../resources/js/maps/basemap.js), [Leaflet integration](
 
 ## 6. Verification evidence
 
-### Checks refreshed for this report
+### Checks refreshed for this implementation (2026-12-02)
 
 | Check | Result | Boundary |
 |---|---|---|
-| Full PHP unit/feature suite | **263 passed; 1,153 assertions; 19.54 seconds** | `php artisan test --compact`; isolated SQLite in memory and a unique temporary `LARAVEL_STORAGE_PATH`, preserving application storage/import locks |
-| JavaScript behavior suite | **16 passed** | `npm run test:ui`; includes navigation, geographic request/route behavior and five basemap tests |
-| Synthetic PBF extraction | **1 passed** | OSM virtual-environment Python, `-m unittest discover -s tests/Python -v`; tiny temporary fixture, no regional download/import |
-| Production dependency audit | **0 vulnerabilities reported** | `npm audit --omit=dev`; a dependency advisory check, not a complete security audit |
-| Migration status | **30 applied; none pending** | Read-only status check; migrations were not executed |
-| Live catalog/import state | **Verified above** | Read-only database queries, exact source-place count and stored import log |
+| Full PHP unit/feature suite | **272 passed; 1,271 assertions; 17.70 seconds** | `php artisan test --compact`; SQLite in memory and unique temporary storage/views, preserving live runtime/import locks |
+| Native MySQL promotion/search integration | **1 passed; 18 assertions** | Generated `smart_trip_planner_review_test_083c179485e9` schema only; full fresh migrations, tiny source fixture, duplicate/curated preservation, source identity, bounds and exact nearby SQL; retained for inspection |
+| JavaScript behavior suite | **18 passed** | `npm run test:ui`; selection/marker budgets, overlapping numeric source/attraction IDs, typed route-stop identities, English display and existing basemap behavior |
+| Production frontend build | **Passed** | `npm run build`; existing MapTiler renderer remains about 1.41 MB before gzip and triggers the large-chunk warning |
+| Formatting / whitespace | **Passed** | Scoped Pint and `git diff --check`; unrelated working changes retained |
+| Live catalog/import state | **Verified above** | Read-only MySQL transaction before and after fixture work; exact source count and stored import statistics; no country import rerun |
 
-### Recent checks already completed in this chat
+Feature tests cover guest/traveler/inactive-admin denial, active-admin access, required/active destination/category assignment, explicit confirmation, first/repeated promotion, existing OSM attraction reuse, unchanged curated fields and source rows, multilingual filters, search/bounds/nearby pagination, escaped source content, category creation, and distinct source/attraction detail/save identities. Native MySQL additionally verifies that node and way records sharing an OSM numeric ID remain distinct attractions.
 
-The latest English-map production build passed. Vite reported a large lazily loaded map-renderer chunk (approximately 1.41 MB before gzip); map loading on slower connections still needs measurement. Browser verification confirmed the English city names and working zoom controls. The focused geographic-interface PHP suite also passed **20 tests / 242 assertions** during the map change.
+### Desktop/mobile browser checks
 
-Earlier reports contain separate MySQL storage/upgrade checks and broader guarded-fixture browser testing; they are historical evidence, not fresh full-suite MySQL or all-device certification. [Map workspace verification](MAP_WORKSPACE_DESIGN.md) records desktop/mobile and overflow checks for that design increment. No full MySQL integration suite, fresh all-width visual sweep, production email delivery test, full-country PBF run, load test or live-provider concurrency test was performed for this report.
+The browser used a separate temporary SQLite database, file sessions, isolated Laravel storage and a private Vite hot-file override at `http://127.0.0.1:8766`; all category/promotion/edit writes stayed in that fixture. The temporary server was stopped after verification. Observed desktop at 1440px and mobile at 390px: source category search, English display labels with original Nepali evidence, marker/list selection, selected detail links, nearby straight-line results, source route-stop addition and mobile Route/Map switching. English MapTiler labels, Leaflet markers and attribution rendered. Catalog switching displayed the curated attraction independently. The administrator flow created a category, promoted the museum with explicit assignments, saved a curated name/description, and reopened the unchanged attraction through the existing-source review link. Document overflow checks matched viewport width at 320, 390, 768, 1024 and 1440px.
+
+No JavaScript errors were recorded in the inspected browser logs. MapTiler emitted missing-style-image warnings; successful tiles and markers were observed, but slow-network rendering is not certified. Browser verification used five synthetic source records, not a live nationwide performance/acceptance run. Pagination and repeated POST preservation have automated coverage; simultaneous multi-process promotion/import races, full-country load, live road-route calls and geolocation permission handling were not newly tested. The existing unique OSM constraint remains the concurrency backstop. Previous PBF, dependency-audit and broader MySQL reports are historical checks, not rerun claims for this step.
 
 ## 7. Recommended next work, in order
 
-### Priority 1 - Use the existing Nepal data in the product
+### Priority 1 - Populate a small reviewed catalog deliberately
 
-Add clearly labeled source-place discovery to Explore and an explicit administrator review/promotion path from source `places` into planning `attractions`. Keep source identity/provenance and reviewed records distinct, preserve existing curated values, and show missing information honestly. Extend the existing controllers/services and search UI rather than creating a second application.
+The source-discovery and review/promotion implementation is complete for this step. No live data was changed. An administrator should now review suitable sources in Kathmandu and one additional destination, create/select meaningful attraction categories, assign destinations explicitly, and enrich promoted attractions with sourced planning details. Do not treat source city strings or representative map centers as verified containment/entrances.
 
-Start with Kathmandu and one additional destination. Confirm search, category filters, bounds, nearby lookup, place details, markers and pagination work with real imported records. Keep saved-place and route-stop IDs consistent with their record type; raw source IDs must not be silently treated as attraction IDs.
-
-**Done when:** Explore shows usable real Nepal places, users understand their review status, and administrators can prepare a small reviewed planning catalog without duplicates or fabricated data.
+**Done when:** a small live reviewed dataset is deliberately prepared with clear source/uncertainty and enough verified planning details. This content work was not performed by the implementation task.
 
 ### Priority 2 - Complete the minimum planning data
 
@@ -141,7 +152,7 @@ Build create/view/edit/delete-or-archive flows around the existing `Trip` model 
 
 ### Priority 4 - Implement and test the native planning routines
 
-Follow [ALGORITHMS.md](ALGORITHMS.md): eligibility filtering and weighted/content-based scoring; budget selection with integer monetary units; directed travel-matrix handling; geographic day grouping; nearest-neighbor initialization and 2-opt improvement; schedule building and feasibility validation. Implement supporting Dijkstra only for an actual graph use case. Keep computation separate from provider/database access.
+Follow the user-selected six-class design in [ALGORITHMS.md](ALGORITHMS.md), updated 2026-12-02: `PreferenceScorer.php`, `Knapsack.php`, `GeographicClusterer.php`, `NearestNeighbor.php`, `TwoOpt.php` and `ScheduleOptimizer.php`. Keep integer monetary units and directed travel costs explicit. Reuse existing Haversine as a supporting utility; keep optional cosine matching inside `PreferenceScorer` and scheduling/validation inside `ScheduleOptimizer`. Dijkstra is deferred outside this implementation scope. Keep computation separate from provider/database access. This is a design update, not a claim that the six classes are implemented.
 
 **Done when:** deterministic fixtures cover missing routes, closed places, mandatory stops, budget limits and impossible plans; optimization improves or preserves its baseline without violating constraints.
 
@@ -157,11 +168,9 @@ Add validated stop reordering, locking, timeline/calendar views and version comp
 
 Finish cross-role browser QA, responsive/accessibility checks, provider-failure and queue recovery tests, data-quality review, measured performance, production configuration, backups, monitoring, manuals and deployment instructions. Reuse the existing [incremental roadmap](DEVELOPMENT_PLAN.md); its older status paragraphs need reconciliation against this snapshot before starting another numbered phase.
 
-## 8. Suggested next deliverable
+## 8. Next deliverable after this step
 
-**Next implementation scope: "Connect imported Nepal source places to Explore and provide administrator review/promotion into the planning catalog."** This closes the most visible gap using data already imported. Follow it with trip drafts and the planning engine rather than starting AI or PDF features first.
-
-This report authorizes no new feature implementation or database changes. It documents the current work and recommends the next independently reviewable increment. Development should continue when the user requests that increment.
+Source discovery and administrator promotion are implemented and verified within the boundaries above. Next, prepare a small reviewed planning dataset and complete its reference/schedule information, then implement traveler trip drafts and persisted stops. The present task stops at this source-discovery/review increment; no planning engine, AI or PDF workflow was started.
 
 ## Historical phase records
 

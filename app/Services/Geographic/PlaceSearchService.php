@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 
 class PlaceSearchService
 {
-    private const SUMMARY = ['id', 'osm_type', 'osm_id', 'name', 'names', 'place_category_id', 'subcategory', 'latitude', 'longitude', 'coordinate_source', 'city', 'country_code', 'last_synced_at'];
+    private const SUMMARY = ['id', 'osm_type', 'osm_id', 'name', 'name_en', 'names', 'place_category_id', 'subcategory', 'latitude', 'longitude', 'coordinate_source', 'city', 'country_code', 'last_synced_at'];
 
     public function query(array $filters, bool $prefix = false): Builder
     {
@@ -36,6 +36,14 @@ class PlaceSearchService
         $places = $query->simplePaginate($autocomplete ? min(20, $filters['per_page'] ?? 10) : ($filters['per_page'] ?? 25));
 
         return ['data' => $places->getCollection()->map(fn ($place) => $this->serialize($place, $filters['locale'] ?? null)), 'meta' => ['current_page' => $places->currentPage(), 'has_more' => $places->hasMorePages(), 'per_page' => $places->perPage()], 'attribution' => '© OpenStreetMap contributors, ODbL'];
+    }
+
+    public function markers(array $filters): array
+    {
+        $limit = max(1, min(100, (int) config('geographic.marker_limit', 250), (int) ($filters['per_page'] ?? 100)));
+        $rows = $this->query($filters)->orderBy('id')->simplePaginate($limit);
+
+        return ['data' => $rows->getCollection()->map(fn ($place) => $this->serialize($place))->values(), 'meta' => ['current_page' => $rows->currentPage(), 'has_more' => $rows->hasMorePages()], 'truncated' => $rows->hasMorePages(), 'attribution' => '© OpenStreetMap contributors, ODbL'];
     }
 
     public function nearby(array $filters): array
@@ -75,7 +83,11 @@ class PlaceSearchService
     public function serialize(Place $place, ?string $locale = null, bool $detail = false): array
     {
         $data = $place->only(self::SUMMARY);
-        $data['label'] = $locale ? ($place->names[$locale] ?? $place->name) : $place->name;
+        $data['label'] = $place->displayName($locale ?? 'en');
+        $data['record_type'] = 'source_place';
+        $data['selection_key'] = 'source_place:'.$place->id;
+        $data['verification_status'] = 'unreviewed';
+        $data['url'] = route('geographic.sources.show', $place);
         $data['category'] = $place->category?->only(['slug', 'name']);
         $data['source_url'] = 'https://www.openstreetmap.org/'.$place->osm_type.'/'.$place->osm_id;
         $data['distance_meters'] = isset($place->distance_meters) ? (float) $place->distance_meters : null;

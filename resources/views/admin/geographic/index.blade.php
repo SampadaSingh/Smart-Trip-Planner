@@ -2,6 +2,7 @@
 @section('title', 'Geographic data')
 @section('content')
 <header class="workspace-welcome"><div><p class="eyebrow">Geographic administration</p><h1>Places and source data</h1><p>Import bounded OpenStreetMap data, review missing information, and protect verified edits.</p></div><a class="button button-outline" href="{{ route('geographic.explore') }}">Open discovery</a></header>
+<p class="mt-5"><a class="button button-primary" href="{{ route('admin.geographic.sources.index') }}">Review imported source places</a></p>
 @if(session('status'))<p class="notice notice-success" role="status">{{ session('status') }}</p>@endif
 @if($errors->any())<div class="notice notice-error" role="alert"><p>Review the following before continuing:</p><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 @if(session('import_preview'))<section class="notice notice-success"><h2>Dry-run summary</h2><pre class="geographic-json">{{ json_encode(session('import_preview'), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) }}</pre></section>@endif

@@ -9,6 +9,16 @@ class Place extends Model
 {
     protected $guarded = ['id'];
 
+    public function displayName(?string $locale = 'en'): string
+    {
+        return ($locale === 'en' ? $this->name_en : null) ?: ($this->names[$locale] ?? null) ?: $this->name;
+    }
+
+    public function attraction(): ?Attraction
+    {
+        return Attraction::where('osm_type', $this->osm_type)->where('osm_id', $this->osm_id)->first();
+    }
+
     protected function casts(): array
     {
         return ['names' => 'array', 'osm_tags' => 'array', 'geometry' => 'array', 'latitude' => 'float', 'longitude' => 'float', 'imported_at' => 'datetime', 'last_synced_at' => 'datetime', 'osm_updated_at' => 'datetime'];

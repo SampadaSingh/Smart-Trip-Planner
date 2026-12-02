@@ -134,13 +134,17 @@ All routes are in `routes/geographic.php`, included by `web.php`; JSON routes st
 
 | Endpoint | Permission and behavior |
 |---|---|
-| `GET /explore`, `/places/{attraction}` | Public active catalog discovery/detail; active admin can inspect inactive detail |
+| `GET /explore`, `/places/{attraction}` | Public source discovery by default, separate attraction-catalog selector/detail; active admin can inspect inactive attraction detail |
+| `GET /source-places/{place}`, `/api/osm/places*` | Public imported/unreviewed source details and bounded local search/bounds/nearby; typed source identities never become attraction save IDs |
 | `GET /api/places/search`, `/bounds`, `/nearby`, `/{attraction}` | Public local active catalog, validated bounded filters; 60/min throttle |
 | `GET /api/geocode`, `/api/geocode/reverse` | Active traveler/admin, explicit submitted lookup; 10/min account route group plus shared provider budget |
 | `POST /api/routes/calculate`, `/api/routes/matrix` | Active traveler/admin, CSRF, configured profiles and waypoint/cell limits; 10/min group throttle |
 | `GET /app/saved-places` | Active traveler's own saved places |
 | `POST/DELETE /app/saved-places/{attraction}` | Active traveler; own idempotent unique saved-place pair; 30/min write throttles |
 | `GET /admin/geographic` | Active administrator; imports/history/destinations/review |
+| `GET /admin/geographic/sources`, `/sources/{place}` | Active administrator; bounded source search and suitability review |
+| `POST /admin/geographic/sources/{place}/promote` | Active administrator; explicit destination/category and confirmation; repeatable OSM-identity promotion preserves every existing attraction value |
+| `POST /admin/geographic/categories` | Active administrator; explicit attraction-category creation |
 | `POST /admin/geographic/imports` | Active administrator; 5/min import throttle |
 | `GET /admin/geographic/imports/{run}` | Active administrator; bounded progress polling |
 | `POST /admin/geographic/imports/{run}/retry` | Active administrator; failed/partial history only, 5/min |

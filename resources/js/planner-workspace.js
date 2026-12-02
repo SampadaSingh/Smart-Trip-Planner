@@ -11,8 +11,9 @@ export function initializePlannerWorkspace(root) {
     });
     root.querySelectorAll('[data-planner-category]').forEach((button) => button.addEventListener('click', () => {
         const form = root.querySelector('[data-place-search]');
-        form.elements.category_id.value = form.elements.category_id.value === button.dataset.plannerCategory ? '' : button.dataset.plannerCategory;
-        root.querySelectorAll('[data-planner-category]').forEach((chip) => chip.setAttribute('aria-pressed', String(chip.dataset.plannerCategory === form.elements.category_id.value)));
+        const category = form.elements.category_id || form.elements.category;
+        category.value = category.value === button.dataset.plannerCategory ? '' : button.dataset.plannerCategory;
+        root.querySelectorAll('[data-planner-category]').forEach((chip) => chip.setAttribute('aria-pressed', String(chip.dataset.plannerCategory === category.value)));
         form.requestSubmit();
     }));
     root.addEventListener('planner:show-route', () => changeView('route'));

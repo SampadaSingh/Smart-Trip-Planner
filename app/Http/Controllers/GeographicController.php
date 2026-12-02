@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\Geographic\BoundsRequest;
+use App\Http\Requests\Geographic\ExploreRequest;
 use App\Http\Requests\Geographic\GeocodingRequest;
 use App\Http\Requests\Geographic\NearbyPlacesRequest;
 use App\Http\Requests\Geographic\PlaceSearchRequest;
@@ -10,10 +11,12 @@ use App\Http\Requests\Geographic\RoutingRequest;
 use App\Models\Attraction;
 use App\Models\AttractionCategory;
 use App\Models\Destination;
+use App\Models\PlaceCategory;
 use App\Services\Geographic\DistanceMatrixService;
 use App\Services\Geographic\GeocodingService;
 use App\Services\Geographic\GeographicCatalogService;
 use App\Services\Geographic\NearbyPlacesService;
+use App\Services\Geographic\PlaceSearchService;
 use App\Services\Geographic\RoutingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,15 +26,18 @@ use Illuminate\View\View;
 
 class GeographicController extends Controller
 {
-    public function explore(PlaceSearchRequest $request, GeographicCatalogService $catalog): View
+    public function explore(ExploreRequest $request, GeographicCatalogService $catalog, PlaceSearchService $sources): View
     {
-        $places = $catalog->query($request->validated())->orderBy('name')->orderBy('id')->paginate(config('geographic.page_size', 25))->withQueryString();
+        $sourceCatalog = $request->input('catalog', 'sources') === 'sources';
+        $places = ($sourceCatalog ? $sources->query($request->validated()) : $catalog->query($request->validated()))
+            ->orderBy('name')->orderBy('id')->simplePaginate(config('geographic.page_size', 25))->withQueryString();
 
         return view('geographic.planner', [
             'places' => $places,
-            'initialPlaces' => $places->getCollection()->map(fn (Attraction $place) => $catalog->serialize($place))->values()->all(),
+            'sourceCatalog' => $sourceCatalog,
+            'initialPlaces' => $places->getCollection()->map(fn ($place) => $sourceCatalog ? $sources->serialize($place) : $catalog->serialize($place))->values()->all(),
             'destinations' => Destination::where('is_active', true)->orderBy('name')->get(),
-            'categories' => AttractionCategory::where('is_active', true)->orderBy('name')->get(),
+            'categories' => $sourceCatalog ? PlaceCategory::orderBy('name')->get() : AttractionCategory::where('is_active', true)->orderBy('name')->get(),
         ]);
     }
 

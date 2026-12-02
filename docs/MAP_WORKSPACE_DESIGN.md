@@ -7,10 +7,10 @@ Design tokens: white panels `#ffffff`, light surface `#f6f8f9`, fine dividers `#
 - Desktop (1280px+): rail, place search, route stops and map visible together, with independently scrolling content panels.
 - Tablet: search and route share a switchable column alongside the map; full map view is also available.
 - Mobile (760px and below): Explore / Route / Map controls switch panels without losing the current in-memory route. Map resizing uses ResizeObserver when panels become visible.
-- Search/filter chips use the existing reviewed-attraction APIs. Selecting a place reveals details; adding it updates the ordered route and count. Clear/remove controls retain the existing route invalidation behavior.
+- Search/filter chips use the existing source-place APIs by default, with a separate attraction-catalog selector. Selecting a place reveals details; adding it updates the ordered route and count. Clear/remove controls retain the existing route invalidation behavior.
 - Navigation uses actual account, dashboard, saved-place and geographic admin destinations. SVG icons and empty-state landscape artwork are bundled locally; no fake destination photos, ratings or trips were introduced.
 
-The reference's AI chat is represented by functional discovery controls because no AI itinerary endpoint exists. The middle panel is explicitly a **road-route preview**, not a generated/persisted multi-day itinerary. Current stops are transient and reset on reload. Imported source `places` remain distinct from reviewed attractions, as documented in `OSM_GEOJSON_IMPORT.md`; this UI does not silently promote raw source data into planning records.
+The reference's AI chat is represented by functional discovery controls because no AI itinerary endpoint exists. The middle panel is explicitly a **road-route preview**, not a generated/persisted multi-day itinerary. Current stops are transient and reset on reload. Imported source `places` remain distinct from reviewed attractions, as documented in `OSM_GEOJSON_IMPORT.md`; this UI does not silently promote raw source data into planning records. Explicit administrator review is now available through Geographic data > Review imported source places; source selection keys, details and route stops remain separate from attraction identities.
 
 Changed files:
 
