@@ -8,9 +8,9 @@ The application has working account and role foundations, database-backed geogra
 
 **Traveler trip drafts and persistent attraction stops (Step 3) are implemented in code and verified in isolated storage.** Create/list/view/edit, reversible archive/restore, preference snapshots, selected/mandatory/preferred/excluded choices and ordered Explore stops are available. The trip-draft and reviewed-catalog migrations were subsequently applied to local MySQL on explicit user request; all 32 migrations are now applied.
 
-**The minimum reviewed-catalog and reference-management workflow is implemented.** Explore/source promotion from Step 1 is retained. Administrators can now manage categories, weighted interests, supported transport references/rates and sourced attraction planning data, including structured schedules and readiness explanations. A fresh read-only check still found **141,626 source places**, **0 attractions**, and no live interest/transport/schedule data. The reviewed-catalog migration is now applied after isolated verification and a verified backup; no operational catalog was fabricated or populated.
+**The reviewed-catalog and reference-management workflow is implemented.** Explore/source promotion from Step 1 is retained. The catalog now has one sourced Kathmandu pilot attraction, Garden of Dreams, alongside the existing **141,626 imported source places**. Administrators can manage the reviewed hours, admission prices, interests and transport references independently.
 
-**Persisted road itinerary generation (Step 5) is implemented.** A traveler can generate a proposal from an owned draft, review the daily schedule, road legs, cost estimates and planning assumptions, then explicitly activate the proposal. The existing native algorithms run against a saved input snapshot. Activation checks the trip revision and expected active version. The Step 5 migration was tested in isolated storage and remains pending on the live database.
+**Persisted road itinerary generation (Step 5) is implemented.** A traveler can generate a proposal from an owned draft, review the daily schedule, road legs, cost estimates and planning assumptions, then explicitly activate the proposal. The existing native algorithms run against a saved input snapshot. Activation checks the trip revision and expected active version. The Step 5 migration was applied to the configured local MySQL database on explicit request.
 
 This current snapshot supersedes earlier checklist statements that catalog and map work have not started, that the GeoJSON migration is pending, or that no source data has been imported. Historical phase records remain below with their original verification boundaries. Phase numbering differs between older plans and the later separately approved "Phase 4 - Geographic Services"; use the capability status below to understand current completion.
 
@@ -22,7 +22,7 @@ This current snapshot supersedes earlier checklist statements that catalog and m
 | Authentication and access | Registration, session login/logout, reset-password flow, current-password checks, role middleware, policies, validation and sensitive-route throttles | Production reset-email delivery remains unverified; no new 2FA workflow |
 | Accounts and preferences | Existing account workflows and weighted defaults; transport choices now require an active DB reference mapped to a configured provider profile | Live interest/transport catalogs are empty; unsupported legacy references remain stored but are excluded from new choices |
 | Database foundations | Additive trip timezone/revision/coordinate fields, ownership relationships and geographic storage; schema constraints covered by tests | Many future planning tables exist without corresponding runtime features |
-| Reviewed catalog and admin | Existing source promotion plus category/interest/transport create/edit/deactivate screens; sourced fees/currency/basis, durations, weighted interests, accessibility and coordinate review; structured schedules and explicit readiness reasons | Reviewed-catalog migration applied; no live operational catalog populated; catalog readiness does not certify itinerary feasibility |
+| Reviewed catalog and admin | Existing source promotion plus category/interest/transport create/edit/deactivate screens; sourced fees/currency/basis, durations, weighted interests, accessibility and coordinate review; structured schedules and explicit readiness reasons | One Kathmandu attraction and one local daytime taxi estimate were seeded. Broader operational coverage remains open. |
 | Geographic providers | Explicit Nominatim forward/reverse search; OSRM road routing and directed matrices; bounded HTTP, cache/rate controls, request validation and provider-error handling | Configured driving profile does not establish walking, cycling or trekking support |
 | Geographic discovery | Source and attraction search/filter/pagination, map bounds and nearby lookup, distinct details/selection keys, markers/clusters and fit/expand/location controls | Nearby distance is straight-line; requesting location still requires browser permission |
 | OSM ingestion | Overpass import/sync with queued jobs; streamed Nepal PBF extraction/import/resume; bounded GeoJSONSeq import with identity/geometry/category validation, upserts and logs | GeoJSON source catalog and reviewed attractions are separate data paths; full PBF/Overpass live import acceptance is not established by synthetic tests |
@@ -32,14 +32,22 @@ This current snapshot supersedes earlier checklist statements that catalog and m
 | Explore workspace | Existing search/map/road preview plus explicit draft selector, persisted attraction stops, remove and accessible order controls | Preview-only mode stays transient; source places require promotion, incomplete attractions carry readiness warnings; this is not a generated itinerary |
 | English basemap labels | MapTiler SDK 5, explicit English language, Leaflet camera synchronization, attribution and map failure notices | Missing translations can retain local names; standard raster fallback retains its provider's language |
 | Native planning engine | Six core classes, directed travel snapshots, minor-unit costs, reviewed availability snapshots and independently callable final validation | Used by the persisted road-generation workflow. Search is bounded and heuristic. |
-| Itinerary generation and activation | Owned submission, durable queue and outcomes, saved proposals with daily stops/road legs/estimate lines and explicit activation | City and intercity road travel, selected reviewed attractions, itemized admissions and road fares. Step 5 storage is pending on the live database. |
+| Itinerary generation and activation | Owned submission, durable queue and outcomes, saved proposals with daily stops/road legs/estimate lines and explicit activation | City and intercity road travel, selected reviewed attractions, itemized admissions and road fares. Step 5 storage is applied on local MySQL. |
 | Supporting calculation | Native PHP Haversine distance implementation with tests | Geographic proximity is measured separately from supported road travel. |
 
 Implementation references: [accounts](PHASE_3_ACCOUNTS.md), [geographic services](GEOGRAPHIC_SERVICES.md), [source import](OSM_GEOJSON_IMPORT.md), [PBF import](PBF_IMPORT.md), [map workspace](MAP_WORKSPACE_DESIGN.md), [algorithm contracts](ALGORITHMS.md).
 
 ## 3. Live database and import snapshot
 
-Step 5 used in-memory SQLite, a separate SQLite file for the browser, and randomly named local MySQL test schemas. The live database was neither migrated nor seeded in this step. Live counts below are from earlier checkpoints.
+The Step 5 implementation used in-memory SQLite, a separate SQLite file for the browser, and randomly named local MySQL test schemas. The later user-authorized migration and pilot seed are recorded below. Other counts farther down are historical checkpoints.
+
+### Step 5 migration and Kathmandu pilot seed (2026-12-02)
+
+- Applied `2026_12_02_120000_add_itinerary_generation_lifecycle` to local `smart_trip_planner` on MySQL 8.0.46. The migration ledger now has 33 entries. Checked the empty `generation_runs` table, the unique generated active-trip key, the queue connection and the original-column row digests of 15 scoped tables. The 36,446-byte scoped backup is at `storage/app/private/itinerary-generation/before-step5-20261202-192541.sql`.
+- Ran `KathmanduPlanningSeeder` directly. It reuses the active Kathmandu destination and adds Garden of Dreams, a category, an interest, seven weekly-hour rows, a driving mode and a fare reference. The admission estimate uses the NPR 400 non-Nepali rate. The operator also lists NPR 150 for Nepali visitors. The one-hour visit allowance and the approximate street approach are planning inputs. [Venue hours and admission](https://gardenofdreams.org.np/contact/), [geotagged entrance photograph](https://commons.wikimedia.org/wiki/File%3AEntrance_to_the_Garden_of_Dreams%2C_Kathmandu%2C_Nepal_%28September_2026%29.jpg).
+- The Kathmandu daytime metered taxi mode estimates NPR 58 plus NPR 60/km per vehicle. The Gazette specifies a flag-down and a per-200-meter charge. The planner converts that to a linear distance estimate and omits waiting and night rates. The mode's default fare lets travelers price local user-entered endpoints. Choose this mode for daytime Kathmandu Valley trips. [Bagmati Province Gazette, section 2](https://bizmandu.com/wp-content/uploads/2026/04/final-12.27-%E0%A4%AD%E0%A4%BE%E0%A4%A1%E0%A4%BE-%E0%A4%B8%E0%A4%AE%E0%A4%BE%E0%A4%AF%E0%A5%8B%E0%A4%9C%E0%A4%A8.pdf#page=2).
+- The live seed was run twice. The second run left all seeded rows identical. Garden of Dreams passed the planning-readiness check, and the migration ledger showed zero pending migrations. Existing account, destination, source-place and trip counts were preserved.
+- The focused seed test passed with 17 assertions. The itinerary feature regression rerun passed 10 tests and 228 assertions. In a separate SQLite database, the two-leg Garden of Dreams return trip used the configured OSRM provider, saved a proposal totaling NPR 573.98 and activated it.
 
 ### Migration follow-up: applied on explicit user request (2026-12-02)
 
@@ -273,7 +281,7 @@ Finish cross-role browser QA, responsive/accessibility checks, provider-failure 
 
 ## 8. Next deliverable after this step
 
-Run a real-data pilot using one deliberately reviewed destination, a matching driving mode with sourced global and local fares, and verified attraction costs, hours and entrances. Measure route availability, cost coverage and queue latency before starting validated itinerary editing.
+Extend the Kathmandu pilot with a second reviewed attraction and additional dated fare evidence. Verify cost coverage and queue latency across realistic multi-stop routes before starting validated itinerary editing.
 
 ## Historical phase records
 
