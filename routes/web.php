@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Traveler\DashboardController as TravelerDashboardController;
+use App\Http\Controllers\Traveler\ItineraryController;
 use App\Http\Controllers\Traveler\ProfileController as TravelerProfileController;
 use App\Http\Controllers\Traveler\TripController;
 use Illuminate\Http\Request;
@@ -32,6 +33,14 @@ Route::middleware(['auth', 'auth.session', 'role:traveler'])
     ->prefix('app')
     ->name('traveler.')
     ->group(function () {
+        Route::post('/trips/{trip}/itinerary-runs', [ItineraryController::class, 'store'])
+            ->middleware('throttle:12,1')->name('itineraries.store');
+        Route::get('/trips/{trip}/itinerary-runs/{run}', [ItineraryController::class, 'run'])
+            ->whereNumber('run')->withTrashed()->name('itineraries.run');
+        Route::get('/trips/{trip}/itineraries/{version}', [ItineraryController::class, 'show'])
+            ->whereNumber('version')->withTrashed()->name('itineraries.show');
+        Route::post('/trips/{trip}/itineraries/{version}/activate', [ItineraryController::class, 'activate'])
+            ->whereNumber('version')->name('itineraries.activate');
         Route::put('/trips/{trip}/stops', [TripController::class, 'stops'])->name('trips.stops');
         Route::post('/trips/{trip}/restore', [TripController::class, 'restore'])->withTrashed()->name('trips.restore');
         Route::resource('trips', TripController::class)->withTrashed(['show']);

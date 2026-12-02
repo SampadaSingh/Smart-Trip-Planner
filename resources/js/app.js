@@ -16,6 +16,10 @@ if (document.querySelector('[data-map-root]')) {
 if (document.querySelector('[data-import-run]')) {
     import('./maps/import-status').then(({ initializeImportStatus }) => initializeImportStatus());
 }
+const itineraryProgress = document.querySelector('[data-itinerary-progress]');
+if (itineraryProgress) {
+    import('./itinerary-status').then(({ initializeItineraryStatus }) => initializeItineraryStatus(itineraryProgress));
+}
 
 document.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target : null;

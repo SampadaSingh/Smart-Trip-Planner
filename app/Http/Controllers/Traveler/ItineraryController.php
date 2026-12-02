@@ -1,0 +1,148 @@
+<?php
+
+namespace App\Http\Controllers\Traveler;
+
+use App\Http\Controllers\Controller;
+use App\Models\GenerationRun;
+use App\Models\Trip;
+use App\Services\Planning\ItineraryGenerationRuns;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
+
+class ItineraryController extends Controller
+{
+    public function store(Request $request, Trip $trip, ItineraryGenerationRuns $runs)
+    {
+        Gate::authorize('update', $trip);
+        abort_unless(Schema::hasTable('generation_runs'), 503, 'Itinerary storage is unavailable.');
+        $data = $request->validate([
+            'input_revision' => ['required', 'integer', 'min:1'],
+            'idempotency_key' => ['required', 'uuid'],
+            'generation_head' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $run = $runs->request($request->user(), $trip, $data['input_revision'], $data['idempotency_key'], $data['generation_head'] ?? null);
+
+        return redirect()->route('traveler.itineraries.run', [$trip, $run]);
+    }
+
+    public function run(Request $request, Trip $trip, int $run)
+    {
+        Gate::authorize('view', $trip);
+        $run = GenerationRun::where('trip_id', $trip->id)->whereKey($run)->firstOrFail();
+        if ($request->expectsJson()) {
+            return response()->json(['status' => $run->status])->header('Cache-Control', 'no-store');
+        }
+        $version = $run->result_version_id === null ? null : $this->versionQuery($trip)->where('id', $run->result_version_id)->first();
+
+        return $this->page($trip, $run, $version);
+    }
+
+    public function show(Trip $trip, int $version)
+    {
+        Gate::authorize('view', $trip);
+        $version = $this->versionQuery($trip)->where('id', $version)->first();
+        abort_if($version === null, 404);
+        $run = GenerationRun::where('trip_id', $trip->id)->where('result_version_id', $version->id)->first();
+
+        return $this->page($trip, $run, $version);
+    }
+
+    public function activate(Request $request, Trip $trip, int $version, ItineraryGenerationRuns $runs)
+    {
+        Gate::authorize('update', $trip);
+        $data = $request->validate([
+            'input_revision' => ['required', 'integer', 'min:1'],
+            'expected_active' => ['present', 'nullable', 'integer', 'min:1'],
+        ]);
+        $runs->activate($request->user(), $trip, $version, $data['input_revision'], $data['expected_active']);
+
+        return redirect()->route('traveler.itineraries.show', [$trip, $version])->with('status', 'Itinerary activated.');
+    }
+
+    private function page(Trip $trip, ?GenerationRun $run, ?object $version)
+    {
+        $active = $this->versionQuery($trip)->where('status', 'active')->value('id');
+        $latest = GenerationRun::where('trip_id', $trip->id)->max('id');
+        $days = $stops = $routes = $estimates = $totals = collect();
+        if ($version !== null) {
+            $days = DB::table('itinerary_days')->where('itinerary_version_id', $version->id)->orderBy('day_number')->get();
+            $stops = DB::table('itinerary_stops')->whereIn('itinerary_day_id', $days->pluck('id'))->orderBy('stop_order')->get()->groupBy('itinerary_day_id');
+            $routes = DB::table('itinerary_route_segments as leg')->where('leg.itinerary_version_id', $version->id)
+                ->join('itinerary_stops as origin', 'origin.id', '=', 'leg.from_stop_id')
+                ->join('itinerary_stops as target', 'target.id', '=', 'leg.to_stop_id')
+                ->select('leg.*', 'origin.itinerary_day_id', 'origin.title_override as origin', 'target.title_override as target')
+                ->orderBy('target.stop_order')->get()->groupBy('itinerary_day_id');
+            $estimates = DB::table('expense_estimates')->where('itinerary_version_id', $version->id)->orderBy('id')->get();
+            $totals = $estimates->groupBy('category')->map(fn ($lines) => $lines->sum('total_cost'));
+        }
+        $timezone = $run?->input_snapshot['timezone'] ?? $trip->timezone;
+        $time = function (?string $value, string $date) use ($timezone) {
+            $local = $value === null ? null : CarbonImmutable::parse($value, 'UTC')->setTimezone($timezone);
+
+            return $local?->format($local->toDateString() === $date ? 'H:i' : 'M j, H:i') ?? '—';
+        };
+        $describe = fn (array $issue) => $this->describe($issue, $run?->input_snapshot ?? []);
+
+        return view('traveler.trips.itinerary', compact('trip', 'run', 'version', 'active', 'latest',
+            'days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'describe'));
+    }
+
+    private function versionQuery(Trip $trip)
+    {
+        return DB::table('itinerary_versions')->where('trip_id', $trip->id);
+    }
+
+    private function describe(array $issue, array $input): string
+    {
+        $messages = [
+            'no_eligible_places' => 'No selected attraction has all the reviewed planning information needed.',
+            'no_scheduled_visits' => 'No selected visit could be scheduled within the trip constraints.',
+            'unsupported_road_matrix' => 'The provider could not connect the selected locations by supported roads.',
+            'overnight_coordinates' => 'An overnight routing point needs destination coordinates.',
+            'optional_budget' => 'The visit was left out by the admission-budget selection.',
+            'reserve_exceeds_budget' => 'Mandatory admission and the minimum priced travel reserve exceed the budget.',
+            'unknown_cost' => isset($issue['from'])
+                ? 'This road leg has no usable reviewed fare for the itinerary date and party.'
+                : 'A required cost could not be established.',
+            'required_destination' => 'The itinerary could not cover this destination.',
+            'opening_window' => 'The visit did not fit a reviewed opening interval.',
+            'unknown_opening_hours' => 'Reviewed opening hours could not be established for this date.',
+            'unreachable_leg' => 'The provider found no supported directed road connection.',
+            'unknown_leg' => 'No directed road evidence was available for this leg.',
+            'budget_exceeded' => 'The planned admissions and road fares exceed the budget.',
+            'schedule_repair' => 'The visit was dropped to fit the route, hours, or budget.',
+            'visit_outside_day' => 'The visit did not fit the daily planning window.',
+            'travel_outside_day' => 'The road travel did not fit the daily planning window.',
+            'day_capacity' => 'The route or visits do not fit the available time.',
+            'no_compatible_day' => 'No compatible day had room for this visit.',
+            'required_visit_missing' => 'A mandatory visit could not be scheduled.',
+            'provider_retry' => 'Road routing is temporarily unavailable. Another attempt is queued.',
+            'provider_unavailable' => 'Road routing failed after three attempts. You can try again.',
+            'attempts_exhausted' => 'The worker reached its attempt limit. You can try again.',
+            'generation_error' => 'Generation could not finish safely. You can try again.',
+            'revision_changed' => 'The draft changed during generation. Generate again from the current trip settings.',
+            'engine_revision_changed' => 'The planning engine changed while this run was queued. Generate again with the current version.',
+        ];
+        $labels = [];
+        if (isset($issue['day'])) {
+            $labels[] = $issue['day'];
+        }
+        if (isset($issue['visit'])) {
+            $labels[] = $input['attractions'][$issue['visit']]['label'] ?? $issue['visit'];
+        }
+        if (isset($issue['destination'])) {
+            $labels[] = $input['destinations'][$issue['destination']]['label'] ?? $issue['destination'];
+        }
+        if (isset($issue['from'], $issue['to'])) {
+            $points = $input['points'] ?? [];
+            $label = fn ($id) => $points[$id]['label'] ?? $input['destinations'][$id]['label'] ?? $id;
+            $labels[] = $label($issue['from']).' → '.$label($issue['to']);
+        }
+        $code = $issue['code'];
+
+        return ($labels ? implode(' · ', $labels).' — ' : '').($issue['message'] ?? $messages[$code] ?? ucfirst(str_replace('_', ' ', $code)).'.');
+    }
+}

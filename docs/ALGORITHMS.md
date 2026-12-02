@@ -1,166 +1,96 @@
 # Native PHP algorithm and scheduling design
 
-Design updated: **2026-12-02 (Asia/Kathmandu)**. The user-selected planning engine consists of exactly six core algorithm classes: `PreferenceScorer`, `Knapsack`, `GeographicClusterer`, `NearestNeighbor`, `TwoOpt` and `ScheduleOptimizer`.
+Updated **2026-12-02 (Asia/Kathmandu)**. Step 4 implements the six user-selected planning classes under `app/Algorithms/`. This class list supersedes the names and graph scope in earlier plans.
 
-Implementation status: these six classes remain planned; this documentation change does not implement them. **Native PHP Haversine already exists** as a supporting geographic utility. `NearbyPlacesService` uses it after a bounded database prefilter. OSRM supplies actual road routes and directed matrices; those adapters do not implement the planning algorithms. See [geographic contracts](GEOGRAPHIC_SERVICES.md), [current progress](PROGRESS.md) and [historical geographic checks](PHASE_4_GEOGRAPHIC_REPORT.md).
+| Class | Entry point | Result |
+| --- | --- | --- |
+| `PreferenceScorer.php` | `rank(candidates, interests, weights)` | Scores, evidence coverage, factor contributions, matched interests and missing-data reasons |
+| `Knapsack.php` | `select(items, budgetMinor, reserve)` | Optional selections, cost, utility, remaining capacity and state count |
+| `GeographicClusterer.php` | `group(places, days, matrix, requiredDestinations)` | Candidate day groups, directed travel totals, unassigned visits and diagnostics |
+| `NearestNeighbor.php` | `order(stops, matrix, start, end, anchors, objective)` | Complete order or an explicitly incomplete prefix, with attempts and route cost when complete |
+| `TwoOpt.php` | `improve(order, locations, matrix, start, end, feasible, anchors, objective)` | Improved or preserved order, objective values, accepted moves and stop reason |
+| `ScheduleOptimizer.php` | `optimize(constraints, orders, matrix)` and `validate(constraints, timeline, matrix)` | Dated timetable and independent validation with `feasible`, `infeasible` or `incomplete_data` |
 
-## 1. Classification and contracts
+The core accepts explicit values, has no Eloquent, network, queue or clock dependencies, and uses native PHP. Stable ID ties use lexical string order. Use strings for visit, day, destination and travel location IDs. Scoring and routing objectives use floating-point math. Scheduling uses whole Unix seconds, rounding each road leg up. All budget and cost amounts are whole-party integer minor units in one currency. Haversine remains the supporting geographic utility. Dijkstra and curated-graph integration are deferred.
 
-Use this exact core file structure when the algorithm implementation step is requested:
+## 1. Application-service boundaries
 
-```text
-app/Algorithms/
-    PreferenceScorer.php
-    Knapsack.php
-    GeographicClusterer.php
-    NearestNeighbor.php
-    TwoOpt.php
-    ScheduleOptimizer.php
-```
+Authorize the trip and prepare a consistent input revision before invoking the core. Filter inactive, excluded, out-of-region, unsupported and definitely infeasible candidates outside the scorer and selector. Keep mandatory visits in a separate required set throughout. Translate trip destination order into day assignments or dated anchors as needed.
 
-The 2026-12-02 user selection controls the next implementation and supersedes conflicting class names or mandatory graph-algorithm scope in older plans. Weighted scoring belongs in `PreferenceScorer`; 0/1 budget selection belongs in `Knapsack`; schedule construction, bounded repairs and final temporal/cost validation belong in `ScheduleOptimizer`. Do not create parallel `WeightedPreferenceScorer`, `KnapsackSelector`, `ScheduleBuilder` or `FeasibilityValidator` algorithm classes. DTOs and application/provider services may support the six classes without duplicating their responsibility.
+[PlanningSnapshotFactory](../app/Services/Planning/PlanningSnapshotFactory.php) adapts existing [DistanceMatrixService](../app/Services/Geographic/DistanceMatrixService.php) results to a [DirectedTravelMatrix](../app/Data/DirectedTravelMatrix.php) keyed by stable location IDs. Each supported cell has `seconds` and `meters`, with optional whole-party `cost_minor` and `walking_meters` from separate evidence. An explicit null cell is unreachable. A missing cell has unknown support. The same location ID means no movement, with zero seconds, meters and cost. Different IDs need evidence even when coordinates coincide. The adapter retains provider, profile, road-distance type and retrieval time. Provider failures still surface through the existing service. The configured provider profile is driving and the existing table request limit is 20 points. `RoutingService` remains the source of road-route geometry.
 
-Cosine similarity may be an internal interest factor of `PreferenceScorer`, not an additional standalone algorithm class. Existing Haversine remains a reusable utility. Dijkstra and curated-graph shortest-path implementation are deferred outside this six-class scope; older Dijkstra descriptions are historical proposals, not requirements for this step. No existing schema or working geographic behavior is removed by this decision.
+The factory's `partyCost(decimal, currency, budgetCurrency, billableUnits)` converts decimal storage strings to two-place minor units without binary floats. The caller supplies the quantity implied by the verified basis, such as party size for per-person fees, one for a group fee, or vehicle count. Unknown amounts or mismatched currencies return null. Zero must be supplied explicitly. Fare lookup, verification of provenance, FX and quantity selection belong to the application layer. Stored DECIMAL columns and schema are unchanged.
 
-| Planned core PHP class | Input | Output / boundary |
-|---|---|---|
-| `PreferenceScorer` | Eligible candidates, interest vectors, normalized factors and factor weights | Stable scores/ranking, matched interests, factor contributions and missing-evidence reasons |
-| `Knapsack` | Optional IDs, integer minor-unit cost and integer utility, remaining capacity | Selected IDs/value/cost with deterministic tie-breaking |
-| `GeographicClusterer` | Places, required regions, daily capacities, proximity/matrix | Proposed day groups; not a feasibility certificate |
-| `NearestNeighbor` | Directed cost matrix, start/end, allowed stops/locks | Reachable initial visiting order or explicit failure |
-| `TwoOpt` | Initial route and directed matrix; feasible-move callback | Non-worsening route, costs, swaps and stop reason |
-| `ScheduleOptimizer` | Day windows, route legs, visits, hours, breaks, costs and hard constraints | Dated timetable, bounded repairs and a separately callable final validation result with structured violations |
+`openingHours(attraction, from, until)` reads reviewed intervals through [OpeningHoursService](../app/Services/Planning/OpeningHoursService.php) across the absolute planning range. Date exceptions replace the entire attraction-local calendar day, including incoming overnight spill. The factory returns absolute instants grouped by attraction-local date. Unreviewed raw OSM text is kept out of the availability snapshot.
 
-Pure classes have no Eloquent/HTTP access and no hidden clock. Inputs carry source snapshots and explicit current/simulated time. Sort ties by stable IDs; preserve the same result for identical inputs, configuration and provider snapshots. Floating point is suitable for similarity/geography, with explicit tolerance; costs and budgets use integer minor units.
+## 2. Preference scoring
 
-## 2. PreferenceScorer.php - personalized weighted scoring
+Supply eligible candidates keyed by ID. Each candidate can provide `interests` (a sparse tag-weight map), `factors` (values already normalized to [0,1]) and `missing` (source-specific missing-factor reasons). The normalization of source quality, budget, convenience, pace and verified environmental inputs belongs to the caller. Record reference caps and provenance with the input snapshot. The default weights are interest .30, preferred-place priority .15, quality .15, budget .15, convenience .10, pace .10 and environment .05. A custom profile normalizes its nonnegative weights, treats omitted weights as disabled, and rejects an all-zero profile.
 
-### 2.1 Internal interest matching
+Interest matching is internal cosine similarity. The scorer scales and normalizes finite nonnegative sparse vectors, using tag keys as the common vocabulary. A missing or zero user vector omits the personalized factor. Missing attraction interest evidence is omitted. An explicitly supplied zero attraction vector contributes zero against a nonzero user profile and reports its reason. Orthogonal vectors contribute zero. The score is the weighted sum over available enabled factors after per-candidate renormalization. Coverage reports the available share of the original weight, contributions show effective weights and values, and wholly unscored records sort last. Equal scores sort by lexical ID. The result identifies the scoring revision.
 
-Build a common ordered interest-tag vocabulary. User vector weights come from explicit trip choices, then copied defaults; attraction vector values come from curated tags (binary initially, weighted only where sourced). Do not train a machine-learning model or infer sensitive traits.
+## 3. Optional selection and the required reserve
 
-`cos(u,a) = sum(u[i]*a[i]) / (sqrt(sum(u[i]^2))*sqrt(sum(a[i]^2)))`.
+Prepare mandatory fees, required transfers, provisionally reserved route costs, applicable meals, lodging and other fixed lines outside the selector. Expand per-person and per-group inputs before passing the reserve. The selector subtracts the known reserve from the budget before considering optional items. Known reserve overspend produces an infeasible result. Unknown reserve costs block selection. An unknown optional price is reported and excluded from the known-price result.
 
-Return zero similarity and an explicit reason when either norm is zero. No interests means a documented neutral interest factor or factor omission with weight renormalization, not a claim of a personalized match. Validate vector dimensions and finite/nonnegative values, clamp only floating-point drift near bounds, and return matched tag contributions for explanation. Complexity O(k) per candidate, O(nk) for n candidates/k tags.
+Each optional item has a nullable `cost_minor` and nonnegative integer `utility`. The sparse 0/1 dynamic program takes states from the previous item frontier, prunes dominated cost/value pairs, and reconstructs IDs through immutable predecessors. It optimizes utility, then lower cost, then lexical selection among positive-utility items. Positive-utility zero-cost items can be selected at zero capacity and are used once. Zero-utility items are omitted. A resource limit returns an explicit diagnostic without claiming an exact result. A successful selection establishes independent fee-budget feasibility only. The routing and scheduling steps must validate actual travel, elapsed time and full costs. Count each expense once in the final snapshot. For example, provisionally reserved route fares become actual directed leg costs in the timetable, while mandatory admission becomes its visit cost.
 
-Before scoring, remove inactive, excluded, out-of-region, unsupported, and definitely infeasible candidates. A high score cannot override a hard constraint. Mandatory attractions remain a required set even when their preference score is low.
+## 4. Geographic grouping
 
-### 2.2 Weighted factors and explanations
+Provide selected and mandatory visits keyed by ID with `location`, `destination`, `latitude`, `longitude` and `visit_seconds`. Use `mandatory` and `day` where required. Each day has `start`, nullable `end`, `capacity_seconds`, `max_visits`, and optional `destination`, `start_destination` and `end_destination`. `requiredDestinations` maps destination IDs to minimum distinct days of coverage.
 
-Suggested versioned default weights from `design.md`: interest .30, user priority .15, sourced quality .15, budget .15, convenience .10, pace .10, verified environment/season .05. User importance controls map to nonnegative weights and normalize to sum 1. Reject an explicitly all-zero custom profile or apply an explained default.
+The algorithm places fixed-day and mandatory visits first, seeds required geographic coverage, then fills empty groups with farthest feasible seeds. It prefers nearer groups for the remaining visits, tries insertion positions with directed travel and retries deferred visits once after assignment. Capacity includes visits and rounded directed travel from the origin through the fixed endpoint, if present. Haversine estimates great-circle proximity in meters. Road seconds come from supported matrix cells. A mandatory or fixed-day visit that could not be assigned remains visible as a blocking diagnostic. Optional unassigned visits also carry reasons. Grouping is a heuristic. It can miss viable partitions and does not certify timed visits, breaks or costs.
 
-For candidate a, `score(a) = sum(w[i] * x[a,i])`, where factors are in [0,1]. Interest uses cosine; preferred-place priority is a factor, but mandatory visitation is a separate constraint. Quality uses its documented source scale, not invented star ratings. Cost and travel suitability are decreasing bounded functions with explicit reference caps; duration suitability compares to user pace/daily capacity. Missing factors are omitted and available weights renormalized **per candidate**, with coverage shown so scores with different evidence are transparent. If no factors remain, return unscored and use a documented stable fallback rather than fabricate confidence.
+## 5. Initial order and route improvement
 
-Do not count cosine once as a separate overall score and again as another full ranking. Persist the formula/config revision, raw factors, normalization caps, missing factors, contributions, final score and tie order in run diagnostics. Initial convenience may use a labelled proximity proxy; final ranking/validation uses supported travel metrics.
+Pass a map of visit IDs to travel location IDs and an explicit origin. A fixed endpoint is a location ID, a return uses the origin ID again, and null means an intentionally open end. Fixed anchors map zero-based visit indexes to visit IDs. Nearest neighbor tries reachable edges in ascending directed objective and lexical ID order. Bounded backtracking explores alternatives when a greedy choice strands the remaining visits or misses the endpoint. An incomplete order has a diagnostic and no complete-route cost. Report the outcome as a search result under the supplied evidence and limits.
 
-Tests: hand-computed vectors, orthogonal/identical/zero vectors, fractional weights, no interests, missing quality, all-zero weights, stable ties, mandatory/excluded conflict, ranking changes with one preference, no NaN/INF. Score bounds and contribution sum must hold.
+2-opt takes the incumbent order and preserves its visit set, endpoints and fixed anchor positions. Each reversal recomputes all directed edges, including internal edges whose direction reversed. It accepts only an improvement beyond the configured tolerance and only when the feasibility callback returns true. Choose either seconds or meters consistently. Prevalidate the incumbent and give the callback the same constraints and evidence as the incumbent. Use `ScheduleOptimizer(maxRepairs: 0)` to evaluate a candidate order unchanged and return true only for `feasible`. A reversal is local search. Matching a small exhaustive example does not establish global route optimality.
 
-## 3. Knapsack.php - mandatory reserves and optional budget selection
+## 6. Schedule construction and independent validation
 
-Use integer money, not rounded floating-point totals. Compute required outlays first: mandatory attraction fees, destination transfers, fixed transport/return legs, food/rest allowances where configured, accommodation nights/rooms, verified permit/guide allowances, and contingency. Distinguish per-person and per-group costs. A hotel allowance is not a booking.
+The schedule API consumes this snapshot. Nullable costs and durations represent unknown evidence.
 
-`remaining_activity_budget = total_budget - mandatory_and_fixed_reserve`.
+| Input | Contract |
+| --- | --- |
+| `timezone`, `days`, `budget_minor` | IANA trip timezone, consecutive dated days keyed by `YYYY-MM-DD`, and the nullable trip-wide budget |
+| Day | `start` and `end` as local `HH:MM`, `origin`, nullable `endpoint`, and optional `requires_endpoint` for unresolved fixed endpoints. Earlier end time continues on the next date. Include rest days with `max_visits: 0`. Optional `max_travel_seconds`, `max_walking_meters` and `destination` constrain the day. |
+| Breaks | Ordered map keyed by break ID under each day. Each break has `earliest` and `latest` local wall times (start floor and finish ceiling), `seconds`, nullable `cost_minor` and optional `location`. An omitted location means stay where the party is. |
+| Visits | Map keyed by visit ID with `location`, `destination`, `seconds`, `cost_minor`, and `hours`. Optional `walking_meters`, `mandatory`, `utility` and `lock`. A lock has a required `date` and may have a fixed `start` and `end` as Unix seconds. Day `anchors` lists required visit IDs in relative order. |
+| Hours | Null or a map with the attraction IANA `timezone` and `dates`. Each date contains half-open `[opens, closes]` pairs as Unix seconds within that local civil date. An empty date list means a reviewed closure. A missing/null date means unknown. The scheduler joins touching intervals so visits can span midnight when opening is continuous. |
+| Other constraints | `fixed_costs_minor` maps unique trip-level expense lines to nullable amounts, `required_destinations` maps region IDs to minimum days, `excluded` lists prohibited visit IDs and `location_destinations` maps reached locations to verified regions. |
+| Orders and timeline | Orders map dates to ordered visit IDs. Timelines map dates to chronological events. Every event has `type`, `start` and `end` as Unix seconds. Travel events have `from` and `to`. Visit, break and wait events have `location`. Visits and breaks carry an `id`. |
 
-If negative, return an infeasible budget diagnostic before optional selection. Unknown mandatory cost cannot become zero; request an explicit documented allowance or return incomplete evidence. Mandatory attractions are excluded from optional knapsack and included exactly once in totals. Mandatory destination transfers are reserved independently of attraction fees.
+Construction tries the earliest valid start of each visit or break. It emits supported travel, waiting and mandatory break blocks, and keeps fixed endpoint time. The builder tries alternate break placements in the same visit order within its state limit. Day windows, walking/travel limits and available pricing affect those choices. Include transfers between consecutive days as supported legs by connecting the declared endpoints and origins. The validator reports a discontinuity instead of assuming the party changed location for free.
 
-For optional item i, cost c[i] is integer minor units and utility v[i] is a nonnegative scaled score. Recurrence:
+Bounded repairs try visit repositioning or moving visits to another day, adding an omitted required visit, and dropping optional visits. They preserve locked dates, anchor order and mandatory visits. The result records removed visits, attempted repairs, explored day states and termination. A failed search reports the blocking evidence or violated rule and may include a partial timeline. A feasible result requires an independent check of the complete proposed timeline.
 
-```text
-F(i,b) = F(i-1,b)                              if c[i] > b
-F(i,b) = max(F(i-1,b), F(i-1,b-c[i]) + v[i])   otherwise
-```
+`validate` recomputes the chronology, all expected visits and breaks, travel/visit durations, opening intervals, waiting, walking, end locations, daily limits, exclusions, duplicates, locks, destination coverage and total cost from the snapshot and event list. It ignores any flags or cost estimates supplied inside the events. Unknown evidence yields `incomplete_data` unless the proposal also violates a hard constraint. Known partial cost stays visible as `known_cost_minor`; `total_cost_minor` is null when required cost evidence or events are missing. The validator accepts the same contract for constructed and manually proposed schedules. It does not need the construction order or success flags.
 
-Implement a sparse Pareto frontier in PHP initially: copy previous states per item, add at most one copy of the item, prune dominated (higher cost, no higher value) states, retain predecessor state IDs for exact reconstruction. Break equal-value ties by lower cost then stable ID order. Zero-cost items with positive utility may be included once; no update may reuse the same item in its own iteration.
+## 7. Resource limits and verification
 
-Worst-case state growth remains large; impose candidate/budget/state limits. If dense DP is used for bounded fixtures, complexity O(nB) time and O(B) value storage, with immutable predecessor decisions for safe reconstruction. Never allocate NPR budgets as an unbounded PHP minor-unit array. Optional capacity coarsening must round item costs up and capacity down, document reduced selection quality, and validate exact original costs afterward. Return a bounded-resource diagnostic if limits are exceeded; do not silently label an unrelated greedy result as exact knapsack.
+Defaults are constructor-configurable unless identified as snapshot/provider bounds. Limits count deterministic search work. Time measurements are taken in the test runner.
 
-Knapsack is exact only for its independent per-item surrogate costs. Routing cost depends on selected order. Reserve travel provisionally, then recompute supported route and every cost line; remove lowest marginal-utility optional items/repair until feasible or bounded failure. A knapsack solution alone does not prove time, route, or total-budget feasibility.
+| Component | Default bounds |
+| --- | --- |
+| Scoring | 60 candidates and 256 supplied tags per vector |
+| Knapsack | 60 optional items, 100,000,000 minor units of remaining capacity and 50,000 cumulative retained predecessor states |
+| Grouping | 60 places, 14 days, 12 visits/day, fixed seeding and one retry of deferred visits |
+| Nearest neighbor | 12 visits/day and 2,000 branch expansions |
+| 2-opt | 12 visits/day, 50 passes, 3,300 candidate reversals and an improvement tolerance of 1e-9 in the selected unit |
+| Scheduling | 14 days, 60 visits total, 12 visits/day, 4 breaks/day, 256 states per day per evaluation and 20 repair evaluations beyond the incumbent |
+| Snapshot limits | 16 opening intervals per requested civil date, 68 timeline events/day at default visit/break caps, and 92 days per reviewed-hours adapter range. OSRM uses the configured 20-point request cap. |
 
-Tests: compare selected values to brute-force subsets for small n; exact fit, zero capacity, no items, negative input rejection, item too costly, zero-cost items, ties, mandatory cost exhaustion, unknown costs, per-person expansion, reconstruction uniqueness and reserve-underestimate repair.
+PHP 8.4.25 and PHPUnit 11.5.58 on the Windows development host. **40 unit tests, 206 assertions, 0.138 seconds** for the complete Unit suite including existing Haversine checks. **386 tests, 2,065 assertions, 91.267 seconds** for the complete unit/feature suite with SQLite in memory. The three isolated snapshot tests verified exact decimal costing, UTC-to-Kathmandu hours and date closure override, and an end-to-end calculation using one faked OSRM table request.
 
-## 4. GeographicClusterer.php - grouping places into candidate days
+| Fixture | Observed result |
+| --- | --- |
+| Preference known answer | Mixed interest/quality score 0.725, interest contribution 0.60, and an unscored row sorted last |
+| Knapsack exhaustive oracle | 16 seven-item fixtures matched exhaustive subset cost, utility and selected IDs. Zero-capacity fixture selected two free visits once each in 3 retained states. A 1-state cap stopped before completing a result. |
+| Geographic grouping | Dateline fixture grouped the near pair at 50 visit seconds plus 30 road seconds. The disconnected or over-capacity fixtures exposed the affected visits. |
+| Nearest neighbor | Stranded greedy branch recovered to a fixed-end 11-second route in 4 branch expansions. Absent and unreachable endpoints produced distinct incomplete reasons. |
+| 2-opt | Directed fixture improved 25 to 7 seconds, matching the six-permutation oracle for that fixture, with one accepted reversal in four candidates. A schedule-backed fixture vetoed a faster route when a mandatory stop would miss closing. With adequate hours it accepted 900 to 180 seconds and passed final validation. |
+| Timetable and repairs | The dated break/return fixture used 541 travel seconds, 31 walking meters, 2,080 minor units, 3 day states and 0 repairs. One repair moved a mandatory visit to an open day. Two optional removals reduced a separate budget fixture to 40 minor units while retaining the mandatory visit. Validator rejected tampered travel, a missing break and missing return. |
+| Snapshot pipeline | Two visits, 840 route seconds, exact 25,600 minor units, zero final violations, one faked provider request. |
 
-`GeographicClusterer` reuses the existing Haversine utility for proximity, then respects supported travel and daily capacities. It does not implement a second distance utility or certify final schedule feasibility.
-
-### 4.1 Existing supporting Haversine utility
-
-Implemented API: `App\Algorithms\Haversine::validate(float $latitude,float $longitude):void`, `meters(float $lat1,float $lng1,float $lat2,float $lng2):float`, `kilometers(...):float`. The implementation uses the numerically stable equivalent `2R atan2(sqrt(clamp(h,0,1)),sqrt(max(0,1-h)))`, R=6,371,000 m, finite/range validation, zero for identical positions and clamping near antipodes. It is O(1) time/space per pair; it ignores ellipsoidal shape, elevation, access, terrain and traffic. Known equatorial, New York/London, dateline, polar, antipodal and invalid-coordinate cases pass deterministic tests. Nearby supports polar/dateline boxes and ranks at most 2,000 candidates; explicit truncation means global nearest-K coverage is incomplete beyond that ceiling. Geographic grouping remains unimplemented.
-
-Convert degrees to radians. For two points, `h = sin²(dLat/2) + cos(lat1)*cos(lat2)*sin²(dLon/2)` and `distance = 2*R*asin(sqrt(clamp(h,0,1)))`, using a documented mean-Earth radius (6,371,000 m). Normalize longitude differences. This estimates great-circle proximity only.
-
-Query a coordinate bounding box, then refine with Haversine in PHP. Handle boxes crossing the antimeridian and polar cases; do not let missing coordinates become zero coordinates. Nearby/along-route suggestions remain optional until supported access/time/cost checks pass.
-
-### 4.2 Deterministic grouping
-
-Use deterministic geographic seeds (mandatory regions first, then farthest eligible place by stable tie-break), assign candidates to the nearest viable group, and rebalance by available visit+travel time. This is an original bounded grouping heuristic, not a guarantee that geography alone creates feasible days. Use road matrix distances where available; do not cluster across unsupported region transfers. Respect ordered trekking stages when supplied by a later supported workflow and mandatory destination day coverage.
-
-Tests: identical/known fixture coordinates, symmetry, near-antipodal finite result, missing/range-invalid coordinates, antimeridian radius, deterministic groups, over-capacity day, required region and disconnected transfer.
-
-## 5. Provider boundary - existing directed travel matrix
-
-The existing `App\Services\Geographic\DistanceMatrixService` obtains supported OSRM road matrices; `RoutingService` obtains road-route geometry. Application services map provider longitude/latitude ordering to application IDs and pass bounded matrix snapshots into the pure algorithms. Matrix entries retain directed distance/time, profile, source, retrieval time, freshness, and available/unreachable/error state. Missing/null is unreachable for routing purposes, never free travel. Request table entries for all required endpoints including start/end and day accommodations. Persist the snapshots used in a saved version during the later generation-integration step.
-
-These are existing provider services, not additional core algorithm classes. No Dijkstra implementation is required to use the supported OSRM matrix. The algorithms must not call either provider service directly.
-
-Boundary tests: directed asymmetry, disconnected legs, selected metric consistency, OSRM coordinate ordering and ID mapping, partial matrix failure and stale cache. HTTP fakes isolate provider behavior; no live internet in ordinary correctness tests.
-
-## 6. NearestNeighbor.php - initial visiting order
-
-Nearest neighbor chooses the cheapest reachable unvisited stop from the current stop, with stable ID tie-breaking; fixed end/return is handled explicitly. Preserve locked anchors. If a greedy choice strands required stops, attempt bounded feasible insertion/alternative seeds; never report a disconnected path as complete. O(n²) for a matrix-based pass.
-
-## 7. TwoOpt.php - feasible route improvement
-
-2-opt considers segment reversals while holding fixed endpoints and locked anchors. **OSRM matrices may be asymmetric**: the symmetric four-edge delta is insufficient because internal edge directions reverse. Recompute full directed candidate cost, including every reversed internal edge, then reschedule the affected day through an injected feasibility callback backed by `ScheduleOptimizer`. Accept only strictly improving feasible moves; reject moves that break required visits, time windows, locks, stage order, or budget. Preserve the incumbent when no better move is feasible.
-
-A full-cost implementation is O(n³) per pass; bounded passes/stop count are appropriate initially. Record selected objective (seconds or meters), initial/final cost, accepted swaps, attempted moves, elapsed time and termination reason. Optimizing one metric must not mix minutes and kilometers. Open routes do not gain a fictitious return leg. Day/region partitioning and scheduling handle multi-day constraints; TSP does not solve them alone.
-
-Tests: known improving route, already efficient order, directed-reversal counterexample, fixed start/end/return, zero/one/two stops, duplicate visits rejected, disconnected leg, locked anchors, mandatory preservation, stage order, and final cost <= baseline. Exhaustive small-route enumeration is an evaluation oracle, not a promise of global optimality from 2-opt.
-
-## 8. ScheduleOptimizer.php - scheduling, bounded repair and validation
-
-`ScheduleOptimizer` owns timetable construction, scheduling repairs and a separately callable validation operation. Validation must recompute constraints from the complete proposed timetable rather than trusting cached success flags from construction. It can validate algorithm-generated, manually edited and replanned proposals without requiring a separate validator algorithm class. Trip ownership and authorization remain the responsibility of application policies/services before invoking these pure calculations.
-
-Dates are inclusive in the trip timezone. Build each day's explicit start/end, origin/end point and required transfer/rest commitments. Date exceptions override weekly hours; split intervals and overnight hours are expanded into actual dated windows. Unknown relevant opening hours are reported as unknown rather than assumed open.
-
-For each proposed insertion:
-
-1. Add supported travel from previous location, rounding duration conservatively to the scheduler precision.
-2. Set arrival to the later of travel completion and a valid opening interval; include any wait.
-3. Require the entire visit plus onward/return obligations to fit closing time and the day's availability.
-4. Place meal/rest blocks within configured windows, including travel if the break changes location. Rest/meal time cannot disappear to fit another attraction.
-5. Update walking/travel/visit totals and all cost components. Maintain required regions, locked appointments and trekking prerequisites.
-6. If insertion fails, try another position/day or remove only optional activity with a recorded reason. Bound repair passes and runtime.
-
-The final validation operation checks every generated, manually edited and replanned proposal: dates/timezone, supported coordinates/legs/modes, chronological nonoverlap, opening windows, visit/travel/break time, daily availability, mandatory destinations and attractions, exclusions/duplicates, locks/completed facts, walking limits, and exact full budget. Flexible preference changes may yield a displayed over-budget alternative, but it is not a successful within-budget plan until the user explicitly changes the cap.
-
-Return structured statuses: feasible, infeasible, or incomplete_data. Never activate incomplete_data as fully feasible. Violations include codes, affected day/place, required versus available time/money, and concrete proposed adjustments. Bounded failure means no feasible plan was found by the heuristic, not proof that no mathematical solution exists.
-
-## 9. Integrated pipeline and replanning
-
-```text
-validate complete input and snapshot revision
-resolve mandatory destinations, attractions, locks and completed work
-load/filter candidates and opening/cost evidence
-PreferenceScorer: rank eligible candidates and explain factor contributions
-reserve fixed/mandatory costs and supported transfers
-Knapsack: select optional activities under provisional remaining budget
-application service: obtain supported directed matrix for selected stops and endpoints
-GeographicClusterer: group selected and mandatory places by viable day/region
-NearestNeighbor: construct a reachable initial order per day
-ScheduleOptimizer: build and check the initial dated timetable
-TwoOpt: improve directed routes using the ScheduleOptimizer feasibility callback
-ScheduleOptimizer: recompute complete costs and validate; perform bounded repairs
-if feasible: persist proposed version and explanation
-otherwise: record diagnostics and retain existing active version
-user confirms -> revalidate revision -> atomically activate
-```
-
-Replanning uses actual spent, remaining commitments, reported current position/time, completed and locked stops, and updated provider facts. Generate a separate proposal; preserve history and event identities. Weather-triggered alternatives and assistant modifications invoke this same pipeline. No saved-plan mutation occurs merely because a forecast changed or an assistant returned text.
-
-## 10. Evaluation and acceptance
-
-Algorithm implementation phase adds pure PHPUnit unit tests and small brute-force oracles; integration phase adds feature/database tests. Record real results only: fixture/data version, candidate/day count, initial/final route metric, budget exactness, scheduled/rejected activities and reasons, zero hard violations, time/state/iteration bounds, provider calls/cache hits, and measured runtime.
-
-No accuracy percentage, performance threshold achievement, optimality ratio, or user study is claimed here. Proposed initial configurable guardrails for evaluation: 14 trip days, 60 scored optional candidates, 12 visits/day, 50 2-opt passes and 20 repair iterations; these are design starting points to benchmark, not measured capacity or fixed final product limits. Knapsack state and routing-matrix limits must also be explicit and tested.
-
-Acceptance for the algorithm-only step: the six named core classes exist, their responsibilities and units are documented, pure tests verify correctness and failure boundaries, and the existing Haversine/provider behavior is preserved. Eligibility filtering and mandatory/fixed-cost preparation are explicit service-boundary responsibilities; a low score or optional-selection result cannot discard a mandatory stop. No generation job, live data change or itinerary activation is implied by implementing these routines; those belong to the next integration step.
+Step 5 wires these algorithms into the persisted road proposal workflow. The directed matrix supplies date-effective fare evidence during scheduling and validation. Generation retains the input and provider snapshots, validates the full result before saving, and rechecks ownership and revision at activation. The synthetic benchmarks above measure the native algorithms. For workflow checks and remaining limits, see [PROGRESS.md](PROGRESS.md).

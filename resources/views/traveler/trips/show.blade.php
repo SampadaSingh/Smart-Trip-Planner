@@ -11,7 +11,27 @@
 @forelse($selection['stops'] as $i=>$stop)<article data-editor-row class="rounded-xl border border-slate-200 p-4"><h3 class="font-semibold"><a class="text-link" href="{{ $stop['url'] }}">{{ $stop['name'] }}</a></h3><p class="field-hint">{{ $stop['readiness']['ready'] ? 'Catalog evidence ready; itinerary feasibility still unverified.' : 'Incomplete planning data: '.collect($stop['readiness']['missing'])->pluck('message')->join(' ') }}</p><input type="hidden" name="stops[{{ $i }}][attraction_id]" value="{{ $stop['id'] }}"><div class="mt-3 flex flex-wrap items-end gap-3"><div class="form-field"><label>Priority<select name="stops[{{ $i }}][preference_type]">@foreach(['must_visit'=>'Mandatory','preferred'=>'Preferred','excluded'=>'Excluded'] as $value=>$label)<option value="{{ $value }}" @selected($stop['preference_type']===$value)>{{ $label }}</option>@endforeach</select></label></div><div class="form-field"><label>Selection<select name="stops[{{ $i }}][is_selected]"><option value="1" @selected($stop['is_selected'])>Selected stop</option><option value="0" @selected(!$stop['is_selected'])>Preference only</option></select></label></div>@can('update',$trip)<button class="button button-outline button-small" type="button" data-editor-up aria-label="Move {{ $stop['name'] }} up">↑</button><button class="button button-outline button-small" type="button" data-editor-down aria-label="Move {{ $stop['name'] }} down">↓</button><button class="text-link" type="button" data-editor-remove>Remove choice</button>@endcan</div></article>@empty<p>No attraction choices saved. Choose a draft in Explore to add stops.</p>@endforelse
 </div>@can('update',$trip)<button type="submit" class="button button-primary">Save stop choices and order</button>@endcan</form>
 </section>
-<p class="field-hint mt-4">This is a trip draft. Automatic itinerary generation is not available yet.</p>
+<section class="dashboard-section mt-6">
+    <h2>Itinerary</h2>
+    @if(! $itineraryStorageReady)
+        <p class="field-hint mt-2">Itinerary storage is unavailable in this environment.</p>
+    @else
+    <p class="field-hint mt-2">Generate from your saved places and trip settings. The estimate covers reviewed admissions and road fares. A proposal becomes your active itinerary when you activate it.</p>
+    <div class="mt-4 flex flex-wrap items-center gap-4">
+        @can('update', $trip)
+            @if(! $generation || $generation->input_revision !== $trip->input_revision || ! in_array($generation->status, ['queued', 'running']))
+                @include('traveler.trips.generate-form', ['head' => $generation?->id, 'label' => $generation?->status === 'failed' ? 'Try generation again' : 'Generate itinerary'])
+            @endif
+        @endcan
+        @if($generation)
+            <a class="text-link" href="{{ route('traveler.itineraries.run', [$trip, $generation]) }}">View latest generation · {{ ucfirst($generation->status) }}</a>
+        @endif
+        @if($activeItinerary)
+            <a class="text-link" href="{{ route('traveler.itineraries.show', [$trip, $activeItinerary->id]) }}">Open active itinerary · Version {{ $activeItinerary->version_number }}</a>
+        @endif
+    </div>
+    @endif
+</section>
 @can('delete',$trip)<details class="dashboard-section mt-6"><summary class="cursor-pointer font-semibold">Archive this draft</summary><p class="mt-3">Archiving removes this draft from Explore's trip selector. Settings and stops are preserved, and you can restore it from My trips.</p><form method="POST" action="{{ route('traveler.trips.destroy',$trip) }}" class="mt-3">@csrf @method('DELETE')<input type="hidden" name="input_revision" value="{{ $trip->input_revision }}"><button type="submit" class="button button-outline">Archive draft</button></form></details>@endcan
 @can('restore',$trip)<form method="POST" action="{{ route('traveler.trips.restore',$trip) }}" class="mt-6">@csrf<input type="hidden" name="input_revision" value="{{ $trip->input_revision }}"><button class="button button-primary" type="submit">Restore draft</button></form>@endcan
 @endsection

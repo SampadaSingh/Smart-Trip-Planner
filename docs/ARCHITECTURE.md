@@ -1,6 +1,8 @@
 # Proposed system architecture
 
-Trip-draft increment (Step 3, 2026-12-02): the traveler `/app/trips` resource now implements owned drafts through `TripDraftRequest`, `TripStopsRequest`, `TripPolicy` and `TripDraftService`. Settings and selections use parent-row transactions plus expected `input_revision`; stale writes return 409. Account defaults are copied at creation. The existing Explore controller/map module now binds persistence to an explicitly selected draft while keeping source-place discovery and transient preview separate. DELETE archives via existing soft deletes, with explicit restore. The missing destination/day-window and selection/order storage is supplied in one additive migration, verified only in isolated storage. Later generation/version/activation routes below remain proposals. See [verified workflow and limits](PROGRESS.md).
+Persisted generation (Step 5, 2026-12-02) reuses the draft revision, reviewed catalog and native algorithms. The app captures inputs before enqueueing on the `itineraries` database queue. The worker computes a priced road timetable and independently validates it before transactional proposal writes. Explicit activation locks the trip and checks current ownership, revision and expected active version. See [implementation and limits](PROGRESS.md).
+
+Trip-draft increment (Step 3, 2026-12-02): the traveler `/app/trips` resource now implements owned drafts through `TripDraftRequest`, `TripStopsRequest`, `TripPolicy` and `TripDraftService`. Settings and selections use parent-row transactions plus expected `input_revision`; stale writes return 409. Account defaults are copied at creation. The existing Explore controller/map module now binds persistence to an explicitly selected draft while keeping source-place discovery and transient preview separate. DELETE archives via existing soft deletes, with explicit restore. The missing destination/day-window and selection/order storage is supplied in one additive migration, verified in isolated storage and subsequently applied with the reviewed-catalog migration on explicit user request (2026-12-02). Later generation/version/activation routes below remain proposals. See [verified workflow and limits](PROGRESS.md).
 
 GeoJSONSeq increment: [local source-catalog ingestion and APIs](OSM_GEOJSON_IMPORT.md) add `places`, `place_categories`, and `osm_import_logs` without modifying curated attraction/trip relationships. The migration is supplied but has not been applied to the live application database.
 
@@ -93,15 +95,15 @@ tests/{Feature,Unit,Integration}/
 
 ## 4. Proposed HTTP contract
 
-Keep existing auth names and `/app` and `/admin` prefixes. Use Laravel named routes in Blade; no frontend route generator is needed for this Blade stack. Proposed resource routes below do not exist yet.
+Keep existing auth names and `/app` and `/admin` prefixes. The trip draft, generation and activation paths use Laravel named routes in Blade. Editing, expenses, progress, replanning and export are proposed.
 
 | Route group | Behavior |
 |---|---|
 | `GET /destinations`, `/destinations/{destination}`, `/attractions/{attraction}` | Public curated discovery; active records only, pagination and bounded filters |
 | `/app/trips` resource | Authenticated traveler-owned drafts and trip detail/edit/delete |
-| `POST /app/trips/{trip}/generate` | Validated immutable input revision + idempotency key; return 202/run identifier |
-| `GET /app/trips/{trip}/runs/{run}` | Owner-scoped status/diagnostics; no raw provider secrets |
-| `GET /app/trips/{trip}/itineraries/{version}` | Owner-scoped history, timeline, calendar, route and budget |
+| `POST /app/trips/{trip}/itinerary-runs` | Validate and save the immutable input revision and idempotency key, then redirect to the run |
+| `GET /app/trips/{trip}/itinerary-runs/{run}` | Owner-scoped status and diagnostics, with a JSON status response for polling |
+| `GET /app/trips/{trip}/itineraries/{version}` | Owner-scoped saved days, stops, road route and estimate |
 | `POST /app/trips/{trip}/itineraries/{version}/edits` | Clone and validate a proposed edit; preserve locks and mandatory stops |
 | `POST /app/trips/{trip}/itineraries/{version}/activate` | Explicit acceptance with expected active-version/input revision |
 | `/app/trips/{trip}/expenses`, `/progress`, `/replan`, `/export` | Separate validated capabilities using the same ownership boundary |

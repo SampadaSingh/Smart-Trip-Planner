@@ -43,6 +43,15 @@ return [
             'after_commit' => false,
         ],
 
+        // Queue insertion uses the same default database transaction as its generation run.
+        'itineraries' => [
+            'driver' => 'database',
+            'table' => 'jobs',
+            'queue' => 'itineraries',
+            'retry_after' => 150,
+            'after_commit' => false,
+        ],
+
         'beanstalkd' => [
             'driver' => 'beanstalkd',
             'host' => env('BEANSTALKD_QUEUE_HOST', 'localhost'),

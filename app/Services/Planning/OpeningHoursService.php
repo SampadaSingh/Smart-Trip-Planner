@@ -179,20 +179,30 @@ class OpeningHoursService
 
     public function forDate(Attraction $place, string $date): array
     {
+        return $this->forDates($place, [$date])[$date];
+    }
+
+    /** @param list<string> $dates Attraction-local calendar dates. */
+    public function forDates(Attraction $place, array $dates): array
+    {
         [$weekly, $exceptions] = $this->rows($place);
         if ($place->hours_status !== 'reviewed' || ! filled($place->hours_source_notes) || $place->hours_verified_at === null
             || collect($exceptions)->contains(fn ($row) => empty($row['verified_at'])) || ! in_array($place->hours_timezone, timezone_identifiers_list(), true)
             || ! $this->completeWeek($weekly) || $this->validationErrors($weekly, $exceptions)) {
-            return ['status' => 'unknown', 'timezone' => $place->hours_timezone, 'windows' => [], 'message' => 'Reviewed structured hours are incomplete; availability is unknown.'];
+            return array_fill_keys($dates, ['status' => 'unknown', 'timezone' => $place->hours_timezone, 'windows' => [], 'message' => 'Reviewed structured hours are incomplete; availability is unknown.']);
         }
-        $day = CarbonImmutable::createFromFormat('!Y-m-d', $date, $place->hours_timezone);
-        $windows = array_map(function ($window) use ($day) {
-            // Calendar wall times, not elapsed minutes, retain local DST semantics.
-            $local = fn ($minutes) => $minutes === 1440 ? $day->addDay()->startOfDay() : $day->setTime(intdiv($minutes, 60), $minutes % 60);
+        $results = [];
+        foreach ($dates as $date) {
+            $day = CarbonImmutable::createFromFormat('!Y-m-d', $date, $place->hours_timezone);
+            $windows = array_map(function ($window) use ($day) {
+                // Calendar wall times, not elapsed minutes, retain local DST semantics.
+                $local = fn ($minutes) => $minutes === 1440 ? $day->addDay()->startOfDay() : $day->setTime(intdiv($minutes, 60), $minutes % 60);
 
-            return ['opens_at' => $local($window[0])->toIso8601String(), 'closes_at' => $local($window[1])->toIso8601String()];
-        }, $this->civilWindows($weekly, $exceptions, $date));
+                return ['opens_at' => $local($window[0])->toIso8601String(), 'closes_at' => $local($window[1])->toIso8601String()];
+            }, $this->civilWindows($weekly, $exceptions, $date));
+            $results[$date] = ['status' => $windows ? 'open' : 'closed', 'timezone' => $place->hours_timezone, 'windows' => $windows, 'message' => $windows ? 'Reviewed local opening windows.' : 'Explicitly closed on this date.'];
+        }
 
-        return ['status' => $windows ? 'open' : 'closed', 'timezone' => $place->hours_timezone, 'windows' => $windows, 'message' => $windows ? 'Reviewed local opening windows.' : 'Explicitly closed on this date.'];
+        return $results;
     }
 }

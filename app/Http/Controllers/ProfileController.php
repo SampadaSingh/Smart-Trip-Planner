@@ -7,6 +7,7 @@ use App\Services\ProfileService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Redirect;
 use Illuminate\View\View;
@@ -56,7 +57,12 @@ class ProfileController extends Controller
 
         Auth::logout();
 
-        $user->delete();
+        DB::transaction(function () use ($user) {
+            $locked = $user->newQuery()->lockForUpdate()->findOrFail($user->id);
+            // Delete owned trips before their itinerary versions' author.
+            $locked->trips()->withTrashed()->forceDelete();
+            $locked->delete();
+        }, 3);
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Traveler\TripDraftRequest;
 use App\Http\Requests\Traveler\TripStopsRequest;
 use App\Models\Destination;
+use App\Models\GenerationRun;
 use App\Models\InterestTag;
 use App\Models\TransportMode;
 use App\Models\Trip;
@@ -13,6 +14,7 @@ use App\Services\TripDraftService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 
 class TripController extends Controller
 {
@@ -55,7 +57,11 @@ class TripController extends Controller
             return response()->json($selection);
         }
 
-        return view('traveler.trips.show', compact('trip', 'selection') + [
+        $itineraryStorageReady = Schema::hasTable('generation_runs');
+
+        return view('traveler.trips.show', compact('trip', 'selection', 'itineraryStorageReady') + [
+            'generation' => $itineraryStorageReady ? GenerationRun::where('trip_id', $trip->id)->latest('id')->first(['id', 'input_revision', 'status']) : null,
+            'activeItinerary' => $itineraryStorageReady ? DB::table('itinerary_versions')->where('trip_id', $trip->id)->where('status', 'active')->first(['id', 'version_number']) : null,
             'days' => DB::table('trip_day_availabilities')->where('trip_id', $trip->id)->orderBy('date')->get(),
             'preference' => DB::table('trip_preferences')->where('trip_id', $trip->id)->first(),
         ]);

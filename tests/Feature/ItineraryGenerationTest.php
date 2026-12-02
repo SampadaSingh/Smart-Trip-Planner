@@ -1,0 +1,328 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\GenerateItinerary;
+use App\Models\GenerationRun;
+use App\Models\Trip;
+use App\Services\Planning\ItineraryGenerationRuns;
+use App\Services\Planning\ItineraryGenerator;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\ItineraryFixture;
+use Tests\TestCase;
+
+class ItineraryGenerationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const MATRIX = 'https://itinerary.example/table/v1/driving/*';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->travelTo(now()->setDate(2026, 12, 2));
+        config(['geographic.providers.osrm.url' => 'https://itinerary.example',
+            'geographic.providers.osrm.interval' => 0, 'geographic.retries' => 0]);
+        Http::preventStrayRequests();
+    }
+
+    public function test_validated_proposal_persists_as_a_draft_and_can_be_activated_and_reopened(): void
+    {
+        [$trip, $catalog] = $this->draft();
+        $this->matrix();
+        $job = $this->requestRun($trip);
+        $this->assertSame('queued', $job->status);
+        $this->getJson(route('traveler.itineraries.run', [$trip, $job]))->assertJsonPath('status', 'queued');
+        // Generation uses the reviewed evidence saved on submit, even after the catalog is changed.
+        $catalog['places'][0]->update(['name' => 'Later catalog title', 'entrance_fee' => '900.00']);
+        $this->work();
+
+        $version = $this->version($job);
+        $this->assertSame('draft', $version->status);
+        $this->assertEquals(700, $version->total_estimated_cost);
+        $this->assertDatabaseCount('itinerary_days', 1);
+        $this->assertDatabaseCount('expense_estimates', 5);
+        $this->assertDatabaseCount('algorithm_runs', 3);
+        $this->assertDatabaseCount('itinerary_route_segments', 3);
+        $this->assertDatabaseHas('itinerary_route_segments', ['itinerary_version_id' => $version->id, 'routing_provider' => 'osrm', 'routing_profile' => 'driving']);
+        $this->assertDatabaseHas('expense_estimates', ['category' => 'entrance_fee', 'quantity' => 2, 'unit_cost' => 100, 'total_cost' => 200]);
+        $this->get(route('traveler.itineraries.run', [$trip, $job]))->assertOk()->assertSee('Itinerary proposal')
+            ->assertSee('Fixture Museum (synthetic)')->assertSee('Day 1')->assertSee('Road route')->assertSee('Omitted places')->assertSee('Planning assumptions');
+        $this->activate($trip, $version->id)->assertRedirect();
+        $this->activate($trip, $version->id)->assertRedirect();
+        $this->get(route('traveler.itineraries.show', [$trip, $version->id]))->assertOk()->assertSee('Active itinerary')->assertDontSee('Activate itinerary');
+        $this->get(route('traveler.trips.show', $trip))->assertSee('Open active itinerary');
+        $this->assertSame($job->input_snapshot, $job->fresh()->input_snapshot);
+        Http::assertSentCount(1);
+    }
+
+    public function test_infeasible_input_and_unreachable_routes_create_no_proposal_or_active_replacement(): void
+    {
+        [$trip, $catalog] = $this->draft();
+        $this->matrix();
+        $active = $this->versionAfterWork($this->requestRun($trip));
+        $this->activate($trip, $active->id)->assertRedirect();
+        $catalog['places'][0]->update(['entrance_fee' => '600.00']);
+        $run = $this->requestRun($trip);
+        $this->work();
+        $this->assertSame('infeasible', $run->fresh()->status);
+        $this->get(route('traveler.itineraries.run', [$trip, $run]))->assertSee('No feasible itinerary found')->assertSee('exceed the budget');
+        $catalog['places'][0]->update(['entrance_fee' => '50.00']);
+        $this->matrix(unreachable: true);
+        $another = $this->requestRun($trip);
+        $this->work();
+        $this->assertSame('infeasible', $another->fresh()->status);
+        $this->assertDatabaseCount('itinerary_versions', 1);
+        $this->assertDatabaseHas('itinerary_versions', ['id' => $active->id, 'status' => 'active']);
+    }
+
+    public function test_transport_uses_date_effective_road_fares_and_missing_fares_remain_unknown(): void
+    {
+        [$trip, $catalog] = $this->draft(['end_date' => '2026-12-11']);
+        $catalog['rate']->update(['effective_to' => '2026-12-10']);
+        $this->matrix();
+        $unpriced = $this->requestRun($trip);
+        $this->work();
+        $this->get(route('traveler.itineraries.run', [$trip, $unpriced]))->assertSee('no usable reviewed fare');
+        $catalog['rate']->replicate()->fill(['effective_from' => '2026-12-11', 'effective_to' => null, 'base_fare' => '60.00'])->save();
+        $run = $this->requestRun($trip);
+        $version = $this->versionAfterWork($run);
+        $this->assertDatabaseHas('expense_estimates', ['itinerary_version_id' => $version->id, 'total_cost' => 60]);
+        $this->assertDatabaseCount('itinerary_days', 2);
+    }
+
+    public function test_provider_retries_are_bounded_and_manual_retry_can_succeed(): void
+    {
+        [$trip] = $this->draft();
+        $this->matrix();
+        $active = $this->versionAfterWork($this->requestRun($trip));
+        $this->activate($trip, $active->id);
+        $this->putJson(route('traveler.trips.stops', $trip), ['input_revision' => $trip->input_revision, 'stops' => [
+            ['attraction_id' => $trip->attractions()->first()->id, 'preference_type' => 'must_visit', 'is_selected' => true],
+        ]])->assertOk();
+        $trip->refresh();
+        Cache::flush();
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake([self::MATRIX => Http::sequence()->pushStatus(503)->pushStatus(503)->pushStatus(503)->push(ItineraryFixture::matrix(2))]);
+        $run = $this->requestRun($trip);
+        $this->work();
+        $this->assertSame('queued', $run->fresh()->status);
+        $this->travel(6)->seconds();
+        $this->work();
+        $this->travel(11)->seconds();
+        $this->work();
+        $this->assertDatabaseHas('generation_runs', ['id' => $run->id, 'status' => 'failed', 'attempts' => 3, 'result_version_id' => null]);
+        $this->get(route('traveler.itineraries.run', [$trip, $run]))->assertSee('Road routing failed after three attempts')->assertSee('Try generation again');
+        $this->assertDatabaseHas('itinerary_versions', ['id' => $active->id, 'status' => 'active']);
+        $this->travel(2)->seconds();
+        $retry = $this->requestRun($trip);
+        $proposal = $this->versionAfterWork($retry);
+        $this->assertSame('draft', $proposal->status);
+    }
+
+    public function test_duplicate_submissions_and_deliveries_are_idempotent(): void
+    {
+        [$trip] = $this->draft();
+        $this->matrix();
+        $key = (string) Str::uuid();
+        $run = $this->requestRun($trip, $key);
+        $this->post(route('traveler.itineraries.store', $trip), $this->submission($trip, $key))->assertRedirect(route('traveler.itineraries.run', [$trip, $run]));
+        $this->post(route('traveler.itineraries.store', $trip), $this->submission($trip, (string) Str::uuid()))->assertRedirect(route('traveler.itineraries.run', [$trip, $run]));
+        $this->assertDatabaseCount('jobs', 1);
+        Queue::connection('itineraries')->push(new GenerateItinerary($trip->id, $run->id));
+        $this->work();
+        $this->work();
+        $this->assertDatabaseCount('generation_runs', 1);
+        $this->assertDatabaseCount('itinerary_versions', 1);
+        Http::assertSentCount(1);
+    }
+
+    public function test_revision_changes_before_and_during_a_job_or_after_a_proposal_preserve_the_active_version(): void
+    {
+        [$trip, $catalog] = $this->draft();
+        $this->matrix();
+        $active = $this->versionAfterWork($this->requestRun($trip));
+        $this->activate($trip, $active->id)->assertRedirect();
+        $catalog['places'][0]->update(['entrance_fee' => '80.00']);
+        $proposal = $this->versionAfterWork($this->requestRun($trip));
+        $catalog['places'][0]->update(['entrance_fee' => '60.00']);
+        $queued = $this->requestRun($trip);
+        $this->changeStops($trip, $catalog);
+        $this->work();
+        $this->assertSame('revision_changed', $queued->fresh()->diagnostics['reasons'][0]['code']);
+        $this->activate($trip, $proposal->id, $active->id)->assertConflict();
+        $this->get(route('traveler.itineraries.show', [$trip, $proposal->id]))->assertSee('current trip is revision')->assertDontSee('Activate itinerary');
+        $run = $this->requestRun($trip);
+        $service = app(ItineraryGenerationRuns::class);
+        $claim = $service->claim($trip->id, $run->id);
+        $this->assertSame('running', $run->fresh()->status);
+        $this->travel(2)->seconds();
+        $result = app(ItineraryGenerator::class)->generate($claim->input_snapshot);
+        $this->changeStops($trip, $catalog, true);
+        $service->complete($claim, $result);
+        $this->assertSame('revision_changed', $run->fresh()->diagnostics['reasons'][0]['code']);
+        $this->assertDatabaseCount('itinerary_versions', 2);
+        $this->assertDatabaseHas('itinerary_versions', ['id' => $active->id, 'status' => 'active']);
+    }
+
+    public function test_access_is_scoped_to_owner_and_parent_trip_and_unready_draft_is_rejected(): void
+    {
+        [$trip, $catalog] = $this->draft();
+        $this->matrix();
+        $run = $this->requestRun($trip);
+        $version = $this->versionAfterWork($run);
+        $this->actingAs(ItineraryFixture::traveler());
+        $this->post(route('traveler.itineraries.store', $trip), [])->assertForbidden();
+        $this->getJson(route('traveler.itineraries.run', [$trip, $run]))->assertForbidden();
+        $this->get(route('traveler.itineraries.show', [$trip, $version->id]))->assertForbidden();
+        $this->activate($trip, $version->id)->assertForbidden();
+        $other = $this->createTrip($catalog, ['budget_amount' => null]);
+        $this->get(route('traveler.itineraries.run', [$other, $run]))->assertNotFound();
+        $this->get(route('traveler.itineraries.show', [$other, $version->id]))->assertNotFound();
+        $this->activate($other, $version->id)->assertNotFound();
+        $this->postJson(route('traveler.itineraries.store', $other), $this->submission($other, (string) Str::uuid()))
+            ->assertUnprocessable()->assertJsonValidationErrors('generation');
+        $this->assertDatabaseCount('generation_runs', 1);
+    }
+
+    public function test_persistence_rolls_back_every_child_when_a_late_write_fails(): void
+    {
+        [$trip] = $this->draft();
+        $this->matrix();
+        $run = $this->requestRun($trip);
+        DB::unprepared("CREATE TEMP TRIGGER break_itinerary_algorithm BEFORE INSERT ON algorithm_runs BEGIN SELECT RAISE(ABORT, 'fixture failure'); END");
+        try {
+            $this->work();
+        } finally {
+            DB::unprepared('DROP TRIGGER break_itinerary_algorithm');
+        }
+        $this->assertSame('failed', $run->fresh()->status);
+        foreach (['itinerary_versions', 'itinerary_days', 'itinerary_stops', 'itinerary_route_segments', 'expense_estimates', 'algorithm_runs'] as $table) {
+            $this->assertDatabaseCount($table, 0);
+        }
+    }
+
+    public function test_a_failed_enqueue_leaves_no_orphaned_queued_run(): void
+    {
+        [$trip] = $this->draft();
+        DB::unprepared("CREATE TEMP TRIGGER break_itinerary_queue BEFORE INSERT ON jobs BEGIN SELECT RAISE(ABORT, 'fixture enqueue failure'); END");
+        try {
+            $this->withoutExceptionHandling()->post(route('traveler.itineraries.store', $trip), $this->submission($trip, (string) Str::uuid()));
+            $this->fail('The database queue accepted the fixture job.');
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString('fixture enqueue failure', $exception->getMessage());
+        } finally {
+            DB::unprepared('DROP TRIGGER break_itinerary_queue');
+        }
+        $this->assertDatabaseCount('generation_runs', 0);
+        $this->assertDatabaseCount('jobs', 0);
+    }
+
+    public function test_expired_worker_cannot_publish_after_another_delivery_claims_the_run(): void
+    {
+        [$trip] = $this->draft();
+        $this->matrix();
+        $run = $this->requestRun($trip);
+        $service = app(ItineraryGenerationRuns::class);
+        $abandoned = $service->claim($trip->id, $run->id);
+        $this->assertNull($service->claim($trip->id, $run->id));
+        $this->travel(101)->seconds();
+        $replacement = $service->claim($trip->id, $run->id);
+        $service->complete($abandoned, ['status' => 'failed', 'diagnostics' => []]);
+        $this->assertSame($replacement->attempt_token, $run->fresh()->attempt_token);
+        $this->assertSame('running', $run->fresh()->status);
+    }
+
+    private function draft(array $overrides = []): array
+    {
+        $catalog = ItineraryFixture::catalog();
+        $this->actingAs(ItineraryFixture::traveler());
+        $trip = $this->createTrip($catalog, $overrides);
+        $this->putJson(route('traveler.trips.stops', $trip), ['input_revision' => 1, 'stops' => ItineraryFixture::stops($catalog)])->assertOk();
+
+        return [$trip->refresh(), $catalog];
+    }
+
+    private function createTrip(array $catalog, array $overrides): Trip
+    {
+        $this->post(route('traveler.trips.store'), ItineraryFixture::draft($catalog, $overrides))->assertRedirect()->assertSessionHasNoErrors();
+
+        return Trip::latest('id')->firstOrFail();
+    }
+
+    private function requestRun(Trip $trip, ?string $key = null): GenerationRun
+    {
+        $key ??= (string) Str::uuid();
+        $data = $this->submission($trip, $key) + ['generation_head' => GenerationRun::where('trip_id', $trip->id)->max('id')];
+        $response = $this->post(route('traveler.itineraries.store', $trip), $data)->assertRedirect()->assertSessionHasNoErrors();
+        $run = GenerationRun::where('idempotency_key', $key)->first();
+        $this->assertNotNull($run);
+        $response->assertRedirect(route('traveler.itineraries.run', [$trip, $run]));
+
+        return $run;
+    }
+
+    private function submission(Trip $trip, string $key): array
+    {
+        return ['input_revision' => $trip->input_revision, 'idempotency_key' => $key];
+    }
+
+    private function activate(Trip $trip, int $version, ?int $prior = null)
+    {
+        return $this->post(route('traveler.itineraries.activate', [$trip, $version]), [
+            'input_revision' => $trip->input_revision, 'expected_active' => $prior,
+        ]);
+    }
+
+    private function changeStops(Trip $trip, array $catalog, bool $restore = false): void
+    {
+        $choices = ItineraryFixture::stops($catalog);
+        $this->putJson(route('traveler.trips.stops', $trip), [
+            'input_revision' => $trip->input_revision, 'stops' => $restore ? $choices : [$choices[0]],
+        ])->assertOk();
+        $trip->refresh();
+    }
+
+    private function work(): void
+    {
+        $job = Queue::connection('itineraries')->pop();
+        $this->assertNotNull($job);
+        $job->fire();
+    }
+
+    private function versionAfterWork(GenerationRun $run): object
+    {
+        $this->work();
+
+        return $this->version($run);
+    }
+
+    private function version(GenerationRun $run): object
+    {
+        $run->refresh();
+        $this->assertSame('succeeded', $run->status, json_encode($run->diagnostics));
+
+        return DB::table('itinerary_versions')->find($run->result_version_id);
+    }
+
+    private function matrix(bool $unreachable = false): void
+    {
+        Cache::flush();
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake([self::MATRIX => function (Request $request) use ($unreachable) {
+            $points = explode(';', urldecode(basename(parse_url($request->url(), PHP_URL_PATH))));
+
+            return Http::response(ItineraryFixture::matrix(count($points), $unreachable));
+        }]);
+    }
+}
