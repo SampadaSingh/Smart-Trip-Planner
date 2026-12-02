@@ -35,6 +35,8 @@ export function initializeDiscovery(root, manager) {
         manager.markers.select(place.id, reveal);
         for (const card of list.querySelectorAll('[data-place-card]')) card.classList.toggle('is-selected', card.dataset.placeCard === String(place.id));
         details.replaceChildren(textElement('p', place.category || 'Place', 'eyebrow'), textElement('h2', place.name));
+        details.classList?.add?.('has-selection');
+        if (root.hasAttribute?.('data-planner-workspace') && focus) root.dispatchEvent(new CustomEvent('planner:show-map'));
         details.append(textElement('p', [place.destination, place.address].filter(Boolean).join(' · ')));
         if (place.distance_meters !== null && place.distance_meters !== undefined) details.append(textElement('p', `${(place.distance_meters / 1000).toFixed(2)} km straight-line distance`, 'field-hint'));
         const coordinateLabel = { osm_node: 'OSM point; not a verified entrance', osm_center: 'representative map center', administrator: 'administrator supplied coordinates' }[place.coordinate_source] || 'unverified coordinates';
@@ -54,11 +56,13 @@ export function initializeDiscovery(root, manager) {
         list.replaceChildren();
         for (const place of rows) {
             const article = textElement('article', '', 'place-list-item'); article.dataset.placeCard = place.id;
-            article.append(textElement('span', place.category || 'Uncategorized', 'eyebrow'));
-            const heading = textElement('h2', ''); const link = textElement('a', place.name); link.href = place.url; heading.append(link); article.append(heading);
-            article.append(textElement('p', place.destination || ''));
-            if (place.distance_meters !== null && place.distance_meters !== undefined) article.append(textElement('p', `${(place.distance_meters / 1000).toFixed(2)} km straight-line distance`, 'field-hint'));
-            const button = textElement('button', 'Show on map →', 'text-link'); button.type = 'button'; button.dataset.selectPlace = place.id; article.append(button); list.append(article);
+            const copy = textElement('div', '', 'planner-place-copy');
+            const symbol = textElement('span', '⌖', 'planner-place-symbol'); symbol.setAttribute('aria-hidden', 'true');
+            copy.append(textElement('span', place.category || 'Place', 'eyebrow'));
+            const heading = textElement('h2', ''); const link = textElement('a', place.name); link.href = place.url; heading.append(link); copy.append(heading);
+            copy.append(textElement('p', place.destination || ''));
+            if (place.distance_meters !== null && place.distance_meters !== undefined) copy.append(textElement('p', `${(place.distance_meters / 1000).toFixed(2)} km straight-line distance`, 'field-hint'));
+            const button = textElement('button', 'Show on map ↗', 'text-link'); button.type = 'button'; button.dataset.selectPlace = place.id; copy.append(button); article.append(symbol, copy); list.append(article);
         }
         if (!rows.length) list.append(textElement('p', 'No matching places. Try a smaller area, another destination or category.', 'empty-state'));
         manager.setPlaces(markerPlacesWithSelection(rows, selected, manager.config.markerLimit || 250));
@@ -71,6 +75,8 @@ export function initializeDiscovery(root, manager) {
             pagination.append(textElement('span', `Page ${meta.current_page} of ${meta.last_page}`, 'field-hint'));
         }
         status.textContent = message;
+        const resultCount = root.querySelector('[data-result-count]');
+        if (resultCount) resultCount.textContent = meta?.total ?? rows.length;
         if (selected) select(places.get(String(selected.id)) || selected, false);
     }
 
@@ -79,6 +85,7 @@ export function initializeDiscovery(root, manager) {
         selected = null;
         manager.markers.select(null, false);
         details.replaceChildren(textElement('h2', 'Select a place'), textElement('p', 'Choose a place from the list or map to inspect its details.'));
+        details.classList?.remove?.('has-selection');
         status.textContent = 'Searching local places…';
         try {
             const result = await streams.places.get(queryUrl(manager.config.searchUrl, { ...filters(), page }));
@@ -122,12 +129,17 @@ export function initializeDiscovery(root, manager) {
         routePoints.push({ name: place.name, latitude: Number(place.latitude), longitude: Number(place.longitude) });
         manager.route.clear(); streams.route.destroy(); renderRouteStops();
         routeStatus.textContent = 'Stops changed. Calculate the road route to update the preview.';
+        if (root.hasAttribute?.('data-planner-workspace')) root.dispatchEvent(new CustomEvent('planner:show-route'));
     }
 
     function renderRouteStops() {
         routeStops?.replaceChildren();
+        root.querySelectorAll('[data-route-count]').forEach((count) => { count.textContent = routePoints.length; });
+        const empty = root.querySelector('[data-route-empty]');
+        if (empty) empty.hidden = routePoints.length > 0;
         routePoints.forEach((point, index) => {
-            const item = textElement('li', `${index + 1}. ${point.name} (${index === 0 ? 'Origin' : index === routePoints.length - 1 ? 'Destination' : 'Stop'}) `);
+            const label = `${point.name} (${index === 0 ? 'Origin' : index === routePoints.length - 1 ? 'Destination' : 'Stop'}) `;
+            const item = textElement('li', root.hasAttribute?.('data-planner-workspace') ? label : `${index + 1}. ${label}`);
             const remove = textElement('button', 'Remove', 'text-link'); remove.type = 'button'; remove.setAttribute('aria-label', `Remove ${point.name}`);
             on(remove, 'click', () => { routePoints.splice(index, 1); manager.route.clear(); streams.route.destroy(); renderRouteStops(); routeStatus.textContent = 'Stops changed. Calculate the updated road route.'; }); item.append(remove); routeStops.append(item);
         });

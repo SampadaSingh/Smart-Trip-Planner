@@ -1,0 +1,9 @@
+{"type":"Feature","properties":{"@type":"node","@id":100,"name":"पोखरा","name:en":"Pokhara","name:ne":"पोखरा","place":"city"},"geometry":{"type":"Point","coordinates":[83.99,28.21]}}
+{"type":"Feature","properties":{"@type":"node","@id":101,"@version":2,"name":"संग्रहालय","name:en":"Mountain Museum","name:ne":"संग्रहालय","tourism":"museum","addr:city":"Pokhara","opening_hours":"Mo-Fr 09:00-17:00","contact:phone":"+977-123","website":"https://example.test"},"geometry":{"type":"Point","coordinates":[83.991,28.211]}}
+{"type":"Feature","properties":{"@type":"way","@id":102,"@version":1,"name":"Lake Park","leisure":"park","addr:city":"Pokhara"},"geometry":{"type":"Polygon","coordinates":[[[83.98,28.20],[84.0,28.20],[84.0,28.22],[83.98,28.22],[83.98,28.20]]]}}
+{"type":"Feature","properties":{"@type":"way","@id":102,"@version":1,"name":"Lake Park","leisure":"park","addr:city":"Pokhara"},"geometry":{"type":"LineString","coordinates":[[83.98,28.20],[84.0,28.22]]}}
+{"type":"Feature","properties":{"@type":"way","@id":103,"highway":"primary","name":"Ordinary Road"},"geometry":{"type":"LineString","coordinates":[[83,28],[84,29]]}}
+{"type":"Feature","properties":{"@type":"node","@id":104,"tourism":"hotel","name":"Broken hotel"},"geometry":null}
+THIS IS NOT JSON
+{"type":"Feature","properties":{"@type":"node","@id":105,"name":"Far Cafe","amenity":"cafe","addr:city":"Kathmandu"},"geometry":{"type":"Point","coordinates":[85.3,27.7]}}
+{"type":"Feature","id":"a207","properties":{"name":"Temple","amenity":"place_of_worship"},"geometry":{"type":"MultiPolygon","coordinates":[[[[83.99,28.21],[83.992,28.21],[83.992,28.212],[83.99,28.21]]]]}}

@@ -1,0 +1,75 @@
+@extends('layouts.planner')
+@section('title', 'Explore Nepal | Smart Itinerary Planner')
+@section('content')
+@php
+    $canRoute = auth()->check() && auth()->user()->is_active;
+    $traveler = $canRoute && auth()->user()->hasRole('traveler');
+    $mapConfig = [
+        'tiles' => config('geographic.tiles'), 'places' => $initialPlaces, 'markerLimit' => config('geographic.marker_limit', 250),
+        'boundsUrl' => route('api.places.bounds'), 'searchUrl' => route('api.places.search'), 'nearbyUrl' => route('api.places.nearby'),
+        'geocodeUrl' => $canRoute ? route('api.geocode.search') : null, 'reverseUrl' => $canRoute ? route('api.geocode.reverse') : null,
+        'routeUrl' => $canRoute ? route('api.routes.calculate') : null,
+    ];
+@endphp
+<div class="planner-shell" data-discovery data-planner-workspace data-view="explore">
+    <nav class="planner-rail" aria-label="Workspace navigation">
+        <a class="planner-logo" href="{{ route('landing') }}" aria-label="Smart Itinerary Planner home" title="Home"><x-planner-icon name="mountain" /></a>
+        <div class="planner-rail-links">
+            <a href="{{ route('geographic.explore') }}" class="planner-rail-link is-active" aria-current="page" aria-label="Explore places" title="Explore places"><x-planner-icon name="search" /></a>
+            <a href="{{ $canRoute ? route('dashboard') : route('login') }}" class="planner-rail-link" aria-label="My trips" title="My trips"><x-planner-icon name="route" /></a>
+            <a href="{{ $traveler ? route('traveler.saved-places.index') : ($canRoute ? route('admin.geographic.index') : route('login')) }}" class="planner-rail-link" aria-label="{{ $canRoute && !$traveler ? 'Geographic data' : 'Saved places' }}" title="{{ $canRoute && !$traveler ? 'Geographic data' : 'Saved places' }}"><x-planner-icon name="bookmark" /></a>
+        </div>
+        <a class="planner-avatar" href="{{ $canRoute ? route('dashboard') : route('login') }}" aria-label="{{ $canRoute ? 'Your account' : 'Sign in' }}" title="{{ $canRoute ? auth()->user()->name : 'Sign in' }}">{{ $canRoute ? mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) : 'S' }}</a>
+    </nav>
+    <header class="planner-topbar">
+        <div class="planner-breadcrumb"><a href="{{ route('landing') }}">Smart Itinerary</a><span aria-hidden="true">/</span><strong>Explore Nepal</strong></div>
+        <div class="planner-top-actions"><span class="planner-live-label"><span></span>Your next adventure starts here</span><a class="planner-account-button" href="{{ $canRoute ? route('dashboard') : route('login') }}">{{ $canRoute ? 'My workspace' : 'Sign in to plan' }}<x-planner-icon name="arrow" /></a></div>
+    </header>
+    <nav class="planner-view-switch" aria-label="Workspace panels">
+        <button type="button" data-planner-view="explore" aria-pressed="true"><x-planner-icon name="search" />Explore</button>
+        <button type="button" data-planner-view="route" aria-pressed="false"><x-planner-icon name="route" />Route <span data-route-count>0</span></button>
+        <button type="button" data-planner-view="map" aria-pressed="false"><x-planner-icon />Map</button>
+    </nav>
+    <main class="planner-discovery" id="main-content" tabindex="-1">
+        <div class="planner-discovery-heading"><span class="planner-heading-icon"><x-planner-icon name="mountain" /></span><h1>Where to next?</h1><p>Find a place worth taking the long way for.</p></div>
+        <form method="GET" action="{{ route('geographic.explore') }}" data-place-search class="planner-search-form">
+            <div class="planner-search-box"><x-planner-icon name="search" /><label for="place-query" class="sr-only">Destination or place name</label><input id="place-query" name="q" value="{{ request('q') }}" maxlength="120" placeholder="Search destinations & places" autocomplete="off" aria-controls="local-suggestions"><button type="submit" aria-label="Search places"><x-planner-icon name="arrow" /></button><ul id="local-suggestions" data-suggestions class="local-suggestions" aria-label="Local search suggestions" hidden></ul></div>
+            <details class="planner-filters" @if(request()->filled('destination_id') || request()->filled('category_id')) open @endif><summary><x-planner-icon name="filter" />Refine your search<span>Filters</span></summary><div class="planner-filter-fields">
+                <div class="form-field"><label for="destination-filter">Destination</label><select id="destination-filter" name="destination_id"><option value="">All destinations</option>@foreach($destinations as $destination)<option value="{{ $destination->id }}" @selected((string)request('destination_id') === (string)$destination->id)>{{ $destination->name }}</option>@endforeach</select></div>
+                <div class="form-field"><label for="category-filter">Category</label><select id="category-filter" name="category_id"><option value="">All categories</option>@foreach($categories as $category)<option value="{{ $category->id }}" @selected((string)request('category_id') === (string)$category->id)>{{ $category->name }}</option>@endforeach</select></div>
+                <button class="button button-outline button-small" type="submit">Apply filters</button>
+            </div></details>
+        </form>
+        @if($categories->isNotEmpty())<div class="planner-category-chips" aria-label="Quick category filters">@foreach($categories->take(5) as $category)<button type="button" data-planner-category="{{ $category->id }}" aria-pressed="{{ (string)request('category_id') === (string)$category->id ? 'true' : 'false' }}">{{ $category->name }}</button>@endforeach</div>@endif
+        @if($errors->any())<div class="notice notice-error" role="alert">{{ $errors->first() }}</div>@endif
+        <div class="planner-results-heading"><h2>Places to explore</h2><span class="planner-result-badge" data-result-count>{{ $places->total() }}</span></div>
+        <p data-search-status role="status" class="planner-search-status">{{ $places->total() }} places in the reviewed catalog.</p>
+        <div data-place-list class="place-list planner-place-list">
+            @forelse($places as $place)
+                <article class="place-list-item" data-place-card="{{ $place->id }}"><span class="planner-place-symbol" aria-hidden="true">⌖</span><div class="planner-place-copy"><span class="eyebrow">{{ $place->category?->name ?? 'Place' }}</span><h2><a href="{{ route('geographic.places.show', $place) }}">{{ $place->name }}</a></h2><p>{{ $place->destination?->name }}</p><button type="button" class="text-link" data-select-place="{{ $place->id }}">Show on map <span aria-hidden="true">↗</span></button></div></article>
+            @empty<div class="planner-empty"><div class="planner-empty-landscape" aria-hidden="true"><svg viewBox="0 0 200 110" fill="none"><circle cx="147" cy="28" r="13" fill="#f2d781"/><path d="M8 100 69 23l45 60 25-34 53 51" fill="#e3eee8"/><path d="m38 100 56-62 51 62" fill="#bfd9cb"/><path d="m69 23-17 22 17-7 14 4-14-19Z" fill="white"/><path d="M5 100h190" stroke="#a9c7b8"/><path d="M100 74c0 10-10 18-10 18S80 84 80 74a10 10 0 0 1 20 0Z" fill="#167c68"/><circle cx="90" cy="74" r="3" fill="white"/></svg></div><h3>Your next stop is out there.</h3><p>No reviewed places match this search yet. Try another destination or clear your filters.</p><a href="{{ route('geographic.explore') }}" class="text-link">Explore all places</a></div>@endforelse
+        </div>
+        <div data-place-pagination class="geographic-pagination">{{ $places->links() }}</div>
+        <div class="planner-discovery-note"><x-planner-icon name="bookmark" /><p>A place catch your eye? Open its details to save it for later.</p></div>
+    </main>
+    <aside class="planner-itinerary" aria-label="Your route">
+        <header class="planner-route-heading"><div><span class="planner-route-icon"><x-planner-icon name="route" /></span><h2>Your route</h2></div><span class="planner-preview-badge">Preview</span></header>
+        <p class="planner-panel-description">Good trips start with a few great stops.</p>
+        @if($canRoute)
+            <div class="planner-route-empty" data-route-empty><div class="planner-route-sketch" aria-hidden="true"><span>A</span><i></i><span>B</span></div><h3>Make it your kind of trip</h3><p>Select a place on the map, then add it to your route. Your stops will appear here in travel order.</p></div>
+            <ol data-route-stops class="route-stop-list planner-route-stops"></ol>
+            <form data-route-form class="planner-route-form"><div class="form-field"><label for="routing-profile">Travel by</label><select id="routing-profile" name="profile">@foreach(config('geographic.osrm.profiles', ['driving']) as $profile)<option value="{{ $profile }}">{{ ucfirst($profile) }}</option>@endforeach</select></div><button class="button button-primary" type="submit">Show road route<x-planner-icon name="arrow" /></button><button type="button" class="planner-clear-button" data-route-clear>Clear stops</button></form>
+            <p data-route-status class="route-summary" role="status">Add at least two stops to preview a route.</p>
+            <details class="planner-location-tools"><summary><x-planner-icon name="plus" />Add an address or city</summary><form data-location-search><div class="form-field"><label for="address-query">Address or city in Nepal</label><input id="address-query" name="q" required minlength="3" maxlength="120" placeholder="Where would you like to go?"></div><button class="button button-outline button-small" type="submit">Find location</button></form><ul data-location-results class="location-results"></ul><button type="button" class="text-link" data-reverse-location>Identify map center</button><p data-location-status class="field-hint" role="status"></p></details>
+        @else
+            <div class="planner-route-empty"><div class="planner-route-sketch" aria-hidden="true"><span>A</span><i></i><span>B</span></div><h3>A trip that feels like you.</h3><p>Find your favorite places, arrange your stops, and preview the road between them.</p><a class="button button-primary" href="{{ route('login') }}">Sign in to start planning<x-planner-icon name="arrow" /></a></div>
+        @endif
+        <div class="planner-route-footnote"><x-planner-icon name="mountain" /><p>Take your time. Leave room for the unexpected.</p></div>
+    </aside>
+    <section class="planner-map-stage" aria-label="Explore the map">
+        <x-maps.interactive-map :config="$mapConfig" />
+        <div class="planner-map-search"><button type="button" data-search-bounds><x-planner-icon name="search" />Search this area</button><details><summary title="Find nearby places"><x-planner-icon />Nearby</summary><div class="planner-nearby-options"><label for="nearby-radius">Search radius</label><select id="nearby-radius" data-nearby-radius>@foreach([500=>'500 m',1000=>'1 km',2000=>'2 km',5000=>'5 km',10000=>'10 km',25000=>'25 km'] as $value=>$label)<option value="{{ $value }}" @selected($value === 5000)>{{ $label }}</option>@endforeach</select><button type="button" data-search-nearby>Find nearby</button><p>From the selected place or map center.</p></div></details></div>
+        <section class="selected-place planner-selected-place" data-selected-detail aria-label="Selected place" tabindex="-1"><span class="planner-map-hint-icon"><x-planner-icon /></span><div><h2>A whole map of possibilities.</h2><p>Choose a place to take a closer look.</p></div></section>
+    </section>
+</div>
+@endsection

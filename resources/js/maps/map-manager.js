@@ -5,6 +5,7 @@ import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import { createMarkerLayer } from './markers';
 import { createRouteRenderer } from './route-renderer';
 import { initializeDiscovery } from './discovery';
+import { addBasemap } from './basemap';
 
 window.L = L;
 let pluginReady;
@@ -30,11 +31,9 @@ function createMap(element) {
     const config = JSON.parse(element.dataset.config || '{}');
     const signalOwner = new AbortController();
     const notice = element.querySelector('[data-map-notice]');
-    const map = L.map(element.querySelector('[data-map-canvas]'), { scrollWheelZoom: false }).setView([27.7172, 85.324], 12);
     const tiles = config.tiles || {};
-    const tileLayer = L.tileLayer(tiles.url || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: tiles.attribution || '&copy; OpenStreetMap contributors', maxZoom: tiles.max_zoom || 19 }).addTo(map);
-    tileLayer.on('tileerror', () => { notice.textContent = 'Some map tiles are unavailable. The place list remains usable.'; });
-    tileLayer.once('load', () => { if (notice.textContent.startsWith('Loading')) notice.textContent = 'Select a place on the map or in the list.'; });
+    const map = L.map(element.querySelector('[data-map-canvas]'), { scrollWheelZoom: false, zoomAnimation: false, minZoom: 0, maxZoom: tiles.max_zoom || 19 }).setView([27.7172, 85.324], 12);
+    addBasemap(L, map, tiles, notice, signalOwner.signal);
     let locating = false;
     let locationMarker;
     let alive = true;
@@ -42,12 +41,14 @@ function createMap(element) {
         element.dispatchEvent(new CustomEvent('map:select', { detail: { place, focus }, bubbles: true }));
     });
     const route = createRouteRenderer(L, map);
+    const resizeObserver = new ResizeObserver(() => { if (alive) map.invalidateSize({ pan: false }); });
+    resizeObserver.observe(element.querySelector('[data-map-canvas]'));
     const manager = {
         element, config, map, markers: markerLayer, route,
         notify(message) { notice.textContent = message; },
         fit() { const bounds = markerLayer.bounds(); if (bounds.isValid()) map.fitBounds(bounds, { padding: [25, 25], maxZoom: 15 }); },
         setPlaces(places, fit = false) { markerLayer.replace(places); if (fit) this.fit(); },
-        destroy() { alive = false; this.discovery?.destroy(); signalOwner.abort(); route.clear(); markerLayer.destroy(); map.remove(); },
+        destroy() { alive = false; resizeObserver.disconnect(); this.discovery?.destroy(); signalOwner.abort(); route.clear(); markerLayer.destroy(); map.remove(); },
     };
     manager.setPlaces(config.places || [], true);
     element.querySelector('[data-map-fit]').addEventListener('click', () => manager.fit(), { signal: signalOwner.signal });

@@ -1,6 +1,8 @@
 import { initializeNavigation } from './navigation';
+import { initializePlannerWorkspace } from './planner-workspace';
 
 initializeNavigation();
+initializePlannerWorkspace(document.querySelector('[data-planner-workspace]'));
 
 if (document.querySelector('[data-map-root]')) {
     import('./maps/map-manager').then(({ initializeMaps }) => initializeMaps()).catch(() => {

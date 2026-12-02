@@ -1,0 +1,20 @@
+export function initializePlannerWorkspace(root) {
+    if (!root) return;
+    const changeView = (view) => {
+        root.dataset.view = view;
+        root.querySelectorAll('[data-planner-view]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.plannerView === view)));
+        root.dispatchEvent(new CustomEvent('planner:resize', { bubbles: true }));
+    };
+    root.querySelectorAll('[data-planner-view]').forEach((button) => {
+        button.style.display = 'flex';
+        button.addEventListener('click', () => changeView(button.dataset.plannerView));
+    });
+    root.querySelectorAll('[data-planner-category]').forEach((button) => button.addEventListener('click', () => {
+        const form = root.querySelector('[data-place-search]');
+        form.elements.category_id.value = form.elements.category_id.value === button.dataset.plannerCategory ? '' : button.dataset.plannerCategory;
+        root.querySelectorAll('[data-planner-category]').forEach((chip) => chip.setAttribute('aria-pressed', String(chip.dataset.plannerCategory === form.elements.category_id.value)));
+        form.requestSubmit();
+    }));
+    root.addEventListener('planner:show-route', () => changeView('route'));
+    root.addEventListener('planner:show-map', () => changeView('map'));
+}

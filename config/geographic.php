@@ -14,6 +14,8 @@ return [
         'osrm' => ['url' => env('OSRM_URL', 'https://router.project-osrm.org'), 'ttl' => 3600, 'interval' => 1],
     ],
     'tiles' => [
+        'provider' => env('MAP_TILE_PROVIDER', 'maptiler'),
+        'api_key' => env('MAPTILER_API_KEY'),
         'url' => env('MAP_TILE_URL', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
         'attribution' => '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         'max_zoom' => 19,

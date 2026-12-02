@@ -138,6 +138,9 @@ class OpenStreetMapImportService
 
     public function start(array $scope, ?User $actor = null, bool $queued = true): OsmImportRun
     {
+        if (($scope['source'] ?? null) === 'pbf') {
+            throw new GeographicException('Resume PBF imports with osm:import-pbf from the console.', 422);
+        }
         if ($actor !== null && (! $actor->is_active || ! $actor->hasRole('admin'))) {
             abort(403);
         }
@@ -197,6 +200,9 @@ class OpenStreetMapImportService
 
     public function execute(OsmImportRun $run): array
     {
+        if (($run->scope['source'] ?? null) === 'pbf') {
+            throw new GeographicException('Resume PBF imports with osm:import-pbf from the console.', 422);
+        }
         $lock = Cache::lock('geographic:import:execution', 80);
         if (! $lock->get()) {
             throw new GeographicException('Another import is running. This import will retry.', 429, 10);
@@ -214,53 +220,11 @@ class OpenStreetMapImportService
             }
             $run->update(['status' => 'running', 'attempts' => $run->attempts + 1, 'started_at' => $run->started_at ?? now(), 'heartbeat_at' => now(), 'finished_at' => null, 'error' => null]);
             [$places, $counters] = $this->normalized($run->scope);
-            $categoryIds = [];
             foreach (array_chunk($places, 200) as $chunk) {
-                DB::transaction(function () use ($run, $chunk, &$counters, &$categoryIds, $started): void {
-                    $inserts = [];
-                    $existingPlaces = Attraction::whereIn('osm_type', array_column($chunk, 'osm_type'))->whereIn('osm_id', array_column($chunk, 'osm_id'))->lockForUpdate()->get()->keyBy(fn ($place) => $place->osm_type.':'.$place->osm_id);
-                    foreach ($chunk as $place) {
-                        if (microtime(true) - $started > 65) {
-                            throw new GeographicException('This import reached its processing time limit. Retry the partial import or choose a smaller scope.');
-                        }
-                        if (! isset($categoryIds[$place['category_slug']])) {
-                            $category = AttractionCategory::where('slug', $place['category_slug'])->orWhere('name', $place['category_name'])->first();
-                            $category ??= AttractionCategory::create(['slug' => $place['category_slug'], 'name' => $place['category_name'], 'is_active' => true]);
-                            $categoryIds[$place['category_slug']] = $category->id;
-                        }
-                        $categoryId = $categoryIds[$place['category_slug']];
-                        unset($place['category_slug'], $place['category_name']);
-                        $place['category_id'] = $categoryId;
-                        $place['osm_snapshot']['category_id'] = $categoryId;
-                        $existing = $existingPlaces->get($place['osm_type'].':'.$place['osm_id']);
-                        if ($existing === null) {
-                            $place += ['destination_id' => $run->destination_id, 'slug' => mb_substr(Str::slug($place['name']), 0, 155).'-'.$place['osm_type'].'-'.$place['osm_id'], 'verification_status' => 'unverified', 'is_active' => true, 'curated_fields' => []];
-                            $model = new Attraction($place);
-                            $model->setCreatedAt(now());
-                            $model->setUpdatedAt(now());
-                            $inserts[] = $model->getAttributes();
-                            $counters['created']++;
-                        } else {
-                            $protected = $this->protectedFields($existing);
-                            foreach (self::IMPORT_FIELDS as $field) {
-                                if (! in_array($field, $protected, true) && isset($place[$field]) && ! ($field === 'name' && $place['osm_snapshot']['missing_name'])) {
-                                    $existing->setAttribute($field, $place[$field]);
-                                }
-                            }
-                            $existing->fill(['osm_tags' => $place['osm_tags'], 'osm_snapshot' => $place['osm_snapshot'], 'last_synced_at' => $place['last_synced_at'], 'curated_fields' => $protected])->save();
-                            $counters['updated']++;
-                            if ($protected !== []) {
-                                $counters['protected']++;
-                            }
-                        }
-                    }
-                    if ($inserts !== []) {
-                        // Unique OSM identity is the concurrency backstop; only importer-owned fields may update.
-                        Attraction::upsert($inserts, ['osm_type', 'osm_id'], ['osm_tags', 'osm_snapshot', 'last_synced_at', 'updated_at']);
-                    }
-                    $run->update(['counters' => $counters, 'heartbeat_at' => now()]);
-                });
-                Cache::forever('geographic.catalog_revision', (string) Str::uuid());
+                if (microtime(true) - $started > 65) {
+                    throw new GeographicException('This import reached its processing time limit. Retry with a smaller scope.');
+                }
+                $this->persistBatch($run, $chunk, $counters, $run->destination_id);
             }
             $run->update(['status' => $counters['skipped'] > 0 ? 'partial' : 'succeeded', 'counters' => $counters, 'heartbeat_at' => now(), 'finished_at' => now()]);
 
@@ -280,6 +244,57 @@ class OpenStreetMapImportService
             }
             $lock->release();
         }
+    }
+
+    /** Shared persistence for bounded Overpass batches and streamed local PBF batches. */
+    public function persistBatch(OsmImportRun $run, array $chunk, array &$counters, int $destinationId): void
+    {
+        if (count($chunk) > 200) {
+            throw new GeographicException('Persistence batches cannot exceed 200 places.', 422);
+        }
+        $categoryIds = [];
+        DB::transaction(function () use ($run, $chunk, &$counters, &$categoryIds, $destinationId): void {
+            $inserts = [];
+            $existingPlaces = Attraction::whereIn('osm_type', array_column($chunk, 'osm_type'))->whereIn('osm_id', array_column($chunk, 'osm_id'))->lockForUpdate()->get()->keyBy(fn ($place) => $place->osm_type.':'.$place->osm_id);
+            foreach ($chunk as $place) {
+                if (! isset($categoryIds[$place['category_slug']])) {
+                    $category = AttractionCategory::where('slug', $place['category_slug'])->orWhere('name', $place['category_name'])->first();
+                    $category ??= AttractionCategory::create(['slug' => $place['category_slug'], 'name' => $place['category_name'], 'is_active' => true]);
+                    $categoryIds[$place['category_slug']] = $category->id;
+                }
+                $categoryId = $categoryIds[$place['category_slug']];
+                unset($place['category_slug'], $place['category_name']);
+                $place['category_id'] = $categoryId;
+                $place['osm_snapshot']['category_id'] = $categoryId;
+                $existing = $existingPlaces->get($place['osm_type'].':'.$place['osm_id']);
+                if ($existing === null) {
+                    $place += ['destination_id' => $destinationId, 'slug' => mb_substr(Str::slug($place['name']), 0, 155).'-'.$place['osm_type'].'-'.$place['osm_id'], 'verification_status' => 'unverified', 'is_active' => true, 'curated_fields' => []];
+                    $model = new Attraction($place);
+                    $model->setCreatedAt(now());
+                    $model->setUpdatedAt(now());
+                    $inserts[] = $model->getAttributes();
+                    $counters['created']++;
+                } else {
+                    $protected = $this->protectedFields($existing);
+                    foreach (self::IMPORT_FIELDS as $field) {
+                        if (! in_array($field, $protected, true) && isset($place[$field]) && ! ($field === 'name' && $place['osm_snapshot']['missing_name'])) {
+                            $existing->setAttribute($field, $place[$field]);
+                        }
+                    }
+                    $existing->fill(['osm_tags' => $place['osm_tags'], 'osm_snapshot' => $place['osm_snapshot'], 'last_synced_at' => $place['last_synced_at'], 'curated_fields' => $protected])->save();
+                    $counters['updated']++;
+                    if ($protected !== []) {
+                        $counters['protected']++;
+                    }
+                }
+            }
+            if ($inserts !== []) {
+                // Unique OSM identity is the concurrency backstop; only importer-owned fields may update.
+                Attraction::upsert($inserts, ['osm_type', 'osm_id'], ['osm_tags', 'osm_snapshot', 'last_synced_at', 'updated_at']);
+            }
+            $run->update(['counters' => $counters, 'heartbeat_at' => now()]);
+        });
+        Cache::forever('geographic.catalog_revision', (string) Str::uuid());
     }
 
     private function normalized(array $scope): array

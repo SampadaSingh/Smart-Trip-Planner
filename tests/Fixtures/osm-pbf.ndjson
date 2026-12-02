@@ -1,0 +1,7 @@
+{"kind":"header","format":1}
+{"kind":"locality","element":{"type":"node","id":100,"lat":27.7,"lon":85.3,"tags":{"name":"Fixture Town","place":"town"}}}
+{"kind":"locality","element":{"type":"node","id":200,"lat":28.2,"lon":84.0,"tags":{"name":"Second Fixture Town","place":"town"}}}
+{"kind":"poi","element":{"type":"node","id":101,"lat":27.701,"lon":85.301,"tags":{"name":"Fixture Museum","tourism":"museum","phone":"123"}}}
+{"kind":"poi","element":{"type":"way","id":102,"center":{"lat":28.201,"lon":84.001},"tags":{"name":"Fixture Park","leisure":"park"}}}
+{"kind":"poi","element":{"type":"relation","id":103,"center":{"lat":27.702,"lon":85.302},"tags":{"name":"Fixture Temple","amenity":"place_of_worship"}}}
+{"kind":"footer","counts":{"locality":2,"poi":3,"invalid_geometry":0,"unsupported_relation":0}}

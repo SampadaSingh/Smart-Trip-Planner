@@ -1,5 +1,7 @@
 # Geographic services
 
+The [GeoJSONSeq ingestion module](OSM_GEOJSON_IMPORT.md) accepts local file arguments to `osm:import`, with separately searchable source places at `/api/osm/places`. Reviewed attraction APIs and the existing PBF/Overpass imports retain their current behavior. It does not import roads into the places catalog or prepare an OSRM graph.
+
 Updated 2026-12-01 (Asia/Kathmandu). This is the approved **Phase 4 — Geographic Services** request. Older roadmap numbering called the Tailwind conversion Phase 4 and geography Phase 6; those historical records are preserved. This request includes geographic catalog support and minimal saved places, but does not authorize the later itinerary/optimization engine.
 
 Implementation contracts below describe the current source. See [the completion report](PHASE_4_GEOGRAPHIC_REPORT.md) for actual test, database, import and browser evidence. A passing mocked test is not proof of live provider availability.
@@ -35,8 +37,14 @@ GEOGRAPHIC_CONTACT=
 OVERPASS_URL=https://overpass-api.de/api/interpreter
 NOMINATIM_URL=https://nominatim.openstreetmap.org
 OSRM_URL=https://router.project-osrm.org
+MAP_TILE_PROVIDER=maptiler
+MAPTILER_API_KEY=
 MAP_TILE_URL=https://tile.openstreetmap.org/{z}/{x}/{y}.png
 ```
+
+Maps use the MapTiler SDK vector layer with `Language.ENGLISH`, independently of the browser language. A small Leaflet layer synchronizes the basemap through the SDK's public camera and resize APIs. Add your own MapTiler browser API key as `MAPTILER_API_KEY` in `.env`, then run `php artisan config:clear` and rebuild assets with `npm run build`. English names depend on the provider's translation coverage. The key is sent to the browser for tile requests; restrict it to your application's allowed origins in MapTiler Cloud. See [the MapTiler language example](https://docs.maptiler.com/leaflet/examples/map-language/).
+
+Without a key, or if the vector layer cannot initialize (for example, WebGL is unavailable), the existing `MAP_TILE_URL` raster map remains usable with an explicit standard-map notice. Those fallback labels retain the raster provider's language. Set `MAP_TILE_PROVIDER=raster` to deliberately use the raster provider. The SDK and its CSS load only when a MapTiler key is configured. Existing markers, clusters, routes and stored place names are unchanged. The MapTiler SDK is pinned to version 5; the older Leaflet plugin is not used because it relies on renderer internals that changed in the current version.
 
 Outbound identification combines the configured application user agent, actual `APP_URL` and optional contact. Configure an accurate production URL/contact; do not invent an identity. Endpoints are deployment configuration, never request-supplied URLs. Use approved hosted or self-hosted providers as demand grows. Configure `geographic.osrm.profiles` only for profiles the deployed dataset really supports; its default is `driving`. A driving server cannot be exposed as walking, cycling or transit by changing a UI label.
 
@@ -148,6 +156,8 @@ Interactive maps and place details retain visible [OpenStreetMap attribution](ht
 Public demonstration providers have no assumed uptime, unlimited usage, commercial support or guaranteed dataset profile. Follow the selected providers' policies, including [Nominatim](https://operations.osmfoundation.org/policies/nominatim/), [tiles](https://operations.osmfoundation.org/policies/tiles/) and [Overpass resource sharing](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html). Do not prefetch/scrape map tiles, suppress attribution, generate public-service autocomplete or split country-scale downloads into public requests.
 
 For regional scale, use appropriately licensed regional `.osm.pbf` extracts and local tools such as Osmium to filter a reviewed region/category set, then consume a bounded normalized stream with the PHP importer, or deploy private Overpass/Nominatim/OSRM/tiles. Preserve OSM identity/version/source metadata and licensing through that pipeline. Do not download the global planet dataset for this application.
+
+The local Nepal PBF path is now implemented: `php artisan osm:import NP` (alias of `osm:import-pbf NP`). It uses a disk-backed pyosmium helper and the shared normalizer/persistence rules. See [PBF import setup, preview, local files and resume](PBF_IMPORT.md). Implementation verification used synthetic fixtures only; no regional download or live import was executed.
 
 ## Verification and manual operations
 

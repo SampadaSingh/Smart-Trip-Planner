@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\OsmImportRun;
 use App\Services\Geographic\GeographicException;
 use App\Services\Geographic\OpenStreetMapImportService;
+use App\Services\Geographic\OsmImportService;
 use Illuminate\Console\Command;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -12,6 +13,8 @@ use Throwable;
 class ImportOsmPlaces extends Command
 {
     protected $signature = 'osm:import
+        {file? : Local GeoJSONSeq path, or NP for the legacy PBF shortcut}
+        {--batch=500 : GeoJSONSeq batch size, 1..2000}
         {--city= : Resolve a city or select an existing destination by name}
         {--country=NP : Two-letter country code for city resolution}
         {--destination= : Explicit active destination ID}
@@ -30,8 +33,37 @@ class ImportOsmPlaces extends Command
 
     protected string $operation = 'import';
 
-    public function handle(OpenStreetMapImportService $imports): int
+    public function handle(OpenStreetMapImportService $imports, OsmImportService $geoJson): int
     {
+        if ($this->argument('file') !== null) {
+            foreach ($this->options() as $name => $value) {
+                if (in_array($name, ['city', 'destination', 'lat', 'lng', 'bbox', 'area', 'category', 'queue', 'inline', 'retry'], true) && $value) {
+                    $this->error('Use osm:import-pbf for PBF options; omit the region for Overpass options.');
+
+                    return self::FAILURE;
+                }
+            }
+
+            if (strtoupper($this->argument('file')) === 'NP' && ! is_file($this->argument('file'))) {
+                return $this->call('osm:import-pbf', ['region' => 'NP', '--dry-run' => $this->option('dry-run')]);
+            }
+            try {
+                $batch = filter_var($this->option('batch'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2000]]);
+                if ($batch === false) {
+                    throw new \InvalidArgumentException('--batch must be an integer from 1 to 2000.');
+                }
+                $result = $geoJson->import($this->argument('file'), $this->option('country'), $batch, (bool) $this->option('dry-run'), function ($stats, $size): void {
+                    $this->line(sprintf('%.1f%% | records %d | eligible %d | created %d | updated %d | irrelevant %d | invalid %d', $size > 0 ? $stats['bytes'] / $size * 100 : 100, $stats['records'], $stats['eligible'], $stats['created'], $stats['updated'], $stats['skipped'], $stats['invalid']));
+                });
+                $this->line(json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+
+                return $result['statistics']['invalid'] > 0 ? self::FAILURE : self::SUCCESS;
+            } catch (Throwable $exception) {
+                $this->error($exception->getMessage());
+
+                return self::FAILURE;
+            }
+        }
         try {
             if ($this->option('queue') && $this->option('inline')) {
                 $this->error('Choose either --queue or --inline.');

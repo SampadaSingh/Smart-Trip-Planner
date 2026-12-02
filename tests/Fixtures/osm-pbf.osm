@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="local-test-fixture">
+  <node id="1" lat="27.700" lon="85.300" version="1"><tag k="name" v="Fixture Town"/><tag k="place" v="town"/></node>
+  <node id="2" lat="27.701" lon="85.301" version="1"><tag k="name" v="Fixture Museum"/><tag k="tourism" v="museum"/></node>
+  <node id="3" lat="27.710" lon="85.310" version="1"/>
+  <node id="4" lat="27.710" lon="85.320" version="1"/>
+  <node id="5" lat="27.720" lon="85.320" version="1"/>
+  <node id="6" lat="27.720" lon="85.310" version="1"/>
+  <way id="10" version="1"><nd ref="3"/><nd ref="4"/><nd ref="5"/><nd ref="6"/><nd ref="3"/><tag k="name" v="Fixture Park"/><tag k="leisure" v="park"/></way>
+  <way id="11" version="1"><nd ref="3"/><nd ref="4"/><nd ref="5"/><nd ref="6"/><nd ref="3"/></way>
+  <relation id="20" version="1"><member type="way" ref="11" role="outer"/><tag k="type" v="multipolygon"/><tag k="name" v="Fixture Relation Museum"/><tag k="tourism" v="museum"/></relation>
+  <relation id="21" version="1"><member type="node" ref="2" role=""/><tag k="type" v="site"/><tag k="tourism" v="museum"/></relation>
+</osm>

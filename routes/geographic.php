@@ -2,7 +2,17 @@
 
 use App\Http\Controllers\Admin\GeographicAdminController;
 use App\Http\Controllers\GeographicController;
+use App\Http\Controllers\OsmPlaceController;
 use Illuminate\Support\Facades\Route;
+
+Route::prefix('api/osm/places')->name('api.osm.places.')->middleware('throttle:60,1')->group(function () {
+    Route::get('/', [OsmPlaceController::class, 'search'])->name('index');
+    Route::get('/search', [OsmPlaceController::class, 'search'])->name('search');
+    Route::get('/autocomplete', [OsmPlaceController::class, 'search'])->name('autocomplete');
+    Route::get('/bounds', [OsmPlaceController::class, 'search'])->name('bounds');
+    Route::get('/nearby', [OsmPlaceController::class, 'nearby'])->name('nearby');
+    Route::get('/{place}', [OsmPlaceController::class, 'show'])->whereNumber('place')->name('show');
+});
 
 Route::get('/explore', [GeographicController::class, 'explore'])->name('geographic.explore')->middleware('throttle:60,1');
 Route::get('/places/{attraction}', [GeographicController::class, 'show'])->name('geographic.places.show')->middleware('throttle:60,1');

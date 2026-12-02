@@ -1,0 +1,182 @@
+/* Map-first travel workspace. Scoped so account, admin and marketing pages keep their layouts. */
+.planner-body { background: #f6f8f9; overflow: hidden; line-height: 1.5; }
+.planner-shell { --planner-line: #e8edef; display: grid; grid-template-columns: 64px 320px 290px minmax(0, 1fr); grid-template-rows: 68px minmax(0, 1fr); height: 100dvh; min-height: 0; color: #26352f; background: white; }
+.planner-icon { display: block; width: 20px; height: 20px; flex: none; }
+.planner-rail { grid-column: 1; grid-row: 1 / -1; display: flex; align-items: center; flex-direction: column; border-right: 1px solid var(--planner-line); padding: 17px 8px; gap: 32px; background: #fcfdfd; }
+.planner-logo, .planner-avatar, .planner-rail-link { display: grid; place-items: center; flex: none; text-decoration: none; }
+.planner-logo { width: 38px; height: 38px; color: white; background: #167c68; border-radius: 12px; }
+.planner-logo .planner-icon { width: 25px; height: 25px; }
+.planner-rail-links { display: flex; flex-direction: column; gap: 13px; }
+.planner-rail-link { width: 42px; height: 44px; border-radius: 10px; color: #7a8782; }
+.planner-rail-link:hover, .planner-rail-link.is-active { color: #167c68; background: #eaf5ef; }
+.planner-avatar { width: 34px; height: 34px; border: 3px solid white; box-shadow: 0 0 0 1px #d8e6df; border-radius: 50%; margin-top: auto; color: #105b4d; background: #dceddf; font-size: 13px; font-weight: 600; }
+.planner-topbar { grid-column: 2 / -1; display: flex; align-items: center; justify-content: space-between; min-width: 0; gap: 20px; padding: 0 28px; border-bottom: 1px solid var(--planner-line); }
+.planner-breadcrumb, .planner-top-actions, .planner-live-label, .planner-account-button { display: flex; align-items: center; gap: 12px; }
+.planner-breadcrumb { min-width: 0; font-size: 13px; white-space: nowrap; }
+.planner-breadcrumb a { color: #78857f; text-decoration: none; }
+.planner-breadcrumb > span { color: #c3cdc7; }
+.planner-breadcrumb strong { font-weight: 600; }
+.planner-live-label { font-size: 11px; color: #7b8882; gap: 7px; }
+.planner-live-label > span { width: 5px; height: 5px; border-radius: 50%; background: #70a58d; }
+.planner-account-button { color: #105b4d; background: #edf5f0; padding: 9px 12px; border-radius: 8px; font-size: 11px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.planner-account-button .planner-icon { width: 15px; height: 15px; }
+.planner-view-switch { display: none; }
+.planner-discovery, .planner-itinerary { grid-row: 2; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-right: 1px solid var(--planner-line); }
+.planner-discovery { grid-column: 2; padding: 26px 22px 18px; }
+.planner-discovery-heading { margin-bottom: 23px; }
+.planner-heading-icon { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid #e2ece6; border-radius: 11px; color: #167c68; background: #f6faf7; margin-bottom: 15px; }
+.planner-discovery-heading h1 { font-size: 25px; font-weight: 650; letter-spacing: -1px; margin: 0 0 7px; line-height: 1.2; }
+.planner-discovery-heading p { color: #7a8781; font-size: 12px; line-height: 1.7; max-width: 230px; }
+.planner-search-box { display: flex; position: relative; align-items: center; gap: 8px; border: 1px solid #dce5df; border-radius: 10px; padding: 5px 7px 5px 11px; box-shadow: 0 2px 5px #26352f04; }
+.planner-search-box > .planner-icon { width: 17px; color: #89968e; }
+.planner-search-box input { width: 100%; min-width: 0; border: 0; background: transparent; padding: 8px 0; font-size: 11px; outline: none; box-shadow: none; }
+.planner-search-box:focus-within { outline: 2px solid #167c68; outline-offset: 2px; }
+.planner-search-box input::placeholder { color: #8c9791; opacity: 1; }
+.planner-search-box > button { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 7px; color: white; background: #167c68; }
+.planner-search-box > button .planner-icon { width: 16px; height: 16px; }
+.planner-filters { margin-top: 10px; font-size: 11px; }
+.planner-filters summary, .planner-location-tools summary { display: flex; align-items: center; gap: 7px; list-style: none; min-height: 38px; color: #7a8780; }
+.planner-filters summary::-webkit-details-marker, .planner-location-tools summary::-webkit-details-marker, .planner-map-search summary::-webkit-details-marker { display: none; }
+.planner-filters summary .planner-icon { width: 16px; }
+.planner-filters summary > span { margin-left: auto; background: #f2f5f3; padding: 3px 7px; border-radius: 5px; color: #5f7468; }
+.planner-filter-fields { display: grid; gap: 12px; padding: 10px 0 15px; }
+.planner-shell .form-field label { font-size: 11px; }
+.planner-shell .form-field input, .planner-shell .form-field select { font-size: 12px; min-height: 42px; }
+.planner-category-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 11px 0 20px; }
+.planner-category-chips button { border: 1px solid #e0e8e3; border-radius: 20px; font-size: 10px; padding: 6px 9px; color: #64786c; }
+.planner-category-chips button[aria-pressed="true"], .planner-category-chips button:hover { background: #eaf5ee; border-color: #b9d2c3; color: #105b4d; }
+.planner-results-heading { display: flex; align-items: center; gap: 8px; margin-top: 23px; }
+.planner-results-heading h2 { font-size: 13px; font-weight: 650; margin: 0; }
+.planner-result-badge { border-radius: 5px; color: #7b8980; background: #f0f4f2; padding: 1px 5px; font-size: 10px; }
+.planner-search-status { font-size: 10px; line-height: 1.7; color: #89948e; margin: 7px 0 5px; }
+.planner-place-list .place-list-item { display: grid; grid-template-columns: 42px minmax(0,1fr); gap: 12px; padding: 18px 0; border-color: #edf1ee; }
+.planner-place-list .place-list-item.is-selected { border-left: 0; box-shadow: -3px 0 #167c68; padding-left: 10px; background: #f4faf6; border-radius: 4px; }
+.planner-place-symbol { display: grid; place-items: center; width: 42px; height: 46px; font-size: 24px; border-radius: 9px; color: #55977c; background: #eff5f0; border: 1px solid #e4eee6; }
+.planner-place-copy { min-width: 0; }
+.planner-place-copy .eyebrow { text-transform: none; font-size: 9px; letter-spacing: 0; color: #819386; font-weight: 500; }
+.planner-place-copy h2 { font-size: 13px; line-height: 1.5; color: #2b4034; }
+.planner-place-copy h2 a { text-decoration: none; }
+.planner-place-copy p { font-size: 10px; margin: 4px 0; }
+.planner-place-copy button { font-size: 10px; min-height: 28px; font-weight: 500; }
+.planner-empty { padding: 35px 6px 30px; text-align: center; }
+.planner-empty-landscape { width: 170px; margin: 0 auto 22px; }
+.planner-empty h3 { font-size: 14px; font-weight: 600; letter-spacing: -.2px; }
+.planner-empty p { font-size: 11px; line-height: 1.8; color: #849087; margin: 10px auto 16px; max-width: 225px; }
+.planner-empty a { font-size: 11px; }
+.planner-discovery-note { display: flex; align-items: flex-start; gap: 9px; border-top: 1px solid #edf1ee; padding-top: 17px; margin-top: 15px; color: #8b978f; font-size: 10px; line-height: 1.8; }
+.planner-discovery-note .planner-icon { width: 15px; height: 17px; }
+.planner-shell .geographic-pagination { font-size: 11px; padding: 12px 0; }
+.planner-itinerary { grid-column: 3; display: flex; flex-direction: column; padding: 28px 22px 20px; background: #fcfdfc; }
+.planner-route-heading, .planner-route-heading > div { display: flex; align-items: center; gap: 8px; }
+.planner-route-heading { justify-content: space-between; }
+.planner-route-heading h2 { font-size: 15px; font-weight: 650; letter-spacing: -.3px; margin: 0; }
+.planner-route-icon { color: #568d74; }
+.planner-route-icon .planner-icon { width: 17px; height: 17px; }
+.planner-preview-badge { font-size: 9px; padding: 4px 6px; border: 1px solid #e2e8e4; border-radius: 5px; color: #91a094; background: white; }
+.planner-panel-description { font-size: 11px; color: #89978d; margin-top: 12px; padding-bottom: 22px; border-bottom: 1px solid #e9eeea; }
+.planner-route-empty { padding: 37px 0 20px; text-align: center; }
+.planner-route-sketch { display: flex; align-items: center; justify-content: center; margin-bottom: 22px; gap: 6px; }
+.planner-route-sketch span { display: grid; place-items: center; border: 1px solid #bad7c7; background: #eef7f0; color: #3d8a67; font-size: 10px; border-radius: 50%; width: 27px; height: 27px; }
+.planner-route-sketch span:last-child { background: #fdf7e8; color: #b39545; border-color: #eadbb1; }
+.planner-route-sketch i { height: 1px; width: 62px; border-top: 2px dashed #d4e2d8; transform: rotate(-8deg); }
+.planner-route-empty h3 { font-size: 14px; letter-spacing: -.3px; font-weight: 600; }
+.planner-route-empty p { color: #86958a; font-size: 11px; line-height: 1.9; margin: 12px 0 22px; }
+.planner-shell .button { font-size: 11px; min-height: 40px; gap: 8px; padding: 9px 12px; border-radius: 8px; }
+.planner-shell .button .planner-icon { width: 15px; height: 15px; }
+.planner-route-empty .button { width: 100%; }
+.planner-route-form { display: grid; gap: 12px; padding-top: 10px; }
+.planner-clear-button { justify-self: center; font-size: 10px; color: #8a978f; padding: 4px 8px; min-height: 30px; }
+.planner-shell .route-summary { border-top: 1px solid #e8eeea; padding-top: 13px; font-size: 10px; line-height: 1.8; }
+.planner-location-tools { border-top: 1px solid #e8eeea; margin-top: 18px; padding-top: 9px; font-size: 11px; }
+.planner-location-tools summary { color: #587a67; }
+.planner-location-tools .planner-icon { width: 14px; }
+.planner-location-tools form { display: grid; gap: 12px; margin-top: 12px; }
+.planner-location-tools .field-hint, .planner-location-tools .text-link { font-size: 10px; }
+.planner-route-footnote { display: flex; align-items: flex-start; gap: 9px; margin-top: auto; padding-top: 32px; color: #9aa69e; font-size: 10px; line-height: 1.8; }
+.planner-route-footnote .planner-icon { width: 18px; }
+.planner-route-stops { counter-reset: stops; gap: 0; }
+.planner-route-stops li { display: grid; grid-template-columns: 24px minmax(0,1fr); column-gap: 9px; padding: 15px 0; border-bottom: 1px solid #e7eee9; font-size: 12px; line-height: 1.6; }
+.planner-route-stops li::before { counter-increment: stops; content: counter(stops); display: grid; place-items: center; border: 1px solid #bbd8c8; color: #167c68; background: #eef7f0; font-size: 10px; width: 23px; height: 23px; border-radius: 50%; }
+.planner-route-stops li button { grid-column: 2; justify-self: start; font-size: 9px; color: #8b978e; margin-top: 3px; }
+.planner-map-stage { grid-row: 2; grid-column: 4; position: relative; min-width: 0; min-height: 0; isolation: isolate; background: #eaf1ed; }
+.planner-map-stage .geographic-map-panel { height: 100%; border: 0; border-radius: 0; }
+.planner-map-stage .geographic-map { height: auto; flex: 1; min-height: 0; }
+.planner-map-stage .map-toolbar { position: absolute; bottom: 61px; right: 15px; max-width: calc(100% - 30px); z-index: 600; border: 1px solid #dfe7e2; border-radius: 9px; padding: 3px; box-shadow: 0 3px 12px #273e3020; }
+.planner-map-stage .map-toolbar .quiet-button { font-size: 10px; min-height: 34px; padding: 5px 8px; }
+.planner-map-stage .map-notice { font-size: 9px; padding: 5px 12px 1px; line-height: 1.5; }
+.planner-map-stage .map-attribution { font-size: 8px; padding: 2px 12px 6px; line-height: 1.5; }
+.planner-map-stage .map-attribution span { display: none; }
+.planner-map-search { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 7px; z-index: 650; white-space: nowrap; }
+.planner-map-search > button, .planner-map-search summary { display: flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid #dbe4dd; background: white; padding: 10px 13px; color: #456650; border-radius: 9px; font-size: 10px; box-shadow: 0 3px 10px #273e3010; list-style: none; min-height: 40px; }
+.planner-map-search .planner-icon { width: 14px; height: 14px; }
+.planner-nearby-options { position: absolute; right: 0; top: 48px; display: grid; gap: 8px; width: 210px; padding: 14px; background: white; box-shadow: 0 8px 24px #273e3020; border-radius: 10px; font-size: 11px; white-space: normal; }
+.planner-nearby-options select { width: 100%; border: 1px solid #dfe7e2; padding: 6px; border-radius: 5px; }
+.planner-nearby-options button { background: #167c68; color: white; border-radius: 6px; min-height: 35px; }
+.planner-nearby-options p { font-size: 10px; color: #849187; }
+.planner-selected-place { position: absolute; left: 18px; bottom: 113px; width: calc(100% - 36px); max-width: 310px; max-height: min(380px, 55%); overflow-y: auto; z-index: 550; display: flex; align-items: center; gap: 12px; padding: 16px; border: 1px solid #e2e9e4; border-radius: 12px; box-shadow: 0 5px 24px #263c2c15; }
+.planner-selected-place h2 { font-size: 12px; line-height: 1.6; color: #3c5545; letter-spacing: -.2px; margin: 0; }
+.planner-selected-place p { font-size: 10px; line-height: 1.8; margin: 3px 0 0; }
+.planner-selected-place.has-selection { display: grid; gap: 8px; }
+.planner-selected-place .text-link, .planner-selected-place .eyebrow { font-size: 10px; }
+.planner-map-hint-icon { color: #45916c; display: grid; place-items: center; flex: none; width: 33px; height: 39px; background: #edf6ef; border-radius: 8px; }
+.planner-shell .leaflet-control-zoom { border: 1px solid #dce5df; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px #273e3010; }
+.planner-shell .leaflet-control-zoom a { color: #4c6e58; }
+@media (min-width: 1600px) { .planner-shell { grid-template-columns: 72px 350px 320px minmax(0,1fr); } .planner-discovery, .planner-itinerary { padding-left: 28px; padding-right: 28px; } }
+@media (max-width: 1279px) and (min-width: 761px) {
+    .planner-shell { grid-template-columns: 60px 320px minmax(0,1fr); grid-template-rows: 60px 44px minmax(0,1fr); }
+    .planner-rail { grid-row: 1 / -1; }
+    .planner-topbar { padding: 0 20px; }
+    .planner-live-label { display: none; }
+    .planner-view-switch { display: flex; grid-column: 2; grid-row: 2; border-right: 1px solid var(--planner-line); border-bottom: 1px solid var(--planner-line); }
+    .planner-view-switch button { flex: 1; }
+    .planner-discovery, .planner-itinerary { grid-column: 2; grid-row: 3; }
+    .planner-itinerary { display: none; }
+    .planner-map-stage { grid-column: 3; grid-row: 2 / -1; }
+    .planner-shell[data-view="route"] .planner-discovery { display: none; }
+    .planner-shell[data-view="route"] .planner-itinerary { display: flex; }
+    .planner-shell[data-view="map"] .planner-discovery, .planner-shell[data-view="map"] .planner-itinerary { display: none; }
+    .planner-shell[data-view="map"] .planner-map-stage { grid-column: 2 / -1; grid-row: 3; }
+}
+.planner-view-switch button { align-items: center; justify-content: center; gap: 5px; font-size: 11px; color: #8a978f; border-bottom: 2px solid transparent; min-height: 43px; }
+.planner-view-switch button .planner-icon { width: 14px; height: 14px; }
+.planner-view-switch button[aria-pressed="true"] { color: #167c68; border-bottom-color: #167c68; background: #f6faf7; }
+.planner-view-switch button [data-route-count] { font-size: 9px; padding: 1px 4px; background: #edf3ef; border-radius: 4px; }
+@media (max-width: 760px) {
+    .planner-shell { display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: 58px 46px minmax(0,1fr); }
+    .planner-rail { display: none; }
+    .planner-topbar { grid-column: 1; padding: 0 16px; gap: 10px; }
+    .planner-breadcrumb { font-size: 12px; gap: 7px; }
+    .planner-breadcrumb a { display: none; }
+    .planner-breadcrumb > span { display: none; }
+    .planner-breadcrumb::before { content: ''; width: 8px; height: 8px; background: #167c68; border-radius: 3px; }
+    .planner-account-button { font-size: 10px; padding: 8px 10px; }
+    .planner-live-label { display: none; }
+    .planner-view-switch { display: grid; grid-template-columns: repeat(3,1fr); grid-column: 1; grid-row: 2; border-bottom: 1px solid var(--planner-line); }
+    .planner-view-switch button { display: flex; }
+    .planner-discovery, .planner-itinerary, .planner-map-stage { grid-column: 1; grid-row: 3; border: 0; }
+    .planner-discovery { padding: 24px; }
+    .planner-itinerary { padding: 24px; display: none; }
+    .planner-map-stage { display: none; }
+    .planner-shell[data-view="route"] .planner-discovery, .planner-shell[data-view="map"] .planner-discovery { display: none; }
+    .planner-shell[data-view="route"] .planner-itinerary { display: flex; }
+    .planner-shell[data-view="map"] .planner-map-stage { display: block; }
+    .planner-empty { padding-top: 25px; }
+    .planner-empty-landscape { width: 155px; }
+    .planner-empty p { max-width: 270px; }
+    .planner-search-box input { font-size: 13px; min-height: 38px; }
+    .planner-shell .form-field input, .planner-shell .form-field select { font-size: 16px; }
+    .planner-search-box > button { min-height: 40px; width: 40px; }
+    .planner-map-search { top: 14px; left: 55%; }
+    .planner-selected-place { bottom: 111px; }
+    .planner-place-copy h2 { font-size: 15px; }
+    .planner-place-copy p, .planner-place-copy button { font-size: 12px; }
+    .planner-panel-description, .planner-route-empty p, .planner-discovery-heading p { font-size: 13px; }
+}
+@media (prefers-reduced-motion: no-preference) { .planner-shell button, .planner-rail-link { transition: background-color .15s, border-color .15s; } }
+/* Keep the reference's quiet secondary type readable at compact workspace sizes. */
+.planner-breadcrumb a, .planner-live-label, .planner-discovery-heading p,
+.planner-filters summary, .planner-search-status, .planner-result-badge,
+.planner-empty p, .planner-discovery-note, .planner-panel-description,
+.planner-preview-badge, .planner-route-empty p, .planner-clear-button,
+.planner-route-footnote, .planner-route-stops li button, .planner-nearby-options p,
+.planner-view-switch button, .planner-place-copy .eyebrow { color: #637269; }

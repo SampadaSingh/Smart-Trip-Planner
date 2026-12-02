@@ -27,7 +27,7 @@ class GeographicController extends Controller
     {
         $places = $catalog->query($request->validated())->orderBy('name')->orderBy('id')->paginate(config('geographic.page_size', 25))->withQueryString();
 
-        return view('geographic.explore', [
+        return view('geographic.planner', [
             'places' => $places,
             'initialPlaces' => $places->getCollection()->map(fn (Attraction $place) => $catalog->serialize($place))->values()->all(),
             'destinations' => Destination::where('is_active', true)->orderBy('name')->get(),
