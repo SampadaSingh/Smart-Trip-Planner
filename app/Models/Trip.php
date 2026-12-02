@@ -4,14 +4,19 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Trip extends Model
 {
     use SoftDeletes;
 
+    protected $attributes = ['status' => 'draft'];
+
     protected $fillable = [
         'user_id',
+        'destination_id', 'daily_start_time', 'daily_end_time', 'traveler_count',
+        'budget_flexibility', 'travel_pace',
         'title',
         'trip_type',
         'start_date',
@@ -41,6 +46,31 @@ class Trip extends Model
             'end_latitude' => 'decimal:7',
             'end_longitude' => 'decimal:7',
         ];
+    }
+
+    public function primaryDestination(): BelongsTo
+    {
+        return $this->belongsTo(Destination::class, 'destination_id');
+    }
+
+    public function destinations(): BelongsToMany
+    {
+        return $this->belongsToMany(Destination::class, 'trip_destinations')->withPivot('sequence')->orderByPivot('sequence');
+    }
+
+    public function interests(): BelongsToMany
+    {
+        return $this->belongsToMany(InterestTag::class, 'trip_interests', 'trip_id', 'tag_id')->withPivot('importance_weight', 'preference_level');
+    }
+
+    public function transportModes(): BelongsToMany
+    {
+        return $this->belongsToMany(TransportMode::class, 'trip_transport_modes');
+    }
+
+    public function attractions(): BelongsToMany
+    {
+        return $this->belongsToMany(Attraction::class, 'trip_attraction_preferences')->withPivot('preference_type', 'is_selected', 'stop_order')->orderByPivot('stop_order');
     }
 
     public function user(): BelongsTo

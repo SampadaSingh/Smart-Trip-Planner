@@ -18,7 +18,7 @@ class AccountPreferencesTest extends TestCase
     {
         $user = User::factory()->create();
         $tag = InterestTag::create(['name' => 'Heritage', 'slug' => 'heritage']);
-        $mode = TransportMode::create(['name' => 'Walking', 'mode_code' => 'walking']);
+        $mode = TransportMode::create(['name' => 'Driving', 'mode_code' => 'driving', 'routing_profile' => 'driving']);
 
         $this->actingAs($user)->put(route('traveler.profile.update'), $this->payload($user, [
             'preferred_currency' => 'usd',
@@ -161,11 +161,11 @@ class AccountPreferencesTest extends TestCase
         $user = User::factory()->create();
         InterestTag::create(['name' => '<script>alert(1)</script>', 'slug' => 'escaped']);
         InterestTag::create(['name' => 'Inactive interest', 'slug' => 'inactive', 'is_active' => false]);
-        TransportMode::create(['name' => 'Walking', 'mode_code' => 'walking']);
+        TransportMode::create(['name' => 'Driving', 'mode_code' => 'driving', 'routing_profile' => 'driving']);
 
         $this->actingAs($user)->get(route('traveler.profile'))->assertOk()
             ->assertSee('&lt;script&gt;', false)->assertDontSee('<script>alert(1)</script>', false)
-            ->assertSee('Walking')->assertDontSee('Inactive interest');
+            ->assertSee('Driving')->assertDontSee('Inactive interest');
     }
 
     public function test_duplicate_active_interests_are_rejected_instead_of_overwriting_weights(): void
@@ -184,7 +184,7 @@ class AccountPreferencesTest extends TestCase
     public function test_transport_default_is_preserved_if_omitted_and_cleared_if_explicitly_empty(): void
     {
         $user = User::factory()->create();
-        $mode = TransportMode::create(['name' => 'Walking', 'mode_code' => 'walking']);
+        $mode = TransportMode::create(['name' => 'Driving', 'mode_code' => 'driving', 'routing_profile' => 'driving']);
         $user->preferences()->create(['default_transport_mode_id' => $mode->id]);
 
         $this->actingAs($user)->put(route('traveler.profile.update'), $this->payload($user))->assertSessionHasNoErrors();

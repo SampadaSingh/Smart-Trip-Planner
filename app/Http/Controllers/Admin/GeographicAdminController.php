@@ -9,10 +9,14 @@ use App\Http\Requests\Geographic\UpdateAttractionRequest;
 use App\Models\Attraction;
 use App\Models\AttractionCategory;
 use App\Models\Destination;
+use App\Models\InterestTag;
 use App\Models\OsmImportRun;
 use App\Services\Geographic\GeographicCatalogService;
 use App\Services\Geographic\GeographicException;
 use App\Services\Geographic\OpenStreetMapImportService;
+use App\Services\Planning\AttractionPlanningService;
+use App\Services\Planning\OpeningHoursService;
+use App\Services\Planning\PlanningReadinessService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -20,17 +24,17 @@ use Illuminate\Support\Str;
 
 class GeographicAdminController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, PlanningReadinessService $readiness)
     {
         $filters = $request->validate(['q' => ['nullable', 'string', 'max:120'], 'review' => ['nullable', 'in:incomplete,duplicates'], 'destination_id' => ['nullable', 'integer', 'exists:destinations,id']]);
-        $places = Attraction::with(['destination', 'category'])
+        $places = Attraction::with(['destination', 'category', 'tags', 'weeklyHours', 'dateExceptions'])
             ->when($filters['q'] ?? null, fn ($query, $term) => $query->where('name', 'like', '%'.addcslashes($term, '%_\\').'%'))
             ->when($filters['destination_id'] ?? null, fn ($query, $id) => $query->where('destination_id', $id))
-            ->when(($filters['review'] ?? '') === 'incomplete', fn ($query) => $query->where(fn ($q) => $q->whereNull('latitude')->orWhereNull('longitude')->orWhereNull('category_id')->orWhereNull('opening_hours')->orWhere('verification_status', '!=', 'verified')->orWhere('osm_snapshot->missing_name', true)))
+            ->when(($filters['review'] ?? '') === 'incomplete', fn ($query) => $query->where(fn ($q) => $q->whereNull('latitude')->orWhereNull('longitude')->orWhereNull('category_id')->orWhere('hours_status', '!=', 'reviewed')->orWhereNull('entrance_fee')->orWhereNull('estimated_visit_minutes')->orWhere('verification_status', '!=', 'verified')->orWhere('osm_snapshot->missing_name', true)))
             ->when(($filters['review'] ?? '') === 'duplicates', fn ($query) => $query->whereIn('name', DB::table('attractions')->select('name')->groupBy('name')->havingRaw('COUNT(*) > 1')))
             ->orderBy('id', 'desc')->paginate(25)->withQueryString();
 
-        return view('admin.geographic.index', ['places' => $places, 'destinations' => Destination::orderBy('name')->get(), 'runs' => OsmImportRun::latest('id')->paginate(15, ['*'], 'imports_page')->withQueryString(), 'categories' => config('geographic.categories', [])]);
+        return view('admin.geographic.index', ['readinessById' => $places->getCollection()->mapWithKeys(fn ($place) => [$place->id => $readiness->check($place)]), 'places' => $places, 'destinations' => Destination::orderBy('name')->get(), 'runs' => OsmImportRun::latest('id')->paginate(15, ['*'], 'imports_page')->withQueryString(), 'categories' => config('geographic.categories', [])]);
     }
 
     public function store(ImportPlacesRequest $request, OpenStreetMapImportService $imports)
@@ -72,31 +76,21 @@ class GeographicAdminController extends Controller
         }
     }
 
-    public function edit(Attraction $attraction)
+    public function edit(Attraction $attraction, PlanningReadinessService $readiness, OpeningHoursService $hours, Request $request)
     {
         Gate::authorize('update', $attraction);
 
-        return view('admin.geographic.edit', ['place' => $attraction, 'destinations' => Destination::orderBy('name')->get(), 'categories' => AttractionCategory::orderBy('name')->get()]);
+        $attraction->load(['tags', 'weeklyHours', 'dateExceptions']);
+        $request->validate(['availability_date' => ['nullable', 'date_format:Y-m-d']]);
+        $availabilityDate = $request->input('availability_date') ?: today()->toDateString();
+        [$weekly, $exceptions] = $hours->rows($attraction);
+
+        return view('admin.geographic.edit', ['availabilityDate' => $availabilityDate, 'availability' => $hours->forDate($attraction, $availabilityDate), 'readiness' => $readiness->check($attraction), 'weeklyRows' => $weekly, 'exceptionRows' => $exceptions, 'interestTags' => InterestTag::orderBy('name')->get(), 'place' => $attraction, 'destinations' => Destination::orderBy('name')->get(), 'categories' => AttractionCategory::orderBy('name')->get()]);
     }
 
-    public function update(UpdateAttractionRequest $request, Attraction $attraction, GeographicCatalogService $catalog)
+    public function update(UpdateAttractionRequest $request, Attraction $attraction, GeographicCatalogService $catalog, AttractionPlanningService $planning)
     {
-        DB::transaction(function () use ($request, $attraction) {
-            $locked = Attraction::whereKey($attraction->id)->lockForUpdate()->firstOrFail();
-            $data = $request->validated();
-            if (array_key_exists('latitude', $data) || array_key_exists('longitude', $data)) {
-                if ((string) ($data['latitude'] ?? '') !== (string) $locked->latitude || (string) ($data['longitude'] ?? '') !== (string) $locked->longitude) {
-                    $data['coordinate_source'] = 'administrator';
-                }
-            }
-            $locked->fill($data);
-            $locked->curated_fields = array_values(array_unique(array_merge($locked->curated_fields ?? [], array_keys($data))));
-            if ($data['verification_status'] === 'verified') {
-                $locked->last_verified_at = today();
-            }
-            $locked->save();
-            DB::table('admin_activity_logs')->insert(['admin_user_id' => $request->user()->id, 'action' => 'geographic.attraction.updated', 'entity_type' => Attraction::class, 'entity_id' => $locked->id, 'description' => 'Protected fields updated: '.implode(', ', array_keys($data)), 'created_at' => now()]);
-        });
+        $planning->update($attraction, $request->validated(), $request->user());
         $catalog->invalidate();
 
         return back()->with('status', 'Place updated. Your edited fields are protected during synchronization.');

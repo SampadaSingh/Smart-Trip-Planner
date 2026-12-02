@@ -113,7 +113,7 @@
                     </select>
                     @if ($transportModes->isEmpty())
                         <p class="field-hint">Transport choices will appear when curated data is available.</p>
-                    @elseif ($preferences?->defaultTransportMode && ! $preferences->defaultTransportMode->is_active)
+                    @elseif ($preferences?->defaultTransportMode && ! $preferences->defaultTransportMode->isSupported())
                         <p class="field-hint">Your previous default is unavailable. Choose another option or save without a default.</p>
                     @endif
                     @error('default_transport_mode_id')

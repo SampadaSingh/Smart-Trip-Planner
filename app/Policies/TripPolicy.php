@@ -19,16 +19,21 @@ class TripPolicy
 
     public function view(User $user, Trip $trip): bool
     {
-        return $this->viewAny($user) && $user->id === $trip->user_id && ! $trip->trashed();
+        return $this->viewAny($user) && $user->id === $trip->user_id;
     }
 
     public function update(User $user, Trip $trip): bool
     {
-        return $this->view($user, $trip);
+        return $this->view($user, $trip) && $trip->status === 'draft' && ! $trip->trashed();
+    }
+
+    public function restore(User $user, Trip $trip): bool
+    {
+        return $this->view($user, $trip) && $trip->status === 'draft' && $trip->trashed();
     }
 
     public function delete(User $user, Trip $trip): bool
     {
-        return $this->view($user, $trip);
+        return $this->view($user, $trip) && $trip->status === 'draft' && ! $trip->trashed();
     }
 }

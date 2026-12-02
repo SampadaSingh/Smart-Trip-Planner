@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Traveler\DashboardController as TravelerDashboardController;
 use App\Http\Controllers\Traveler\ProfileController as TravelerProfileController;
+use App\Http\Controllers\Traveler\TripController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -31,6 +32,9 @@ Route::middleware(['auth', 'auth.session', 'role:traveler'])
     ->prefix('app')
     ->name('traveler.')
     ->group(function () {
+        Route::put('/trips/{trip}/stops', [TripController::class, 'stops'])->name('trips.stops');
+        Route::post('/trips/{trip}/restore', [TripController::class, 'restore'])->withTrashed()->name('trips.restore');
+        Route::resource('trips', TripController::class)->withTrashed(['show']);
         Route::get('/dashboard', TravelerDashboardController::class)->name('dashboard');
         Route::get('/profile', [TravelerProfileController::class, 'edit'])->name('profile');
         Route::put('/profile', [TravelerProfileController::class, 'update'])

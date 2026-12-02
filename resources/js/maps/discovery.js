@@ -22,7 +22,12 @@ export function initializeDiscovery(root, manager) {
     const routeStatus = root.querySelector('[data-route-status]');
     let places = new Map((manager.config.places || []).map((row) => { const place = displayPlace(row); return [placeKey(place), place]; }));
     let selected = null;
-    let routePoints = [];
+    const trip = manager.config.trip;
+    let tripChoices = trip?.selection.stops || [];
+    let revision = trip?.selection.input_revision;
+    let saving = false;
+    let conflicted = false;
+    let routePoints = tripChoices.filter((stop) => stop.is_selected).map(routePoint);
     let boundsTimer;
     let suggestionTimer;
     let destroyed = false;
@@ -50,7 +55,7 @@ export function initializeDiscovery(root, manager) {
         details.append(textElement('p', `Location: ${coordinateLabel}. Review: ${(place.verification_status || 'unverified').replaceAll('_', ' ')}.`, 'field-hint'));
         if (place.url) { const link = textElement('a', place.record_type === 'source_place' ? 'View imported source details' : 'View attraction details', 'text-link'); link.href = place.url; details.append(link); }
         if (manager.config.routeUrl && place.latitude !== null && place.longitude !== null) {
-            const add = textElement('button', 'Add route stop', 'button button-outline button-small'); add.type = 'button';
+            const add = textElement('button', trip ? 'Save trip stop' : 'Add route stop', 'button button-outline button-small'); add.type = 'button';
             on(add, 'click', () => addRoutePoint(place)); details.append(add);
         }
         if (focus) details.focus();
@@ -135,7 +140,53 @@ export function initializeDiscovery(root, manager) {
         suggestions.hidden = !suggestions.children.length;
     }
 
-    function addRoutePoint(place) {
+    async function saveChoices(choices) {
+        if (!trip) return true;
+        if (saving || conflicted) return false;
+        saving = true;
+        routeStatus.textContent = 'Saving trip stops…';
+        root.querySelectorAll('[data-route-stops] button, [data-route-clear]').forEach((button) => { button.disabled = true; });
+        try {
+            const response = await fetch(trip.stopsUrl, { method: 'PUT', credentials: 'same-origin', headers: {
+                'Accept': 'application/json', 'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+            }, body: JSON.stringify({ input_revision: revision, stops: choices.map((stop) => ({
+                attraction_id: stop.attraction_id || stop.id, preference_type: stop.preference_type || 'preferred', is_selected: !!stop.is_selected,
+            })) }) });
+            const result = await response.json();
+            if (!response.ok) {
+                if (response.status === 409) conflicted = true;
+                throw new Error(response.status === 409 ? 'This trip changed in another tab. Reload before editing; these changes were not saved.' : (Object.values(result.errors || {}).flat()[0] || result.message || 'Stops were not saved. Try again.'));
+            }
+            revision = result.input_revision;
+            tripChoices = result.stops;
+            routePoints = tripChoices.filter((stop) => stop.is_selected).map(routePoint);
+            manager.route.clear(); streams.route.destroy(); renderRouteStops();
+            routeStatus.textContent = 'Trip stops saved. Road preview is separate from an itinerary.';
+            return true;
+        } catch (exception) {
+            error(routeStatus, exception);
+            return false;
+        } finally {
+            saving = false;
+            renderRouteStops();
+            const clear = root.querySelector('[data-route-clear]'); if (clear) clear.disabled = conflicted;
+        }
+    }
+
+    async function addRoutePoint(place) {
+        if (saving || conflicted) return;
+        if (trip) {
+            if (place.record_type !== 'attraction') { routeStatus.textContent = 'Imported sources require administrator promotion before they can be saved to a trip. Use the attraction catalog.'; return; }
+            if (tripChoices.some((stop) => stop.id === place.id && stop.is_selected)) { routeStatus.textContent = 'This stop is already selected.'; return; }
+            if (tripChoices.some((stop) => stop.id === place.id && stop.preference_type === 'excluded')) { routeStatus.textContent = 'This attraction is excluded. Change its priority on the trip page before adding it.'; return; }
+            const choices = tripChoices.filter((stop) => stop.id !== place.id);
+            choices.push({ ...place, preference_type: 'preferred', is_selected: true });
+            if (root.hasAttribute?.('data-planner-workspace')) root.dispatchEvent(new CustomEvent('planner:show-route'));
+            await saveChoices(choices);
+            return;
+        }
+        if (routePoints.some((point) => point.id === routePoint(place).id && point.id !== undefined)) { routeStatus.textContent = 'This stop is already selected.'; return; }
         if (routePoints.length >= 10) { routeStatus.textContent = 'A route preview supports up to 10 stops. Remove a stop first.'; return; }
         if (!Number.isFinite(Number(place.latitude)) || !Number.isFinite(Number(place.longitude))) return;
         routePoints.push(routePoint(place));
@@ -152,8 +203,30 @@ export function initializeDiscovery(root, manager) {
         routePoints.forEach((point, index) => {
             const label = `${point.name}${point.record_type === 'source_place' ? ' · Imported/unreviewed' : ''} (${index === 0 ? 'Origin' : index === routePoints.length - 1 ? 'Destination' : 'Stop'}) `;
             const item = textElement('li', root.hasAttribute?.('data-planner-workspace') ? label : `${index + 1}. ${label}`);
-            const remove = textElement('button', 'Remove', 'text-link'); remove.type = 'button'; remove.setAttribute('aria-label', `Remove ${point.name}`);
-            on(remove, 'click', () => { routePoints.splice(index, 1); manager.route.clear(); streams.route.destroy(); renderRouteStops(); routeStatus.textContent = 'Stops changed. Calculate the updated road route.'; }); item.append(remove); routeStops.append(item);
+            const remove = textElement('button', 'Remove', 'text-link'); remove.type = 'button'; remove.disabled = saving || conflicted; remove.setAttribute('aria-label', `Remove ${point.name}`);
+            on(remove, 'click', async () => {
+                if (trip) {
+                    const choice = tripChoices.find((stop) => `attraction:${stop.id}` === point.id);
+                    if (choice?.preference_type === 'must_visit') { routeStatus.textContent = 'This stop is mandatory. Change its priority on the trip page before removing it.'; return; }
+                    await saveChoices(tripChoices.filter((stop) => `attraction:${stop.id}` !== point.id)); return;
+                }
+                routePoints.splice(index, 1); manager.route.clear(); streams.route.destroy(); renderRouteStops(); routeStatus.textContent = 'Stops changed. Calculate the updated road route.'; }); item.append(remove);
+            if (trip) {
+                for (const [label, offset] of [['Move up', -1], ['Move down', 1]]) {
+                    const move = textElement('button', label, 'text-link'); move.type = 'button';
+                    move.disabled = conflicted || saving || index + offset < 0 || index + offset >= routePoints.length;
+                    on(move, 'click', async () => {
+                        if (saving || conflicted || index + offset < 0 || index + offset >= routePoints.length) return;
+                        const selectedChoices = tripChoices.filter((stop) => stop.is_selected);
+                        [selectedChoices[index], selectedChoices[index + offset]] = [selectedChoices[index + offset], selectedChoices[index]];
+                        await saveChoices([...selectedChoices, ...tripChoices.filter((stop) => !stop.is_selected)]);
+                    }); item.append(move);
+                }
+                const choice = tripChoices.find((stop) => `attraction:${stop.id}` === point.id);
+                if (choice && !choice.readiness.ready) item.append(textElement('small', 'Incomplete planning data · review on trip page', 'field-hint'));
+                if (choice?.preference_type === 'must_visit') item.append(textElement('small', 'Mandatory', 'field-hint'));
+            }
+            routeStops.append(item);
         });
     }
 
@@ -204,19 +277,37 @@ export function initializeDiscovery(root, manager) {
         const center = manager.map.getCenter();
         try { const result = await streams.locations.get(queryUrl(manager.config.reverseUrl, { latitude: center.lat, longitude: center.lng })); if (result) showLocations([result.data]); } catch (exception) { error(locationStatus, exception); }
     });
-    on(root.querySelector('[data-route-clear]'), 'click', () => { routePoints = []; streams.route.destroy(); manager.route.clear(); renderRouteStops(); routeStatus.textContent = 'Select an origin and destination to begin.'; });
+    on(root.querySelector('[data-route-clear]'), 'click', async () => {
+        if (trip) {
+            if (tripChoices.some((stop) => stop.preference_type === 'must_visit')) { routeStatus.textContent = 'Mandatory stops must remain selected. Change their priority on the trip page first.'; return; }
+            await saveChoices(tripChoices.filter((stop) => !stop.is_selected)); return;
+        }
+        routePoints = []; streams.route.destroy(); manager.route.clear(); renderRouteStops(); routeStatus.textContent = 'Select an origin and destination to begin.'; });
     on(root.querySelector('[data-route-form]'), 'submit', async (event) => {
         event.preventDefault();
-        if (routePoints.length < 2) { routeStatus.textContent = 'Add at least an origin and destination.'; return; }
+        const previewPoints = [...routePoints];
+        const resolved = (point) => point?.latitude !== null && point?.longitude !== null && Number.isFinite(Number(point?.latitude)) && Number.isFinite(Number(point?.longitude));
+        if (trip) {
+            if (resolved(trip.start)) previewPoints.unshift(trip.start);
+            if (trip.routeType === 'return_to_start') {
+                if (!resolved(trip.start)) { routeStatus.textContent = 'Resolve the starting coordinates in trip settings before previewing a return route.'; return; }
+                previewPoints.push(trip.start);
+            } else if (resolved(trip.end)) previewPoints.push(trip.end);
+        }
+        if (previewPoints.length > (manager.config.maxRoutePoints || 10)) { routeStatus.textContent = 'The road preview supports at most 10 points including endpoints. Your saved stops are preserved.'; return; }
+        if (previewPoints.some((point) => !resolved(point))) { routeStatus.textContent = 'Some stops have unresolved coordinates. Review the trip before previewing.'; return; }
+        if (previewPoints.length < 2) { routeStatus.textContent = 'Add at least an origin and destination.'; return; }
         routeStatus.textContent = 'Calculating supported road route…';
         manager.route.clear();
         try {
-            const result = await streams.route.get(manager.config.routeUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }, body: JSON.stringify({ points: routePoints.map(({ latitude, longitude, id }) => ({ latitude, longitude, ...(id === undefined ? {} : { id }) })), profile: new FormData(event.currentTarget).get('profile') }) });
+            const result = await streams.route.get(manager.config.routeUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }, body: JSON.stringify({ points: previewPoints.map(({ latitude, longitude, id }) => ({ latitude, longitude, ...(id === undefined ? {} : { id }) })), profile: new FormData(event.currentTarget).get('profile') }) });
             if (!result) return;
             manager.route.show(result.data.geometry);
             routeStatus.textContent = `${(result.data.distance_meters / 1000).toFixed(2)} km road distance · approximately ${Math.round(result.data.duration_seconds / 60)} minutes. Source: ${result.data.provider}, ${result.data.profile}. Retrieved ${result.data.retrieved_at}. No live traffic estimate.`;
         } catch (exception) { error(routeStatus, exception); }
     });
 
+    renderRouteStops();
+    if (trip) routeStatus.textContent = 'Loaded saved trip stops. Changes save immediately.';
     return { destroy() { destroyed = true; listeners.abort(); clearTimeout(boundsTimer); clearTimeout(suggestionTimer); manager.map.off('moveend', onMove); Object.values(streams).forEach((stream) => stream.destroy()); } };
 }

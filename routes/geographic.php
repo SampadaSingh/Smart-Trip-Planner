@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\CatalogReferenceController;
 use App\Http\Controllers\Admin\GeographicAdminController;
 use App\Http\Controllers\Admin\SourcePlaceReviewController;
 use App\Http\Controllers\GeographicController;
@@ -40,6 +41,13 @@ Route::middleware(['auth', 'auth.session', 'role:traveler'])->group(function () 
 });
 
 Route::prefix('admin/geographic')->name('admin.geographic.')->middleware(['auth', 'auth.session', 'role:admin'])->group(function () {
+    Route::prefix('references/{kind}')->where(['kind' => 'categories|interests|transport-modes|transport-rates'])->name('references.')->group(function () {
+        Route::get('/', [CatalogReferenceController::class, 'index'])->name('index');
+        Route::get('/create', [CatalogReferenceController::class, 'create'])->name('create');
+        Route::post('/', [CatalogReferenceController::class, 'store'])->name('store');
+        Route::get('/{reference}/edit', [CatalogReferenceController::class, 'edit'])->whereNumber('reference')->name('edit');
+        Route::put('/{reference}', [CatalogReferenceController::class, 'store'])->whereNumber('reference')->name('update');
+    });
     Route::get('/sources', [SourcePlaceReviewController::class, 'index'])->name('sources.index');
     Route::get('/sources/{place}', [SourcePlaceReviewController::class, 'show'])->whereNumber('place')->name('sources.show');
     Route::post('/sources/{place}/promote', [SourcePlaceReviewController::class, 'promote'])->whereNumber('place')->name('sources.promote')->middleware('throttle:30,1');

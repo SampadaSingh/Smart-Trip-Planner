@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Geographic\CatalogReferenceRequest;
 use App\Http\Requests\Geographic\LocalPlaceSearchRequest;
 use App\Http\Requests\Geographic\PromoteSourcePlaceRequest;
 use App\Models\AttractionCategory;
@@ -12,7 +13,7 @@ use App\Models\PlaceCategory;
 use App\Services\Geographic\GeographicCatalogService;
 use App\Services\Geographic\PlaceSearchService;
 use App\Services\Geographic\SourcePlacePromotionService;
-use Illuminate\Http\Request;
+use App\Services\Planning\ReferenceCatalogService;
 
 class SourcePlaceReviewController extends Controller
 {
@@ -44,13 +45,10 @@ class SourcePlaceReviewController extends Controller
             ->with('status', 'Source review complete. Existing attraction values are preserved; verify planning details in the editor.');
     }
 
-    public function storeCategory(Request $request)
+    public function storeCategory(CatalogReferenceRequest $request, ReferenceCatalogService $references, GeographicCatalogService $catalog)
     {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:100', 'unique:attraction_categories,name'],
-            'slug' => ['required', 'string', 'max:120', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', 'unique:attraction_categories,slug'],
-        ]);
-        AttractionCategory::create($data + ['is_active' => true]);
+        $references->save('categories', null, $request->validated(), $request->user());
+        $catalog->invalidate();
 
         return back()->with('status', 'Attraction category created. Select it explicitly when promoting a source place.');
     }

@@ -12,12 +12,16 @@ use App\Models\Attraction;
 use App\Models\AttractionCategory;
 use App\Models\Destination;
 use App\Models\PlaceCategory;
+use App\Models\Trip;
 use App\Services\Geographic\DistanceMatrixService;
 use App\Services\Geographic\GeocodingService;
 use App\Services\Geographic\GeographicCatalogService;
 use App\Services\Geographic\NearbyPlacesService;
 use App\Services\Geographic\PlaceSearchService;
 use App\Services\Geographic\RoutingService;
+use App\Services\Planning\OpeningHoursService;
+use App\Services\Planning\PlanningReadinessService;
+use App\Services\TripDraftService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,11 +32,20 @@ class GeographicController extends Controller
 {
     public function explore(ExploreRequest $request, GeographicCatalogService $catalog, PlaceSearchService $sources): View
     {
+        $selectedTrip = null;
+        if ($request->filled('trip_id')) {
+            $selectedTrip = Trip::findOrFail($request->integer('trip_id'));
+            Gate::authorize('update', $selectedTrip);
+        }
+        $draftTrips = $request->user()?->is_active && $request->user()?->hasRole('traveler')
+            ? $request->user()->trips()->where('status', 'draft')->latest('updated_at')->get(['id', 'title']) : collect();
+        $tripSelection = $selectedTrip ? app(TripDraftService::class)->selection($selectedTrip) : null;
         $sourceCatalog = $request->input('catalog', 'sources') === 'sources';
         $places = ($sourceCatalog ? $sources->query($request->validated()) : $catalog->query($request->validated()))
             ->orderBy('name')->orderBy('id')->simplePaginate(config('geographic.page_size', 25))->withQueryString();
 
         return view('geographic.planner', [
+            'selectedTrip' => $selectedTrip, 'draftTrips' => $draftTrips, 'tripSelection' => $tripSelection,
             'places' => $places,
             'sourceCatalog' => $sourceCatalog,
             'initialPlaces' => $places->getCollection()->map(fn ($place) => $sourceCatalog ? $sources->serialize($place) : $catalog->serialize($place))->values()->all(),
@@ -41,13 +54,16 @@ class GeographicController extends Controller
         ]);
     }
 
-    public function show(Attraction $attraction, Request $request): View
+    public function show(Attraction $attraction, Request $request, PlanningReadinessService $readiness, OpeningHoursService $hours): View
     {
         $attraction->load(['destination', 'category']);
         abort_unless(($attraction->is_active && $attraction->destination?->is_active) || ($request->user()?->is_active && $request->user()?->hasRole('admin')), 404);
         $saved = $request->user() && DB::table('saved_places')->where('user_id', $request->user()->id)->where('attraction_id', $attraction->id)->exists();
 
-        return view('geographic.show', ['place' => $attraction, 'saved' => $saved]);
+        $request->validate(['availability_date' => ['nullable', 'date_format:Y-m-d']]);
+        $date = $request->input('availability_date') ?: today()->toDateString();
+
+        return view('geographic.show', ['place' => $attraction, 'saved' => $saved, 'readiness' => $readiness->check($attraction), 'availabilityDate' => $date, 'availability' => $hours->forDate($attraction, $date)]);
     }
 
     public function search(PlaceSearchRequest $request, GeographicCatalogService $catalog): JsonResponse
@@ -73,12 +89,12 @@ class GeographicController extends Controller
         return response()->json(['data' => collect($result['data'])->map(fn (Attraction $place) => $catalog->serialize($place)), 'truncated' => $result['truncated'], 'distance_type' => 'great_circle']);
     }
 
-    public function detail(Attraction $attraction, Request $request, GeographicCatalogService $catalog): JsonResponse
+    public function detail(Attraction $attraction, Request $request, GeographicCatalogService $catalog, PlanningReadinessService $readiness): JsonResponse
     {
         $attraction->load(['category', 'destination']);
         abort_unless(($attraction->is_active && $attraction->destination?->is_active) || ($request->user()?->is_active && $request->user()?->hasRole('admin')), 404);
 
-        return response()->json(['data' => $catalog->serialize($attraction)]);
+        return response()->json(['data' => $catalog->serialize($attraction), 'planning_readiness' => $readiness->check($attraction)]);
     }
 
     public function geocode(GeocodingRequest $request, GeocodingService $service): JsonResponse

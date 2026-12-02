@@ -6,9 +6,11 @@ Last updated: **2026-12-02 (Asia/Kathmandu)**.
 
 The application has working account and role foundations, database-backed geographic services, a Nepal source-place catalog, administration tools, and a responsive map-first Explore workspace. English basemap labels are now configured and were verified in the browser.
 
-**Source-place discovery and administrator review/promotion are implemented.** Explore defaults to imported places, with a separate attraction-catalog view. A fresh read-only check still found **141,626 source places** and **0 attractions**. No live promotion or category creation was performed; administrators can now deliberately prepare the reviewed catalog through Geographic data > Review imported source places.
+**Traveler trip drafts and persistent attraction stops (Step 3) are implemented in code and verified in isolated storage.** Create/list/view/edit, reversible archive/restore, preference snapshots, selected/mandatory/preferred/excluded choices and ordered Explore stops are available. The new trip-draft migration and the earlier Step 2 migration remain unapplied to the live database.
 
-The complete automatic trip planner is still under development. Persistent trip setup, recommendations, budget selection, optimized multi-day itineraries, scheduling, itinerary editing, weather-based replanning, expenses and PDF export are not implemented workflows yet. Existing tables and design documents for these features are foundations, not completed product behavior.
+**The minimum reviewed-catalog and reference-management workflow is implemented.** Explore/source promotion from Step 1 is retained. Administrators can now manage categories, weighted interests, supported transport references/rates and sourced attraction planning data, including structured schedules and readiness explanations. A fresh read-only check still found **141,626 source places**, **0 attractions**, and no live interest/transport/schedule data. The new additive migration is prepared and tested in isolated storage only; no operational catalog was fabricated or populated.
+
+The complete automatic trip planner is still under development. Trip setup and persistent stop choices are now implemented. Recommendations, budget selection, optimized multi-day itineraries, scheduling, itinerary editing, weather-based replanning, expenses and PDF export are not implemented workflows yet. Existing tables and design documents for these features are foundations, not completed product behavior.
 
 This current snapshot supersedes earlier checklist statements that catalog and map work have not started, that the GeoJSON migration is pending, or that no source data has been imported. Historical phase records remain below with their original verification boundaries. Phase numbering differs between older plans and the later separately approved "Phase 4 - Geographic Services"; use the capability status below to understand current completion.
 
@@ -18,15 +20,16 @@ This current snapshot supersedes earlier checklist statements that catalog and m
 |---|---|---|
 | Application foundation | Laravel 12, Blade, MySQL, Tailwind v4, Vite and vanilla JavaScript; landing/privacy pages and shared layouts | Existing repository extended; no frontend-framework rewrite |
 | Authentication and access | Registration, session login/logout, reset-password flow, current-password checks, role middleware, policies, validation and sensitive-route throttles | Production reset-email delivery remains unverified; no new 2FA workflow |
-| Accounts and preferences | Traveler/admin dashboards, profile and password updates, currency defaults, weighted-interest storage and transport preference relationships | Live interest and transport reference catalogs are empty |
+| Accounts and preferences | Existing account workflows and weighted defaults; transport choices now require an active DB reference mapped to a configured provider profile | Live interest/transport catalogs are empty; unsupported legacy references remain stored but are excluded from new choices |
 | Database foundations | Additive trip timezone/revision/coordinate fields, ownership relationships and geographic storage; schema constraints covered by tests | Many future planning tables exist without corresponding runtime features |
-| Reviewed catalog and admin | Destination/attraction maintenance, source review/promotion with explicit assignments, attraction category creation, provenance/protected fields, import history and traveler saved places | Live attraction/category counts remain zero; promotion reviews suitability, while planning details start as needs review |
+| Reviewed catalog and admin | Existing source promotion plus category/interest/transport create/edit/deactivate screens; sourced fees/currency/basis, durations, weighted interests, accessibility and coordinate review; structured schedules and explicit readiness reasons | New additive migration pending live deployment; no live operational catalog populated; catalog readiness does not certify itinerary feasibility |
 | Geographic providers | Explicit Nominatim forward/reverse search; OSRM road routing and directed matrices; bounded HTTP, cache/rate controls, request validation and provider-error handling | Configured driving profile does not establish walking, cycling or trekking support |
 | Geographic discovery | Source and attraction search/filter/pagination, map bounds and nearby lookup, distinct details/selection keys, markers/clusters and fit/expand/location controls | Nearby distance is straight-line; requesting location still requires browser permission |
 | OSM ingestion | Overpass import/sync with queued jobs; streamed Nepal PBF extraction/import/resume; bounded GeoJSONSeq import with identity/geometry/category validation, upserts and logs | GeoJSON source catalog and reviewed attractions are separate data paths; full PBF/Overpass live import acceptance is not established by synthetic tests |
 | Local source APIs | `/api/osm/places`, search, autocomplete, bounds, nearby and detail endpoints; category/city/country filters and multilingual labels/search | Explore consumes these bounded APIs; source records cannot be saved as attraction IDs |
 | Nepal destination seeding | Repeatable seeder for 20 sourced city/town locality records, preserving existing matches | Locality coordinates and seed provenance are not verified visitor entrances |
-| Explore workspace | Desktop search/route/map panels; mobile Explore/Route/Map switching; category controls, selected-place details and ordered road-route preview | Route stops are held in browser memory and reset on reload; this is not a saved itinerary |
+| Traveler trip drafts | Owned create/list/view/edit and reversible archive/restore; dates/timezone/party/budget, ordered destinations, interest/transport snapshots, local daily windows/overrides, route endpoints and server revisions | Dates required, maximum 90 days; budget/coordinates may remain unresolved; new migration tested only in isolated storage |
+| Explore workspace | Existing search/map/road preview plus explicit draft selector, persisted attraction stops, remove and accessible order controls | Preview-only mode stays transient; source places require promotion, incomplete attractions carry readiness warnings; this is not a generated itinerary |
 | English basemap labels | MapTiler SDK 5, explicit English language, Leaflet camera synchronization, attribution and map failure notices | Missing translations can retain local names; standard raster fallback retains its provider's language |
 | Supporting calculation | Native PHP Haversine distance implementation with tests | Recommendation, selection, route optimization and scheduling algorithms are still pending |
 
@@ -34,12 +37,12 @@ Implementation references: [accounts](PHASE_3_ACCOUNTS.md), [geographic services
 
 ## 3. Live database and import snapshot
 
-The following values were checked read-only against the configured application MySQL database while preparing this report. Counts and stored import statistics were refreshed on 2026-12-02 inside a read-only transaction. No live migration, seed, import, category creation or promotion was performed. Test writes used separate temporary SQLite storage and one generated MySQL fixture schema.
+The following values were checked read-only against the configured application MySQL database while preparing this report. Counts and stored import statistics were refreshed on 2026-12-02 inside a read-only transaction. No live migration, seed, import, category creation or promotion was performed. Step 1 used separate temporary SQLite storage and a generated MySQL fixture. Step 2 refreshed catalog/reference counts before and after implementation and used new isolated SQLite/MySQL fixtures; the live schema remains unchanged.
 
 | Item | Verified value |
 |---|---:|
 | Application database base tables | 45 |
-| Applied migrations | 30; this change requires no new migration |
+| Applied migrations | 30 at the Step 2 read-only checkpoint; reviewed-planning and trip-draft additive migrations are pending (32 files total) |
 | Active destinations | 20 |
 | Reviewed attractions | 0 |
 | Reviewed attraction categories | 0 |
@@ -47,6 +50,10 @@ The following values were checked read-only against the configured application M
 | Source place categories | 17 |
 | Interest tags | 0 |
 | Transport modes | 0 |
+| Transport rates | 0 |
+| Attraction interest associations | 0 |
+| Structured weekly opening rows | 0 |
+| Structured date-exception rows | 0 |
 | Geographic destination/attraction import runs (`osm_import_runs`) | 0 |
 | Source-file import logs (`osm_import_logs`) | 1; status `succeeded` |
 
@@ -68,7 +75,30 @@ Import counters are taken from the stored log, not from reprocessing the 6.2 GB 
 
 The discovery gap is now closed: [GeographicController](../app/Http/Controllers/GeographicController.php) chooses the source or attraction catalog explicitly. [OsmPlaceController](../app/Http/Controllers/OsmPlaceController.php) serves source search/bounds/nearby/detail data and `/source-places/{place}` pages. Attraction details and saved-place routes still accept attraction identities only.
 
-## 4. Latest change: source discovery and administrator promotion
+## 4. Latest change: traveler trip drafts and persisted stops (Step 3)
+
+- Reused `Trip`, `TripPolicy`, the traveler dashboard and the existing four trip preference/selection tables. Added `/app/trips` create/list/show/edit/update, DELETE-as-archive and explicit restore; archived trips remain owner-readable and retain their settings/stops. Existing planned/ongoing/completed trips remain readable but cannot be changed through draft endpoints. The dashboard and My Trips navigation now link to real drafts and current trip data.
+- Captured title/type, required ordered dates (1–90 days), IANA timezone, party size (1–100), optional nonnegative decimal budget and configured currency, budget flexibility, travel pace, ordered destinations, weighted interests, supported transport, daily local start/end times, dated planning/rest-day overrides and optional paired start/end coordinates/labels. An open route uses a fixed end when supplied; `return_to_start` uses the starting location and rejects a contradictory submitted end. Missing costs/coordinates remain unresolved, not free or fabricated.
+- Creation locks the account row used by profile updates and copies currency, pace, indoor/outdoor preference, active weighted interests and the supported default transport into trip-owned storage. Explicit trip choices override these defaults. Inactive interests and unavailable/unmapped transport defaults are not offered as new choices. Later account edits never synchronize back into an existing trip. Omitted collections on partial submissions preserve existing trip choices; explicit empty collections clear them.
+- Reused `trip_attraction_preferences.preference_type` (`must_visit`, `preferred`, `excluded`) and added independent `is_selected`/nullable `stop_order`. Mandatory choices must be selected and exclusions cannot be selected. Up to 50 attraction choices are accepted; duplicate IDs and invalid combinations are rejected. Reorder releases unique positions inside the transaction and preserves retained preference-row IDs/notes. Existing legacy priorities are preserved without inventing a selected order.
+- Explore now requires an explicitly selected owned draft for persistence. The draft ID survives search/filter/catalog navigation and reload. Adds/removes/clear/order updates use CSRF-protected revisioned writes, retain excluded/preferences-only choices as appropriate, report failures and stop writes after a stale revision until reload. Mandatory stops require an explicit priority change on the trip page before Explore removal. The unsaved preview remains available when no trip is selected. Trip start/end locations are edited in settings; they are included in preview legs, and return previews close back at the start. The provider's existing 10-point preview bound includes endpoints; it does not limit storage to ten choices.
+- Source places keep typed discovery identities and cannot enter the attraction selection table. Administrator promotion is required first; no automatic promotion or catalog mutation occurs. Active attractions with incomplete evidence can be draft choices, with the existing readiness reasons visible on the trip page/JSON and warnings in Explore. Existing deactivated choices can be inspected/removed; inactive preferences cannot become newly selected stops. No readiness flag claims dated itinerary feasibility.
+- Every endpoint enforces active traveler role, ownership/policy and validated reference/input shape; submitted owner/status fields are rejected. Changes to settings or choices increment server-owned `input_revision` under a locked parent row with a conditional update. Equivalent no-op saves retain the revision. Update/stop/archive/restore requests with stale expected revisions return HTTP 409 without overwriting current data; HTML receives a recovery screen and JSON receives an error. Archive and restore also invalidate old revisions.
+- Added only the missing storage in `2026_12_02_113206_add_trip_draft_selections_and_windows.php`: `trip_destinations` (ordered unique trip/destination), `trip_day_availabilities` (unique trip/local date), and selection/order columns with unique nullable trip/order on the existing attraction preferences table. Primary destination and ordinary daily times continue using existing trip fields. This migration is additive; rollback refuses loss of populated new data. **Neither it nor the pending reviewed-catalog migration was applied live.**
+
+### Previous step: minimum reviewed planning catalog (Step 2)
+
+- Added administrator create/edit/deactivate management for attraction categories, interest tags, transport modes and effective-dated rates. Existing source-category creation is retained through the same Form Request/policy/service boundary. Existing IDs/relationships are preserved; no delete endpoints were added. The navigation now exposes Planning references.
+- Extended the attraction editor with weighted interest tags, nullable entry fee with explicit currency and per-person/per-group basis, visit duration, source/assumption notes, accessibility and coordinate provenance/verification. Blank fee remains unknown; explicit zero means known zero. Editing numerically unchanged coordinates preserves their source; changing coordinates resets verification unless explicitly supplied again.
+- Reused weekly-hours/date-exception tables for multiple intervals, explicit all-day/closed rules, overnight closing, closure dates and special-date intervals. Server checks cover same-day, adjacent-day/week-wrap and date-exception overlaps. Reviewed hours require all seven weekdays, timezone, source and verification evidence. Draft/missing hours return unknown. Raw OSM text remains separate/read-only in the planning editor and is never interpreted as a reviewed schedule automatically.
+- Added `OpeningHoursService` for dated local windows and `PlanningReadinessService` for structured missing-reason codes/messages. Readiness is visible in the admin list/editor, public attraction page and attraction JSON detail response. Date previews distinguish open, explicitly closed and unknown. Whole-date exceptions suppress incoming overnight spill; see [full schedule contracts](PLANNING_CATALOG.md).
+- Transport modes require an explicit DB-to-configured-profile mapping. Unsupported/unmapped references remain stored but are excluded from traveler choices and rejected on preference writes. Only the existing configured `driving` profile is offered. Active rate inputs require relevant fare components, currency/basis, source notes and verification; overlapping active periods for the same mode/destination are rejected. A missing optional minimum fare remains null. No fare-calculation or FX engine was added.
+- Added one necessary additive migration: `2026_12_02_104758_extend_reviewed_catalog_planning_metadata.php`. It adds nullable planning metadata/weights/profile/basis fields and expands schedule uniqueness by interval order. Existing rows, raw values, attraction identities, saved places and curated fields survive upgrade. Unknown legacy weights/hours stay unknown. Rollback refuses loss of populated new evidence or expanded schedule semantics. **The migration was not run on the live database.**
+- Demonstrated three clearly labeled synthetic planning-ready attractions in one isolated destination, with an interest/category and a supported synthetic transport/rate reference. Every amount, duration and schedule in this fixture is test evidence only. No verified operational dataset was supplied or established by this step, so the live catalog was not populated.
+
+Implementation/usage details: [PLANNING_CATALOG.md](PLANNING_CATALOG.md), [database increment](DATABASE_DESIGN.md), [attraction planning service](../app/Services/Planning/AttractionPlanningService.php), [readiness checks](../app/Services/Planning/PlanningReadinessService.php).
+
+### Previous step: source discovery and administrator promotion
 
 - Explore defaults to imported/unreviewed places. Category, source city/country and multilingual-name search are available; English labels are preferred without changing original names or tags. Attraction discovery retains its separate destination/category filters.
 - Initial Explore pages use simple pagination (25 records by default). Source search and nearby responses are capped at 100 records; bounds markers use a maximum of 100, respect a smaller configured marker limit, and return pagination/truncation metadata. Source summaries omit geometry and raw tags. MySQL nearby ranking stays in SQL; the SQLite fallback examines at most 2,001 candidates and reports truncation.
@@ -95,7 +125,7 @@ See [basemap selection](../resources/js/maps/basemap.js), [Leaflet integration](
 | Feature | Current status |
 |---|---|
 | Imported-data consumption in Explore | Implemented with bounded source discovery and separate attraction view; live reviewed catalog still needs deliberate population |
-| Complete reviewed catalog management | Existing destination/attraction maintenance is partial; source review/promotion is implemented; interest tags, transport references, sourced costs/durations and opening schedules still need completion |
+| Complete reviewed catalog management | Minimum reference/planning editors, structured schedules and readiness checks are implemented; genuine sourced operational data and later score/specialized management still need review/population |
 | Trip creation and editing | Trip model/storage/policy/dashboard reads exist; no complete traveler trip CRUD/setup workflow |
 | Persistent route stops | Current road-route preview is transient |
 | Personalized recommendations | Weighted scoring and content-based/cosine routines are designed, not implemented |
@@ -111,44 +141,65 @@ See [basemap selection](../resources/js/maps/basemap.js), [Leaflet integration](
 
 ## 6. Verification evidence
 
-### Checks refreshed for this implementation (2026-12-02)
+### Checks refreshed for Step 3 (2026-12-02)
+
+| Check | Actual result | Boundary |
+|---|---|---|
+| Full PHP unit/feature suite | **352 passed; 1,851 assertions; 14.07 seconds** | `php artisan test --compact`; SQLite in memory, including prior account/catalog/source regressions |
+| Focused draft and additive-migration feature tests | **30 passed; 214 assertions** | Ownership/forged owner fields, guest/role/status boundaries, invalid dates/budgets/currency/coordinate pairs/windows/references, snapshots, duplicate stops, inactive choices, HTML clearing/XSS, archive/restore, stale edits and reload projections |
+| Native MySQL draft upgrade/workflow | **1 passed; 27 assertions** | `php artisan test tests/Integration/MySqlTripDraftWorkflowTest.php --compact`; new guarded schema `smart_trip_planner_planning_test_afd3c6c7b8fe`, retained for inspection; legacy row/note preservation, rollback refusal/reapply, unique-order swaps, decimal budget, no-op saves, stale conflict and cross-user denial |
+| JavaScript behavior suite | **22 passed** | `npm run test:ui`; four added cases cover persisted reorder/revision payloads, disabled boundary controls, stale-write preservation/lockout, source/duplicate rejection and return-preview endpoint legs |
+| Production frontend build | **Passed, 56 modules** | `npm run build`; existing approximately 1.41 MB MapTiler chunk still emits the large-chunk warning |
+| Formatting / whitespace | **Passed** | Scoped Pint and `git diff --check` |
+
+### Step 3 browser workflow
+
+Used a new guarded temporary SQLite database with synthetic traveler/catalog records, isolated file sessions/storage and a private Vite hot-file override at `http://127.0.0.1:8127`; no live database writes. Verified dashboard → create → view → edit, copied preferences, a destination, party/budget/coordinates, return intent and a dated window save/reopen. In Explore, verified explicit trip selection, add and remove persistence after reload, two-stop reordering after reload, and then saved mandatory/excluded priorities from the trip page. Archive showed the draft in My Trips as archived; restore retained its settings and both choices. Two browser edit tabs demonstrated a winning edit followed by the stale edit recovery screen, leaving the current title intact.
+
+The form was visually inspected at 320px and 1440px without document horizontal overflow; the detail screen was also inspected at mobile width. A rapid all-width probing attempt returned mixed/stale dimensions and the browser later timed out; it is **not** counted as nine-width acceptance. The browser was recovered, 320px/1440px form checks repeated individually, and the temporary viewport override reset. All fixtures are synthetic. No new live routing-provider acceptance, dedicated DST or simultaneous multi-process concurrency acceptance is claimed. Existing route-preview tests cover endpoint intent and provider bounds; generation, optimization, scheduling and activation remain unimplemented. The temporary browser server was stopped after verification.
+
+### Historical checks refreshed for Step 2 (2026-12-02)
 
 | Check | Result | Boundary |
 |---|---|---|
-| Full PHP unit/feature suite | **272 passed; 1,271 assertions; 17.70 seconds** | `php artisan test --compact`; SQLite in memory and unique temporary storage/views, preserving live runtime/import locks |
-| Native MySQL promotion/search integration | **1 passed; 18 assertions** | Generated `smart_trip_planner_review_test_083c179485e9` schema only; full fresh migrations, tiny source fixture, duplicate/curated preservation, source identity, bounds and exact nearby SQL; retained for inspection |
-| JavaScript behavior suite | **18 passed** | `npm run test:ui`; selection/marker budgets, overlapping numeric source/attraction IDs, typed route-stop identities, English display and existing basemap behavior |
-| Production frontend build | **Passed** | `npm run build`; existing MapTiler renderer remains about 1.41 MB before gzip and triggers the large-chunk warning |
-| Formatting / whitespace | **Passed** | Scoped Pint and `git diff --check`; unrelated working changes retained |
-| Live catalog/import state | **Verified above** | Read-only MySQL transaction before and after fixture work; exact source count and stored import statistics; no country import rerun |
+| Full PHP unit/feature suite | **322 passed; 1,637 assertions; 23.23 seconds** | `php artisan test --compact`; SQLite in memory and unique temporary storage/views, preserving live runtime/import locks |
+| Native MySQL additive-upgrade / readiness integration | **1 passed; 29 assertions** | Latest generated schema `smart_trip_planner_planning_test_cb9a3b951e25`; legacy values/IDs/saved/tag associations, new interval capacity, safe rollback refusal/reapply and three ready synthetic attractions; no live schema writes |
+| JavaScript behavior suite | **18 passed** | `npm run test:ui`; existing navigation, typed source/attraction identity and basemap regressions retained; new repeater behavior additionally exercised in the browser |
+| Production frontend build | **Passed** | `npm run build`, 55 modules; the existing MapTiler renderer remains about 1.41 MB before gzip and triggers the large-chunk warning |
+| Formatting / whitespace | **Passed** | Scoped Pint and `git diff --check` |
+| Live catalog/reference state | **Verified unchanged above** | Read-only MySQL transaction before/after implementation; 30 applied migrations and no reviewed catalog/reference/schedule rows |
 
-Feature tests cover guest/traveler/inactive-admin denial, active-admin access, required/active destination/category assignment, explicit confirmation, first/repeated promotion, existing OSM attraction reuse, unchanged curated fields and source rows, multilingual filters, search/bounds/nearby pagination, escaped source content, category creation, and distinct source/attraction detail/save identities. Native MySQL additionally verifies that node and way records sharing an OSM numeric ID remain distinct attractions.
+### Authorization and invalid-input checks
 
-### Desktop/mobile browser checks
+Feature tests cover active-admin policy access and guest/traveler/inactive-admin denial, reference creation/edit/deactivation/uniqueness, preserving inactive references on partial updates, unsupported transport choices/rates, negative/imprecise/scientific-notation costs, required rate components, currency/basis validation, inclusive rate-period overlaps and preserved scope on partial updates. Existing profile/account and Step 1 source-promotion behavior remain in the full regression suite.
 
-The browser used a separate temporary SQLite database, file sessions, isolated Laravel storage and a private Vite hot-file override at `http://127.0.0.1:8766`; all category/promotion/edit writes stayed in that fixture. The temporary server was stopped after verification. Observed desktop at 1440px and mobile at 390px: source category search, English display labels with original Nepali evidence, marker/list selection, selected detail links, nearby straight-line results, source route-stop addition and mobile Route/Map switching. English MapTiler labels, Leaflet markers and attribution rendered. Catalog switching displayed the curated attraction independently. The administrator flow created a category, promoted the museum with explicit assignments, saved a curated name/description, and reopened the unchanged attraction through the existing-source review link. Document overflow checks matched viewport width at 320, 390, 768, 1024 and 1440px.
+### Costs, schedules and readiness checks
 
-No JavaScript errors were recorded in the inspected browser logs. MapTiler emitted missing-style-image warnings; successful tiles and markers were observed, but slow-network rendering is not certified. Browser verification used five synthetic source records, not a live nationwide performance/acceptance run. Pagination and repeated POST preservation have automated coverage; simultaneous multi-process promotion/import races, full-country load, live road-route calls and geolocation permission handling were not newly tested. The existing unique OSM constraint remains the concurrency backstop. Previous PBF, dependency-audit and broader MySQL reports are historical checks, not rerun claims for this step.
+Tests distinguish null and zero fees, validate weights/durations/provenance, preserve omitted collections and saved/source/curated records, check split/adjacent/all-day/overnight windows and Saturday/Sunday wrap, reject overlaps/conflicting closure rules, exercise whole-date closures/replacements and exception spill, and require reviewed weekly/source/date evidence. A reviewed schedule cannot silently lose evidence without an explicit downgrade. Missing/draft hours remain unknown. SQLite and native MySQL upgrade tests preserve legacy rows without inventing weights or overnight interpretation; rollback refuses data loss. Readiness checks are demonstrated on the isolated three-attraction dataset and on incomplete evidence/inactive references.
+
+### Editor save/reopen and desktop/mobile checks
+
+Browser checks used a guarded temporary SQLite database, file sessions, isolated storage and a private Vite hot-file override at `http://127.0.0.1:8767`. Desktop at 1440px and mobile at 390px displayed the admin editors. Saved and reopened an explicit zero fee, changed interest weight, a second Monday interval, Friday overnight closing and a special-date closure. The raw OSM text stayed unchanged; the list/editor showed ready catalog evidence. The dated preview displayed the closure and Saturday's overnight carry plus daytime window. Verified mobile interval controls without horizontal overflow, only `driving` in profile choices, and transport-rate save/reload with its synthetic source notes. No JavaScript errors were recorded in the inspected editor logs. All writes stayed in this fixture; the temporary browser server was stopped after verification.
+
+The browser dataset/fees/hours were synthetic, not real Nepal operating information. No live catalog population, full-country performance run, new live OSRM/provider acceptance, dedicated DST-transition acceptance, all-device/accessibility certification or multi-process concurrency run was performed. Catalog readiness does not calculate party costs, choose rates/FX, establish dated route feasibility or generate an itinerary. Those checks belong to later planning integration. Prior Step 1 import/basemap/browser results remain historical evidence for that increment, not additional rerun claims here.
 
 ## 7. Recommended next work, in order
 
 ### Priority 1 - Populate a small reviewed catalog deliberately
 
-The source-discovery and review/promotion implementation is complete for this step. No live data was changed. An administrator should now review suitable sources in Kathmandu and one additional destination, create/select meaningful attraction categories, assign destinations explicitly, and enrich promoted attractions with sourced planning details. Do not treat source city strings or representative map centers as verified containment/entrances.
+Source discovery/review and the minimum planning catalog/reference editors are complete for this step. No live data was changed. After separately authorized deployment of the pending additive migration, use the new readiness reasons to guide real content review. An administrator should now review suitable sources in Kathmandu and one additional destination, create/select meaningful attraction categories, assign destinations explicitly, and enrich promoted attractions with sourced planning details. Do not treat source city strings or representative map centers as verified containment/entrances.
 
 **Done when:** a small live reviewed dataset is deliberately prepared with clear source/uncertainty and enough verified planning details. This content work was not performed by the implementation task.
 
 ### Priority 2 - Complete the minimum planning data
 
-Populate database-managed interest tags and supported transport references; complete the admin editing needed for visit duration, sourced entry costs/currency/basis, hours and exceptions, accessibility and coordinate provenance. Missing costs/hours need explicit treatment. Imported trekking POIs alone do not establish usable trekking stages or supported transport routes.
+The required minimum editors now exist and were exercised with isolated fixtures. Supply genuine database-managed interest/transport references and sourced visit durations, entry costs/currency/basis, hours/exceptions, accessibility and entrance provenance through those editors. Missing costs/hours need explicit treatment. Imported trekking POIs alone do not establish usable trekking stages or supported transport routes.
 
 **Done when:** at least one small destination dataset contains enough reviewed information to exercise realistic budgets and day schedules, with source and uncertainty visible.
 
-### Priority 3 - Implement traveler trip drafts and persisted stops
+### Priority 3 - Traveler trip drafts and persisted stops: implemented
 
-Build create/view/edit/delete-or-archive flows around the existing `Trip` model and policy. Capture dates, timezone, party size, budget/currency, destinations, interests, supported transport, daily time windows and start/end locations. Copy preference defaults into trip-owned choices. Persist selected/mandatory/excluded stops and route intent, with ownership checks and revision updates on the server.
-
-**Done when:** a traveler can create a draft, reload it without losing stops, edit constraints and access only their own trips; invalid/unsupported input is rejected by the server.
+Completed and verified in isolated storage as Step 3 above. Live deployment remains pending for the Step 2 and Step 3 additive migrations. Do not treat the browser fixture as operational catalog data. No generation or itinerary editing was added.
 
 ### Priority 4 - Implement and test the native planning routines
 
@@ -170,7 +221,7 @@ Finish cross-role browser QA, responsive/accessibility checks, provider-failure 
 
 ## 8. Next deliverable after this step
 
-Source discovery and administrator promotion are implemented and verified within the boundaries above. Next, prepare a small reviewed planning dataset and complete its reference/schedule information, then implement traveler trip drafts and persisted stops. The present task stops at this source-discovery/review increment; no planning engine, AI or PDF workflow was started.
+Source discovery/promotion, the minimum reviewed catalog/reference-data workflow, and traveler trip drafts with persistent stops are implemented within the verification boundaries above. Genuine operational data and deployment of the two pending migrations remain separate work. The next development step, after separate authorization, is the native planning routines and generation integration described above. **This task stops after the completed trip-draft workflow (Step 3); no itinerary generation, optimization, AI or PDF workflow was implemented.**
 
 ## Historical phase records
 

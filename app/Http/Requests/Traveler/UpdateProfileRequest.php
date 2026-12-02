@@ -45,7 +45,7 @@ class UpdateProfileRequest extends FormRequest
             'default_travel_pace' => ['required', Rule::in(['relaxed', 'balanced', 'packed'])],
             'indoor_outdoor_preference' => ['required', Rule::in(['indoor', 'outdoor', 'mixed'])],
             'current_password' => Rule::when($emailChanged, ['required', 'string', 'current_password:web'], ['exclude']),
-            'default_transport_mode_id' => ['sometimes', 'nullable', 'integer', Rule::exists('transport_modes', 'id')->where('is_active', true)],
+            'default_transport_mode_id' => ['sometimes', 'nullable', 'integer', Rule::exists('transport_modes', 'id')->where(fn ($query) => $query->where('is_active', true)->whereIn('routing_profile', config('geographic.osrm.profiles', [])))],
             'interests' => ['sometimes', 'array', 'max:50'],
             'interests_present' => ['sometimes', 'boolean'],
             'interests.*' => ['array:tag_id,weight'],

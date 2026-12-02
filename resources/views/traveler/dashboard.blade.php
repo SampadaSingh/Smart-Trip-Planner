@@ -9,7 +9,7 @@
             <h1>Welcome, {{ auth()->user()->name }}.</h1>
             <p>Pick up where you left off or start exploring places for a future trip.</p>
         </div>
-        <a class="button button-primary" href="{{ route('traveler.dashboard') }}#my-trips">Plan a new trip <span aria-hidden="true">&rarr;</span></a>
+        <a class="button button-primary" href="{{ route('traveler.trips.create') }}">Plan a new trip <span aria-hidden="true">&rarr;</span></a>
     </section>
 
     @if (session('status'))
@@ -21,7 +21,7 @@
             <span class="summary-number">{{ $tripCount }}</span>
             <span class="summary-label">Saved trip plans</span>
         </div>
-        <p>Trip creation is the next planning module. Your workspace will show saved itineraries here as you create them.</p>
+        <p>Create a draft, set your travel preferences and choose stops in Explore.</p>
     </section>
 
     <section class="dashboard-section" id="my-trips">
@@ -37,7 +37,7 @@
                     <article class="trip-row">
                         <div>
                             <span class="trip-status">Ongoing</span>
-                            <h3>{{ $trip->title }}</h3>
+                            <h3><a href="{{ route('traveler.trips.show', $trip) }}">{{ $trip->title }}</a></h3>
                             <p>{{ $trip->start_date->format('M j, Y') }} – {{ $trip->end_date->format('M j, Y') }}</p>
                         </div>
                     </article>
@@ -49,7 +49,7 @@
                     <article class="trip-row">
                         <div>
                             <span class="trip-status">{{ ucfirst($trip->status) }} · {{ ucfirst($trip->trip_type) }}</span>
-                            <h3>{{ $trip->title }}</h3>
+                            <h3><a href="{{ route('traveler.trips.show', $trip) }}">{{ $trip->title }}</a></h3>
                             <p>{{ $trip->start_date->format('M j, Y') }} – {{ $trip->end_date->format('M j, Y') }}</p>
                         </div>
                     </article>
@@ -60,13 +60,14 @@
                 <span class="empty-state-mark" aria-hidden="true">+</span>
                 <div>
                     <h3>No trips planned yet</h3>
-                    <p>Trip creation is coming soon. Explore places and save ideas while you prepare your trip.</p>
+                    <p>Create a trip draft to keep dates, preferences and selected stops together.</p>
                     <a class="text-link" href="{{ route('geographic.explore') }}">Explore destinations <span aria-hidden="true">&rarr;</span></a>
                 </div>
             </div>
         @endif
     </section>
 
+    <section class="dashboard-section"><div class="dashboard-section-heading"><h2>Current drafts</h2><a class="text-link" href="{{ route('traveler.trips.index') }}">View all trips</a></div><div class="trip-list">@forelse($draftTrips as $trip)<article class="trip-row"><div><h3><a class="text-link" href="{{ route('traveler.trips.show',$trip) }}">{{ $trip->title }}</a></h3><p>{{ $trip->start_date->format('M j, Y') }} – {{ $trip->end_date->format('M j, Y') }} · {{ $trip->traveler_count }} travelers · Revision {{ $trip->input_revision }}</p></div><a class="button button-outline button-small" href="{{ route('geographic.explore',['trip_id'=>$trip->id,'catalog'=>'attractions']) }}">Choose stops</a></article>@empty<p class="quiet-empty">No drafts yet. Use Plan a new trip to get started.</p>@endforelse</div></section>
     <div class="dashboard-two-column">
         <section class="dashboard-section" id="recent-trips">
             <div class="dashboard-section-heading">
@@ -79,7 +80,7 @@
                 <ul class="recent-trip-list">
                     @foreach ($recentTrips as $trip)
                         <li>
-                            <span><strong>{{ $trip->title }}</strong><small>{{ ucfirst($trip->status) }} · {{ ucfirst($trip->trip_type) }}</small></span>
+                            <span><strong><a href="{{ route('traveler.trips.show', $trip) }}">{{ $trip->title }}</a></strong><small>{{ ucfirst($trip->status) }} · {{ ucfirst($trip->trip_type) }}</small></span>
                             <span>{{ $trip->start_date->format('M j') }}</span>
                         </li>
                     @endforeach

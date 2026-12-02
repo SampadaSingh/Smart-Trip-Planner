@@ -44,7 +44,7 @@ class MySqlAccountPreferencesTest extends TestCase
         $this->assertSame('relaxed', $user->fresh()->preferences->default_travel_pace);
         $tag = InterestTag::create(['name' => 'Heritage', 'slug' => 'heritage']);
         $second = InterestTag::create(['name' => 'Nature', 'slug' => 'nature']);
-        $mode = TransportMode::create(['name' => 'Walking', 'mode_code' => 'walking']);
+        $mode = TransportMode::create(['name' => 'Driving', 'mode_code' => 'driving', 'routing_profile' => 'driving']);
 
         $this->actingAs($user)->put(route('traveler.profile.update'), [
             'name' => $user->name, 'email' => $user->email, 'preferred_currency' => 'NPR',

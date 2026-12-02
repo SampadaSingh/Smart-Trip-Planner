@@ -1,7 +1,11 @@
+import { initializeTripEditors } from './trip-editor';
+import { initializeCatalogEditors } from './catalog-editor';
 import { initializeNavigation } from './navigation';
 import { initializePlannerWorkspace } from './planner-workspace';
 
 initializeNavigation();
+initializeTripEditors();
+initializeCatalogEditors();
 initializePlannerWorkspace(document.querySelector('[data-planner-workspace]'));
 
 if (document.querySelector('[data-map-root]')) {

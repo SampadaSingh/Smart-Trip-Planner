@@ -1,0 +1,119 @@
+<?php
+
+namespace App\Http\Controllers\Traveler;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Traveler\TripDraftRequest;
+use App\Http\Requests\Traveler\TripStopsRequest;
+use App\Models\Destination;
+use App\Models\InterestTag;
+use App\Models\TransportMode;
+use App\Models\Trip;
+use App\Services\TripDraftService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+
+class TripController extends Controller
+{
+    public function index(Request $request)
+    {
+        Gate::authorize('viewAny', Trip::class);
+
+        return view('traveler.trips.index', ['trips' => $request->user()->trips()->withTrashed()->latest('updated_at')->paginate(15)]);
+    }
+
+    public function create(Request $request)
+    {
+        Gate::authorize('create', Trip::class);
+        $defaults = $request->user()->preferences;
+        $trip = new Trip(['timezone' => 'Asia/Kathmandu', 'trip_type' => 'city', 'traveler_count' => 1,
+            'budget_currency' => $request->user()->preferred_currency, 'budget_flexibility' => 'flexible',
+            'travel_pace' => $defaults?->default_travel_pace ?? 'balanced', 'route_type' => 'open',
+            'daily_start_time' => '08:00', 'daily_end_time' => '18:00']);
+
+        return view('traveler.trips.edit', $this->formData($trip) + [
+            'preference' => $defaults?->indoor_outdoor_preference ?? 'mixed',
+            'selectedInterests' => $request->user()->defaultInterests->mapWithKeys(fn ($tag) => [$tag->id => $tag->pivot->weight])->all(),
+            'selectedModes' => $defaults?->defaultTransportMode?->isSupported() ? [$defaults->default_transport_mode_id] : [],
+        ]);
+    }
+
+    public function store(TripDraftRequest $request, TripDraftService $service)
+    {
+        $trip = $service->create($request->user(), $request->validated());
+
+        return redirect()->route('traveler.trips.show', $trip)->with('status', 'Trip draft created. Account defaults were copied into this trip.');
+    }
+
+    public function show(Request $request, Trip $trip, TripDraftService $service)
+    {
+        Gate::authorize('view', $trip);
+        $trip->load(['destinations', 'primaryDestination', 'interests', 'transportModes']);
+        $selection = $service->selection($trip);
+        if ($request->expectsJson()) {
+            return response()->json($selection);
+        }
+
+        return view('traveler.trips.show', compact('trip', 'selection') + [
+            'days' => DB::table('trip_day_availabilities')->where('trip_id', $trip->id)->orderBy('date')->get(),
+            'preference' => DB::table('trip_preferences')->where('trip_id', $trip->id)->first(),
+        ]);
+    }
+
+    public function edit(Trip $trip)
+    {
+        Gate::authorize('update', $trip);
+
+        return view('traveler.trips.edit', $this->formData($trip) + [
+            'preference' => DB::table('trip_preferences')->where('trip_id', $trip->id)->value('indoor_outdoor_preference') ?? 'mixed',
+            'selectedInterests' => $trip->interests->mapWithKeys(fn ($tag) => [$tag->id => $tag->pivot->importance_weight])->all(),
+            'selectedModes' => $trip->transportModes->modelKeys(),
+        ]);
+    }
+
+    private function formData(Trip $trip): array
+    {
+        $days = $trip->exists ? DB::table('trip_day_availabilities')->where('trip_id', $trip->id)->orderBy('date')->get()->map(fn ($day) => (array) $day)->all() : [];
+
+        return [
+            'trip' => $trip, 'days' => $days,
+            'destinations' => Destination::where('is_active', true)->orderBy('name')->get(),
+            'interests' => InterestTag::where('is_active', true)->orderBy('name')->get(),
+            'modes' => TransportMode::supported()->orderBy('name')->get(),
+            'selectedDestinations' => $trip->exists ? ($trip->destinations->modelKeys() ?: array_filter([$trip->destination_id])) : [],
+        ];
+    }
+
+    public function update(TripDraftRequest $request, Trip $trip, TripDraftService $service)
+    {
+        $service->update($request->user(), $trip, $request->validated());
+
+        return redirect()->route('traveler.trips.show', $trip)->with('status', 'Trip settings saved.');
+    }
+
+    public function stops(TripStopsRequest $request, Trip $trip, TripDraftService $service)
+    {
+        $updated = $service->stops($request->user(), $trip, $request->validated());
+
+        return $request->expectsJson() ? response()->json($service->selection($updated)) : redirect()->route('traveler.trips.show', $trip)->with('status', 'Stops saved.');
+    }
+
+    public function destroy(Request $request, Trip $trip, TripDraftService $service)
+    {
+        Gate::authorize('delete', $trip);
+        $data = $request->validate(['input_revision' => ['required', 'integer', 'min:1'], 'user_id' => ['prohibited']]);
+        $service->archive($request->user(), $trip, $data['input_revision']);
+
+        return redirect()->route('traveler.trips.index')->with('status', 'Draft archived. Its settings and stops are preserved.');
+    }
+
+    public function restore(Request $request, Trip $trip, TripDraftService $service)
+    {
+        Gate::authorize('restore', $trip);
+        $data = $request->validate(['input_revision' => ['required', 'integer', 'min:1'], 'user_id' => ['prohibited']]);
+        $service->archive($request->user(), $trip, $data['input_revision'], true);
+
+        return redirect()->route('traveler.trips.show', $trip)->with('status', 'Draft restored.');
+    }
+}

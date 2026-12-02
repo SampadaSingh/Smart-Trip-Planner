@@ -17,6 +17,6 @@ export function routePoint(place) {
         id: place.id === undefined ? undefined : place.record_type ? placeKey(place) : `location:${place.id}`,
         record_type: place.record_type || 'location',
         name: place.label || place.name,
-        latitude: Number(place.latitude), longitude: Number(place.longitude),
+        latitude: place.latitude == null ? null : Number(place.latitude), longitude: place.longitude == null ? null : Number(place.longitude),
     };
 }

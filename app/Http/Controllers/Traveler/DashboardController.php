@@ -16,6 +16,7 @@ class DashboardController extends Controller
         $trips = $request->user()->trips();
 
         return view('traveler.dashboard', [
+            'draftTrips' => (clone $trips)->where('status', 'draft')->latest('updated_at')->limit(5)->get(),
             'upcomingTrips' => (clone $trips)
                 ->where('status', 'planned')
                 ->whereDate('start_date', '>=', today())
