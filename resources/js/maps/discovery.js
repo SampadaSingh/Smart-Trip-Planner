@@ -36,6 +36,8 @@ export function initializeDiscovery(root, manager) {
     let currentBounds;
     let nearbyCenter;
     let nearbyRadius;
+    let draggedRouteIndex = null;
+    let pointerRouteDrag = null;
     const fitPlaces = () => { suppressBoundsUntil = Date.now() + 1000; clearTimeout(boundsTimer); manager.fit(); };
     const filters = () => Object.fromEntries(new FormData(search));
     const error = (target, exception) => { target.textContent = exception.message || 'Unable to load this information. Try again.'; };
@@ -229,18 +231,54 @@ export function initializeDiscovery(root, manager) {
 
     function renderRouteStops() {
         routeStops?.replaceChildren();
+        manager.markers.setRoutePoints?.(routePoints);
         root.querySelectorAll('[data-route-count]').forEach((count) => { count.textContent = routePoints.length; });
         const empty = root.querySelector('[data-route-empty]');
         if (empty) empty.hidden = routePoints.length > 0;
         routePoints.forEach((point, index) => {
             const label = `${point.name}${point.record_type === 'source_place' ? ' · Imported/unreviewed' : ''} (${index === 0 ? 'Origin' : index === routePoints.length - 1 ? 'Destination' : 'Stop'}) `;
             const item = textElement('li', root.hasAttribute?.('data-planner-workspace') ? label : `${index + 1}. ${label}`);
+            item.draggable = !saving && !conflicted;
+            item.dataset.routeIndex = index;
+            item.classList.add('route-stop-item');
+            const handle = textElement('button', '⋮⋮', 'route-drag-handle');
+            handle.type = 'button'; handle.title = `Drag ${point.name} to reorder`; handle.setAttribute('aria-label', `Drag ${point.name} to reorder`);
+            item.append(handle);
+            on(item, 'dragstart', (event) => {
+                if (saving || conflicted) return;
+                draggedRouteIndex = index;
+                item.classList.add('is-dragging');
+                event.dataTransfer?.setData('text/plain', String(index));
+                if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+            });
+            on(item, 'dragover', (event) => {
+                if (draggedRouteIndex === null || draggedRouteIndex === index) return;
+                event.preventDefault();
+                if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+            });
+            on(item, 'drop', async (event) => {
+                event.preventDefault();
+                const from = draggedRouteIndex;
+                draggedRouteIndex = null;
+                if (from === null || from === index || from < 0 || from >= routePoints.length) return;
+                await reorderRoutePoints(from, index);
+            });
+            on(item, 'dragend', () => {
+                draggedRouteIndex = null;
+                item.classList.remove('is-dragging');
+            });
+            on(handle, 'pointerdown', (event) => {
+                if (saving || conflicted) return;
+                pointerRouteDrag = { index, x: event.clientX, y: event.clientY };
+                handle.setPointerCapture?.(event.pointerId);
+                event.preventDefault();
+            });
             const remove = textElement('button', 'Remove', 'text-link'); remove.type = 'button'; remove.disabled = saving || conflicted; remove.setAttribute('aria-label', `Remove ${point.name}`);
             on(remove, 'click', async () => {
                 if (trip) {
-                    const choice = tripChoices.find((stop) => `attraction:${stop.id}` === point.id);
+                    const choice = tripChoices.find((stop) => placeKey(stop) === point.id);
                     if (choice?.preference_type === 'must_visit') { routeStatus.textContent = 'This stop is mandatory. Change its priority on the trip page before removing it.'; return; }
-                    await saveChoices(tripChoices.filter((stop) => `attraction:${stop.id}` !== point.id)); return;
+                    await saveChoices(tripChoices.filter((stop) => placeKey(stop) !== point.id)); return;
                 }
                 routePoints.splice(index, 1); manager.route.clear(); streams.route.destroy(); renderRouteStops(); routeStatus.textContent = 'Stops changed. Calculate the updated road route.'; }); item.append(remove);
             if (trip) {
@@ -254,13 +292,38 @@ export function initializeDiscovery(root, manager) {
                         await saveChoices([...selectedChoices, ...tripChoices.filter((stop) => !stop.is_selected)]);
                     }); item.append(move);
                 }
-                const choice = tripChoices.find((stop) => `attraction:${stop.id}` === point.id);
+                const choice = tripChoices.find((stop) => placeKey(stop) === point.id);
                 if (choice && !choice.readiness.ready) item.append(textElement('small', 'Incomplete planning data · review on trip page', 'field-hint'));
                 if (choice?.preference_type === 'must_visit') item.append(textElement('small', 'Mandatory', 'field-hint'));
             }
             routeStops.append(item);
         });
     }
+
+    async function reorderRoutePoints(from, to) {
+        if (from === to || from < 0 || to < 0 || from >= routePoints.length || to >= routePoints.length) return;
+        const orderedPoints = [...routePoints];
+        const [moved] = orderedPoints.splice(from, 1);
+        orderedPoints.splice(to, 0, moved);
+        if (trip) {
+            const selectedById = new Map(tripChoices.filter((stop) => stop.is_selected).map((stop) => [placeKey(stop), stop]));
+            const orderedChoices = orderedPoints.map((routeStop) => selectedById.get(routeStop.id)).filter(Boolean);
+            await saveChoices([...orderedChoices, ...tripChoices.filter((stop) => !stop.is_selected)]);
+        } else {
+            routePoints = orderedPoints;
+            manager.route.clear(); streams.route.destroy(); renderRouteStops();
+            routeStatus.textContent = 'Stop order changed. Calculate the updated road route.';
+        }
+    }
+
+    on(root, 'pointerup', async (event) => {
+        if (!pointerRouteDrag) return;
+        const drag = pointerRouteDrag; pointerRouteDrag = null;
+        if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 8) return;
+        const target = document.elementFromPoint(event.clientX, event.clientY)?.closest?.('[data-route-index]');
+        if (target) await reorderRoutePoints(drag.index, Number(target.dataset.routeIndex));
+    });
+    on(root, 'pointercancel', () => { pointerRouteDrag = null; });
 
     on(search, 'submit', (event) => { event.preventDefault(); searchPlaces(); });
     on(search.elements.q, 'input', () => {
@@ -336,7 +399,7 @@ export function initializeDiscovery(root, manager) {
         try {
             const result = await streams.route.get(manager.config.routeUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }, body: JSON.stringify({ points: previewPoints.map(({ latitude, longitude, id }) => ({ latitude, longitude, ...(id === undefined ? {} : { id }) })), profile: new FormData(event.currentTarget).get('profile') }) });
             if (!result) return;
-            manager.route.show(result.data.geometry);
+            manager.route.show(result.data.geometry, previewPoints, result.data.waypoints);
             routeStatus.textContent = `${(result.data.distance_meters / 1000).toFixed(2)} km road distance · approximately ${Math.round(result.data.duration_seconds / 60)} minutes. Source: ${result.data.provider}, ${result.data.profile}. Retrieved ${result.data.retrieved_at}. No live traffic estimate.`;
         } catch (exception) { error(routeStatus, exception); }
     });

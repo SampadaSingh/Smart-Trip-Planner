@@ -79,6 +79,9 @@
     .location-results { @apply my-4 grid list-none gap-3 p-0; }
     .location-results button { @apply text-left break-words; }
     .route-stop-list { @apply my-4 grid list-none gap-3 p-0 text-sm break-words; }
+    .route-stop-item { @apply cursor-grab rounded-lg border border-transparent p-2 transition; }
+    .route-stop-item:hover { @apply border-line bg-ice; }
+    .route-stop-item.is-dragging { @apply cursor-grabbing opacity-50; }
     .route-summary { @apply mt-4 text-sm leading-6 break-words text-muted tabular-nums; }
     .place-facts { @apply mb-5 grid gap-4; }
     .place-facts > div { @apply grid gap-1 border-b border-line pb-3; }

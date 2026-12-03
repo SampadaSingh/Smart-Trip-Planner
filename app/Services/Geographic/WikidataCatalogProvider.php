@@ -2,9 +2,12 @@
 
 namespace App\Services\Geographic;
 
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
+use Throwable;
 
 class WikidataCatalogProvider
 {
@@ -49,11 +52,19 @@ SPARQL;
         $response = Http::withHeaders([
             'User-Agent' => 'SmartTripPlanner/1.0 (https://github.com/SampadaSingh/Smart-Trip-Planner; Nepal catalog import)',
             'Accept' => 'application/sparql-results+json',
-        ])->connectTimeout(10)->timeout(55)->get(self::ENDPOINT, [
-            'query' => self::QUERY,
-            'format' => 'json',
-            'timeout' => 45000,
-        ])->throw();
+        ])->connectTimeout(10)
+            ->timeout(55)
+            ->retry([1000, 3000], 0, function (Throwable $exception): bool {
+                return $exception instanceof ConnectionException
+                    || ($exception instanceof RequestException
+                        && in_array($exception->response->status(), [429, 500, 502, 503, 504], true));
+            })
+            ->asForm()
+            ->post(self::ENDPOINT, [
+                'query' => self::QUERY,
+                'format' => 'json',
+                'timeout' => 45000,
+            ])->throw();
 
         $bindings = $response->json('results.bindings');
         if (! is_array($bindings)) {

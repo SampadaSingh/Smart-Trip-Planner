@@ -17,7 +17,7 @@
             'days' => $itineraryDays->map(fn ($day) => ['date' => $day->itinerary_date, 'number' => $day->day_number])->all()] : null,
     ];
 @endphp
-<div class="planner-shell planner-discovery-first" data-discovery data-planner-workspace data-view="explore">
+<div class="planner-shell planner-discovery-first" data-discovery data-planner-workspace data-view="{{ request('view') === 'route' || request()->has('profile') ? 'route' : 'explore' }}">
     <nav class="planner-rail" aria-label="Workspace navigation">
         <a class="planner-logo" href="{{ route('landing') }}" aria-label="Smart Itinerary Planner home" title="Home"><x-planner-icon name="mountain" /></a>
         <div class="planner-rail-links">
@@ -32,8 +32,8 @@
         <div class="planner-top-actions"><span class="planner-live-label"><span></span>Your next adventure starts here</span><a class="planner-account-button" href="{{ $canRoute ? route('dashboard') : route('login') }}">{{ $canRoute ? 'My workspace' : 'Sign in to plan' }}<x-planner-icon name="arrow" /></a></div>
     </header>
     <nav class="planner-view-switch" aria-label="Workspace panels">
-        <button type="button" data-planner-view="explore" aria-pressed="true"><x-planner-icon name="search" />Explore</button>
-        <button type="button" data-planner-view="route" aria-pressed="false"><x-planner-icon name="route" />Saved choices / preview <span data-route-count>0</span></button>
+        <button type="button" data-planner-view="explore" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'false' : 'true' }}"><x-planner-icon name="search" />Explore</button>
+        <button type="button" data-planner-view="route" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'true' : 'false' }}"><x-planner-icon name="route" />Saved choices / preview <span data-route-count>0</span></button>
         <button type="button" data-planner-view="map" aria-pressed="false"><x-planner-icon />Map</button>
     </nav>
     <main class="planner-discovery" id="main-content" tabindex="-1">
@@ -91,7 +91,7 @@
         @if($canRoute)
             <div class="planner-route-empty" data-route-empty><div class="planner-route-sketch" aria-hidden="true"><span>A</span><i></i><span>B</span></div><h3>Make it your kind of trip</h3><p>Select a place on the map, then add it to your route. Saved draft stops keep your chosen order.</p></div>
             <ol data-route-stops class="route-stop-list planner-route-stops"></ol>
-            <form data-route-form class="planner-route-form"><div class="form-field"><label for="routing-profile">Travel by</label><select id="routing-profile" name="profile">@foreach(config('geographic.osrm.profiles', ['driving']) as $profile)<option value="{{ $profile }}">{{ ucfirst($profile) }}</option>@endforeach</select></div><button class="button button-primary" type="submit">Show road route<x-planner-icon name="arrow" /></button><button type="button" class="planner-clear-button" data-route-clear>Clear stops</button></form>
+            <form data-route-form class="planner-route-form"><div class="form-field"><label for="routing-profile">Travel by</label><select id="routing-profile" name="profile">@foreach(config('geographic.osrm.profiles', ['driving']) as $profile)<option value="{{ $profile }}" @selected(request('profile') === $profile)>{{ ucfirst($profile) }}</option>@endforeach</select></div><button class="button button-primary" type="submit">Show road route<x-planner-icon name="arrow" /></button><button type="button" class="planner-clear-button" data-route-clear>Clear stops</button></form>
             <p data-route-status class="route-summary" role="status">Add at least two stops to preview a route.</p>
             @if(!$selectedTrip)<details class="planner-location-tools"><summary><x-planner-icon name="plus" />Add an address or city</summary><form data-location-search><div class="form-field"><label for="address-query">Address or city in Nepal</label><input id="address-query" name="q" required minlength="3" maxlength="120" placeholder="Where would you like to go?"></div><button class="button button-outline button-small" type="submit">Find location</button></form><ul data-location-results class="location-results"></ul><button type="button" class="text-link" data-reverse-location>Identify map center</button><p data-location-status class="field-hint" role="status"></p></details>@else<p class="field-hint">Set trip start/end addresses and coordinates in trip settings.</p>@endif
         @else

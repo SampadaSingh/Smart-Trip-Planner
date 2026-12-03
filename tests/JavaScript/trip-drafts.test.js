@@ -75,3 +75,26 @@ test('source places cannot enter trip storage and duplicate attraction clicks do
     assert.match(selectors.get('[data-route-status]').textContent, /already selected/);
     assert.equal(requests.length, 0);
 }));
+
+test('search selection can add, reorder, route, and remove a saved stop', () => workspace(async ({ root, selectors, requests, selected, respond, manager }) => {
+    const added = { id: 3, attraction_id: 3, record_type: 'attraction', name: 'New place', latitude: 27.72, longitude: 85.32, is_selected: true, preference_type: 'preferred', readiness: { ready: true } };
+    let revision = 4;
+    respond(() => {
+        const request = requests.at(-1);
+        if (request.url === '/preview') return { ok: true, json: async () => ({ data: { geometry: {}, waypoints: [], distance_meters: 1500, duration_seconds: 600, provider: 'osrm', profile: 'driving', retrieved_at: 'now' } }) };
+        const stops = request.payload.stops.map((row) => ({ ...[...selected, added].find((stop) => stop.id === row.attraction_id), ...row }));
+        return { ok: true, json: async () => ({ input_revision: ++revision, stops }) };
+    });
+    root.listeners.get('map:select')({ detail: { place: added } });
+    await selectors.get('[data-selected-detail]').children.find((child) => child.textContent === 'Save trip stop').listeners.get('click')();
+    assert.equal(selectors.get('[data-route-stops]').children.length, 3);
+    assert.deepEqual(requests[0].payload.stops.map((stop) => stop.attraction_id), [1, 2, 3]);
+    await selectors.get('[data-route-stops]').children[2].children.find((child) => child.textContent === 'Move up').listeners.get('click')();
+    assert.deepEqual(requests[1].payload.stops.map((stop) => stop.attraction_id), [1, 3, 2]);
+    await selectors.get('[data-route-form]').listeners.get('submit')({ preventDefault() {}, currentTarget: {} });
+    assert.deepEqual(requests[2].payload.points.slice(1, 4).map((point) => point.id), ['attraction:1', 'attraction:3', 'attraction:2']);
+    assert.equal(requests[2].payload.profile, 'driving');
+    await selectors.get('[data-route-stops]').children[1].children.find((child) => child.textContent === 'Remove').listeners.get('click')();
+    assert.deepEqual(requests[3].payload.stops.map((stop) => stop.attraction_id), [1, 2]);
+    assert.equal(selectors.get('[data-route-stops]').children.length, 2);
+}));

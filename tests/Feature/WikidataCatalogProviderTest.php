@@ -105,6 +105,7 @@ class WikidataCatalogProviderTest extends TestCase
         $this->assertSame($snapshot, app(WikidataCatalogProvider::class)->snapshot());
         Http::assertSentCount(1);
         Http::assertSent(fn ($request) => str_contains($request->url(), 'query.wikidata.org/sparql')
+            && $request->method() === 'POST'
             && str_contains($request->header('User-Agent')[0], 'SmartTripPlanner/1.0'));
     }
 

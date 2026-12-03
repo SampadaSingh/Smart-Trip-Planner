@@ -2,6 +2,13 @@
 
 Last updated: **2026-12-03 (Asia/Kathmandu)**.
 
+## Road preview regression repair (2026-12-03)
+
+- Root cause: numbered route markers were placed in a Leaflet `layerGroup`, but map startup called `getBounds()` on that group. `layerGroup` has no bounds API, so map initialization stopped before discovery attached search, selection, add, and route form handlers. The unhandled form submitted a GET to `/explore?profile=driving`, which reopened the default Explore view. Switched the route overlay to `featureGroup` and corrected its module import for direct JavaScript tests.
+- The planner now restores the route panel when opened with `view=route` or the prior `profile` query parameter, selects the requested configured profile, and keeps the Explore tab available for searching and adding places. Numbered markers remain above clustered catalog pins. The existing trip selection and saved choices flow still uses the trip ID and revisioned stop endpoint.
+- Verified 32 JavaScript tests, including marker bounds/startup, search request behavior, add → reorder → route → remove, saved order and stale revision handling, road geometry, and itinerary optimization tests. The 20-test geographic PHP suite passed with 242 assertions. Vite production build and `git diff --check` passed. The configured OSRM profile list currently contains only `driving`; another transport profile cannot be exercised without a supported provider dataset. These checks use fakes and do not certify live road availability or a full browser session.
+- Changed for this repair: `resources/js/maps/markers.js`, `resources/views/geographic/planner.blade.php`, `resources/css/planner.css`, `tests/JavaScript/geographic.test.js`, `tests/JavaScript/trip-drafts.test.js`, and this document. The earlier pending route renderer and discovery changes were retained.
+
 ## Road transport choices (2026-12-03)
 
 - Added private car (own vehicle), public bus and hired car as active road choices. The trip editor shows which choices have no reviewed fare on file; the account preference selector offers the same modes. Drafts can retain several choices, while itinerary generation still requires exactly one.
