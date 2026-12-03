@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use App\Jobs\GenerateItinerary;
 use App\Models\GenerationRun;
+use App\Models\InterestTag;
 use App\Models\Trip;
 use App\Services\Planning\ItineraryGenerationRuns;
 use App\Services\Planning\ItineraryGenerator;
+use App\Services\Planning\ItineraryInput;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
@@ -97,6 +99,13 @@ class ItineraryGenerationTest extends TestCase
         $version = $this->versionAfterWork($run);
         $this->assertDatabaseHas('expense_estimates', ['itinerary_version_id' => $version->id, 'total_cost' => 60]);
         $this->assertDatabaseCount('itinerary_days', 2);
+        $stop = DB::table('itinerary_stops')->where('stop_type', 'attraction')->first();
+        DB::table('itinerary_stops')->where('id', $stop->id)->update(['status' => 'completed']);
+        $this->get(route('traveler.itineraries.show', [$trip, $version->id]))
+            ->assertSee('Day 1')->assertSee('Day 2')->assertSee('Dec 11, 2026')
+            ->assertSee('Visited')->assertSee('Explore Attractions')
+            ->assertSee('Road geometry was not saved')->assertSee('data-itinerary-panel="map"', false)
+            ->assertSee('--day-color: #8054b3', false);
     }
 
     public function test_provider_retries_are_bounded_and_manual_retry_can_succeed(): void
@@ -112,7 +121,7 @@ class ItineraryGenerationTest extends TestCase
         Cache::flush();
         Http::swap(new Factory);
         Http::preventStrayRequests();
-        Http::fake([self::MATRIX => Http::sequence()->pushStatus(503)->pushStatus(503)->pushStatus(503)->push(ItineraryFixture::matrix(2))]);
+        Http::fake([self::MATRIX => Http::sequence()->pushStatus(503)->pushStatus(503)->pushStatus(503)->push(ItineraryFixture::matrix(4))]);
         $run = $this->requestRun($trip);
         $this->work();
         $this->assertSame('queued', $run->fresh()->status);
@@ -240,6 +249,78 @@ class ItineraryGenerationTest extends TestCase
         $service->complete($abandoned, ['status' => 'failed', 'diagnostics' => []]);
         $this->assertSame($replacement->attempt_token, $run->fresh()->attempt_token);
         $this->assertSame('running', $run->fresh()->status);
+    }
+
+    public function test_initial_generation_discovers_reviewed_attractions_without_manual_stops_and_captures_preferences(): void
+    {
+        $catalog = ItineraryFixture::catalog();
+        $this->actingAs(ItineraryFixture::traveler());
+        $trip = $this->createTrip($catalog, ['budget_amount' => '2000.00', 'travel_pace' => 'relaxed',
+            'interests' => [['tag_id' => $catalog['places'][0]->tags->first()->id, 'weight' => '0.8']]]);
+        $this->matrix();
+
+        $run = $this->requestRun($trip);
+        $version = $this->versionAfterWork($run);
+
+        $this->assertSame([], $trip->attractions()->pluck('attractions.id')->all());
+        $input = $run->input_snapshot;
+        $this->assertCount(3, $input['attractions']);
+        $this->assertSame(200000, $input['budget_minor']);
+        $this->assertSame(2, $input['travelers']);
+        $this->assertSame('relaxed', $input['pace']);
+        $this->assertSame('driving', $input['mode']['profile']);
+        $this->assertEquals(0.8, array_values($input['interests'])[0]);
+        $this->assertSame('08:00', $input['days']['2026-12-10']['start']);
+        $this->assertSame('16:00', $input['days']['2026-12-10']['end']);
+        $this->assertSame('27.6900000', $input['points']['start']['latitude']);
+        $this->get(route('traveler.itineraries.show', [$trip, $version->id]))->assertSee('Day 1')->assertSee('Fixture Museum (synthetic)');
+        $this->assertLessThanOrEqual(2000, (float) $version->total_estimated_cost);
+        $this->assertLessThanOrEqual(3, DB::table('itinerary_stops')->where('stop_type', 'attraction')->count());
+    }
+
+    public function test_reference_constraints_report_unresolved_start_missing_catalog_and_large_taxi_party_without_fabricating_a_plan(): void
+    {
+        $catalog = ItineraryFixture::catalog();
+        $this->actingAs(ItineraryFixture::traveler());
+        $trip = $this->createTrip($catalog, ['start_date' => '2026-12-09', 'end_date' => '2026-12-11',
+            'traveler_count' => 5, 'budget_amount' => '30000.00', 'start_latitude' => null, 'start_longitude' => null]);
+        $this->post(route('traveler.itineraries.store', $trip), $this->submission($trip, (string) Str::uuid()))
+            ->assertSessionHasErrors('generation');
+        $this->assertDatabaseCount('generation_runs', 0);
+        // Change only this isolated fixture, never the saved reference trip.
+        $trip->update(['start_latitude' => '27.69', 'start_longitude' => '85.29']);
+        $this->matrix();
+        $run = $this->requestRun($trip);
+        $this->work();
+        $this->assertSame('infeasible', $run->fresh()->status);
+        $this->get(route('traveler.itineraries.run', [$trip, $run]))->assertSee('no usable reviewed fare')->assertSee('at most four travelers');
+        foreach ($catalog['places'] as $place) {
+            $place->update(['hours_status' => 'unknown']);
+        }
+        $missing = $this->requestRun($trip);
+        $this->work();
+        $this->get(route('traveler.itineraries.run', [$trip, $missing]))->assertSee('No suitable reviewed attraction')->assertSee('structured hours');
+        $this->assertDatabaseCount('itinerary_versions', 0);
+    }
+
+    public function test_changing_interests_changes_the_automatic_attraction_ranking(): void
+    {
+        $catalog = ItineraryFixture::catalog();
+        $this->actingAs(ItineraryFixture::traveler());
+        $culture = $catalog['places'][0]->tags->first()->id;
+        $nature = InterestTag::create(['name' => 'Fixture nature', 'slug' => 'fixture-nature', 'is_active' => true]);
+        $catalog['places'][1]->tags()->sync([$nature->id => ['weight' => 1]]);
+        $cultureTrip = $this->createTrip($catalog, ['budget_amount' => '2000', 'interests' => [['tag_id' => $culture, 'weight' => 1]]]);
+        $natureTrip = $this->createTrip($catalog, ['budget_amount' => '2000', 'interests' => [['tag_id' => $nature->id, 'weight' => 1]]]);
+        $inputs = app(ItineraryInput::class);
+        $generator = app(ItineraryGenerator::class);
+
+        $cultureInput = $inputs->capture($cultureTrip);
+        $natureInput = $inputs->capture($natureTrip);
+
+        $this->assertSame('place-'.$catalog['places'][0]->id, $generator->rankCandidates($cultureInput['attractions'], $cultureInput)['ranked'][0]['id']);
+        $this->assertSame('place-'.$catalog['places'][1]->id, $generator->rankCandidates($natureInput['attractions'], $natureInput)['ranked'][0]['id']);
+        Http::assertNothingSent();
     }
 
     private function draft(array $overrides = []): array

@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Traveler;
 
 use App\Http\Controllers\Controller;
+use App\Models\Attraction;
 use App\Models\GenerationRun;
 use App\Models\Trip;
+use App\Services\Geographic\GeographicCatalogService;
 use App\Services\Planning\ItineraryGenerationRuns;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -85,9 +87,14 @@ class ItineraryController extends Controller
             return $local?->format($local->toDateString() === $date ? 'H:i' : 'M j, H:i') ?? '—';
         };
         $describe = fn (array $issue) => $this->describe($issue, $run?->input_snapshot ?? []);
+        $attractions = Attraction::with(['category', 'destination'])->whereIn('id', $stops->flatten(1)->pluck('attraction_id')->filter())->get()->keyBy('id');
+        $destinationIds = $trip->destinations()->pluck('destinations.id')->push($trip->destination_id)->filter();
+        $explore = $version === null ? collect() : app(GeographicCatalogService::class)->query([])
+            ->whereIn('destination_id', $destinationIds)->orderByDesc('quality_score')->orderBy('id')->limit(100)->get();
+        $presentation = $version === null ? [] : json_decode($version->algorithm_summary_json ?? '{}', true);
 
         return view('traveler.trips.itinerary', compact('trip', 'run', 'version', 'active', 'latest',
-            'days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'describe'));
+            'days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'describe', 'attractions', 'explore', 'presentation'));
     }
 
     private function versionQuery(Trip $trip)
@@ -105,7 +112,7 @@ class ItineraryController extends Controller
             'optional_budget' => 'The visit was left out by the admission-budget selection.',
             'reserve_exceeds_budget' => 'Mandatory admission and the minimum priced travel reserve exceed the budget.',
             'unknown_cost' => isset($issue['from'])
-                ? 'This road leg has no usable reviewed fare for the itinerary date and party.'
+                ? 'This road leg has no usable reviewed fare for the itinerary date and party. Per-vehicle estimates currently support at most four travelers; larger parties need a reviewed supported fare.'
                 : 'A required cost could not be established.',
             'required_destination' => 'The itinerary could not cover this destination.',
             'opening_window' => 'The visit did not fit a reviewed opening interval.',

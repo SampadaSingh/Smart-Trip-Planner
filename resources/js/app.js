@@ -2,9 +2,11 @@ import { initializeTripEditors } from './trip-editor';
 import { initializeCatalogEditors } from './catalog-editor';
 import { initializeNavigation } from './navigation';
 import { initializePlannerWorkspace } from './planner-workspace';
+import { initializeTripLocations } from './trip-locations.js';
 
 initializeNavigation();
 initializeTripEditors();
+initializeTripLocations();
 initializeCatalogEditors();
 initializePlannerWorkspace(document.querySelector('[data-planner-workspace]'));
 

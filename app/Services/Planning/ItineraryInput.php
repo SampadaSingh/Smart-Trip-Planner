@@ -44,7 +44,7 @@ final class ItineraryInput
         $this->require(in_array($trip->trip_type, ['city', 'intercity'], true), 'Choose a city or intercity road trip to generate an itinerary.');
         $this->require($trip->budget_amount !== null, 'Enter a trip budget in trip settings.');
         $this->require(array_key_exists($trip->budget_currency ?? '', config('travel.currencies')), 'Choose a supported budget currency.');
-        $this->require($trip->start_latitude !== null && $trip->start_longitude !== null, 'Set the route start coordinates in trip settings.');
+        $this->require($trip->start_latitude !== null && $trip->start_longitude !== null, 'Search for your starting location in trip settings and select a result.');
         $this->require($trip->route_type === 'return_to_start' || $trip->end_latitude !== null || blank($trip->end_location_text),
             'Set coordinates for the named end location or clear it to leave the route open.');
         $this->require($trip->timezone && in_array($trip->timezone, timezone_identifiers_list(), true), 'Choose a supported trip timezone.');
@@ -85,8 +85,6 @@ final class ItineraryInput
             $points[$endpoint] = $this->point($trip->end_location_text ?: 'Trip end', $trip->end_latitude, $trip->end_longitude);
         }
         $choices = $trip->attractions->sortBy('id');
-        $this->require($choices->contains(fn ($place) => $place->pivot->is_selected && $place->pivot->preference_type !== 'excluded'),
-            'Select at least one attraction before generating.');
         $budget = $this->factory->partyCost($trip->budget_amount, $trip->budget_currency, $trip->budget_currency, 1);
         $this->require($budget <= 100_000_000, 'Generation supports budgets up to 1,000,000 in the selected currency.');
         $attractions = [];
@@ -97,13 +95,56 @@ final class ItineraryInput
                 $points[$key] = $this->point($place->name, $place->latitude, $place->longitude, $attractions[$key]['destination']);
             }
         }
+        $interests = $trip->interests->filter(fn ($tag) => $tag->is_active && $tag->pivot->importance_weight !== null)
+            ->mapWithKeys(fn ($tag) => ['tag-'.$tag->id => (float) $tag->pivot->importance_weight])->sortKeys()->all();
+        $catalogSummary = [];
+        $automatic = [];
+        // Bound the catalog pool fairly across destinations before ranking. Explicit choices are never silently removed.
+        $quota = max(1, intdiv(max(0, 60 - count($attractions)), count($destinations)));
+        foreach (array_keys($destinations) as $destination) {
+            $pool = Attraction::with(['destination', 'category', 'tags', 'weeklyHours', 'dateExceptions'])
+                ->where('destination_id', substr($destination, 7))->where('is_active', true)
+                ->whereNotIn('id', $choices->modelKeys())->orderByDesc('quality_score')->orderBy('id')->limit($quota)->get();
+            $catalogSummary[$destination] = ['inspected' => $pool->count(), 'ready' => 0, 'missing' => []];
+            foreach ($pool as $place) {
+                $candidate = $this->attraction($place, $trip, $destinations, $from, $end->modify('+2 days'));
+                if ($candidate['issues']) {
+                    $catalogSummary[$destination]['missing'] = array_values(array_unique(array_merge($catalogSummary[$destination]['missing'], $candidate['issues'])));
+                } else {
+                    $automatic['place-'.$place->id] = $candidate;
+                    $catalogSummary[$destination]['ready']++;
+                }
+            }
+        }
+        $max = (int) config('geographic.max_matrix_points');
+        $slots = max(0, $max - count($points) - min(count($days) - 1, count($destinations)));
+        $ranking = app(ItineraryGenerator::class)->rankCandidates($automatic, ['interests' => $interests, 'budget_minor' => $budget, 'environment' => $preference]);
+        $ranked = array_column($ranking['ranked'] ?? [], 'id');
+        $chosen = [];
+        // Preserve an opportunity to visit every destination, then fill remaining matrix capacity by score.
+        foreach (array_keys($destinations) as $destination) {
+            if (collect($attractions)->contains(fn ($place) => ! $place['issues'] && $place['destination'] === $destination)) {
+                continue;
+            }
+            foreach ($ranked as $id) {
+                if ($automatic[$id]['destination'] === $destination) {
+                    $chosen[] = $id;
+                    break;
+                }
+            }
+        }
+        $chosen = array_slice(array_values(array_unique(array_merge($chosen, $ranked))), 0, $slots);
+        foreach ($chosen as $id) {
+            $attractions[$id] = $automatic[$id];
+            $place = $automatic[$id];
+            // Coordinates are captured with each automatic candidate, never inferred from the destination.
+            $points[$id] = $place['point'];
+        }
         // The generator adds at most one overnight routing point per destination.
         $max = (int) config('geographic.max_matrix_points');
         $this->require(count($points) + min(count($days) - 1, count($destinations)) <= $max,
             "The road matrix supports {$max} locations including trip endpoints and overnight bases. Select fewer attractions or split the trip.");
         $mode = $modes->first();
-        $interests = $trip->interests->filter(fn ($tag) => $tag->is_active && $tag->pivot->importance_weight !== null)
-            ->mapWithKeys(fn ($tag) => ['tag-'.$tag->id => (float) $tag->pivot->importance_weight])->sortKeys()->all();
 
         return [
             'revision' => $trip->input_revision, 'timezone' => $trip->timezone,
@@ -111,6 +152,7 @@ final class ItineraryInput
             'currency' => $trip->budget_currency, 'budget_minor' => $budget, 'budget_flexibility' => $trip->budget_flexibility,
             'travelers' => (int) $trip->traveler_count, 'pace' => $trip->travel_pace, 'environment' => $preference,
             'endpoint' => $endpoint, 'points' => $points, 'attractions' => $attractions, 'interests' => $interests,
+            'catalog_summary' => $catalogSummary,
             'mode' => ['id' => $mode->id, 'label' => $mode->name, 'profile' => $mode->routing_profile],
             'rates' => $rates->map(fn ($rate) => [
                 'id' => $rate->id, 'destination' => $rate->destination_id === null ? null : 'region-'.$rate->destination_id,
@@ -124,11 +166,11 @@ final class ItineraryInput
 
     private function attraction(Attraction $place, Trip $trip, array $destinations, DateTimeImmutable $from, DateTimeImmutable $until): array
     {
-        $priority = $place->pivot->preference_type;
+        $priority = $place->pivot?->preference_type ?? 'preferred';
         $destination = 'region-'.$place->destination_id;
         $issues = match (true) {
             $priority === 'excluded' => ['Excluded in the trip settings.'],
-            ! $place->pivot->is_selected => ['Saved as a preference only.'],
+            $place->pivot !== null && ! $place->pivot->is_selected => ['Saved as a preference only.'],
             ! isset($destinations[$destination]) => ['The attraction is outside the selected trip destinations.'],
             default => array_column($this->readiness->check($place)['missing'], 'message'),
         };
@@ -149,7 +191,8 @@ final class ItineraryInput
 
         return [
             'id' => $place->id, 'label' => $place->name, 'destination' => $destination, 'priority' => $priority,
-            'stop_order' => $place->pivot->stop_order, 'issues' => $issues,
+            'stop_order' => $place->pivot?->stop_order, 'issues' => $issues,
+            'point' => $issues ? null : $this->point($place->name, $place->latitude, $place->longitude, $destination),
             'cost_minor' => $cost, 'fee' => $place->entrance_fee, 'fee_basis' => $place->fee_basis,
             'fee_currency' => $place->fee_currency, 'fee_source' => $place->fee_source_notes,
             'hours' => $issues ? null : $this->factory->openingHours($place, $from, $until),

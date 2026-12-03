@@ -46,6 +46,8 @@ class GeographicCatalogService
             'category' => $place->category?->name, 'category_slug' => $place->category?->slug,
             'destination' => $place->destination?->name, 'subcategory' => $place->subcategory,
             'address' => $place->address, 'opening_hours' => $place->opening_hours,
+            'description' => $place->description, 'image_url' => $place->image_path ? asset($place->image_path) : null,
+            'estimated_visit_minutes' => $place->estimated_visit_minutes,
             'coordinate_source' => $place->coordinate_source,
             'source_provider' => $place->source_provider, 'verification_status' => $place->verification_status,
             'last_synced_at' => $place->last_synced_at?->toIso8601String(),

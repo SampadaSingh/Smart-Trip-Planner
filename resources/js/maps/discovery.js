@@ -49,6 +49,9 @@ export function initializeDiscovery(root, manager) {
         details.classList?.add?.('has-selection');
         if (root.hasAttribute?.('data-planner-workspace') && focus) root.dispatchEvent(new CustomEvent('planner:show-map'));
         details.append(textElement('p', [place.destination, place.address].filter(Boolean).join(' · ')));
+        if (place.description) details.append(textElement('p', place.description));
+        if (place.opening_hours) details.append(textElement('p', `Opening hours: ${place.opening_hours}`));
+        if (place.estimated_visit_minutes) details.append(textElement('p', `${place.estimated_visit_minutes} min visit`));
         details.append(textElement('p', place.record_type === 'source_place' ? 'Imported source · Unreviewed. Saving requires promotion to an attraction.' : 'Attraction catalog · See review status below.', 'field-hint'));
         if (place.distance_meters !== null && place.distance_meters !== undefined) details.append(textElement('p', `${(place.distance_meters / 1000).toFixed(2)} km straight-line distance`, 'field-hint'));
         const coordinateLabel = { osm_point: 'OSM point; not a verified entrance', osm_node: 'OSM point; not a verified entrance', osm_center: 'representative map center', osm_bbox_midpoint: 'approximate source bounding-box midpoint', administrator: 'administrator supplied coordinates' }[place.coordinate_source] || 'unverified coordinates';
@@ -74,6 +77,8 @@ export function initializeDiscovery(root, manager) {
             copy.append(textElement('small', place.record_type === 'source_place' ? 'Imported · Unreviewed' : 'Attraction catalog'));
             const heading = textElement('h2', ''); const link = textElement('a', place.name); link.href = place.url; heading.append(link); copy.append(heading);
             copy.append(textElement('p', place.destination || ''));
+            if (place.description) copy.append(textElement('p', place.description.slice(0, 180)));
+            if (place.image_url) { const image = document.createElement('img'); image.src = place.image_url; image.alt = place.name; image.loading = 'lazy'; image.className = 'itinerary-photo'; copy.append(image); }
             if (place.distance_meters !== null && place.distance_meters !== undefined) copy.append(textElement('p', `${(place.distance_meters / 1000).toFixed(2)} km straight-line distance`, 'field-hint'));
             const button = textElement('button', 'Show on map ↗', 'text-link'); button.type = 'button'; button.dataset.selectPlace = placeKey(place); copy.append(button); article.append(symbol, copy); list.append(article);
         }
@@ -162,7 +167,7 @@ export function initializeDiscovery(root, manager) {
             tripChoices = result.stops;
             routePoints = tripChoices.filter((stop) => stop.is_selected).map(routePoint);
             manager.route.clear(); streams.route.destroy(); renderRouteStops();
-            routeStatus.textContent = 'Trip stops saved. Road preview is separate from an itinerary.';
+            routeStatus.textContent = 'Attraction preferences saved. Open the trip and generate a new proposal to validate scheduling, road travel and costs.';
             return true;
         } catch (exception) {
             error(routeStatus, exception);
@@ -256,7 +261,9 @@ export function initializeDiscovery(root, manager) {
         } catch (exception) { error(status, exception); }
     }
     on(root.querySelector('[data-search-nearby]'), 'click', () => searchNearby());
-    const onMove = () => { clearTimeout(boundsTimer); if (Date.now() < suppressBoundsUntil) return; boundsTimer = setTimeout(() => { if (!destroyed) searchBounds(); }, 500); };
+    // Viewport movement must not replace a selected destination's results or trigger provider traffic.
+    // Searching the visible map remains an explicit 'Search this area' action.
+    const onMove = () => { clearTimeout(boundsTimer); };
     manager.map.on('moveend', onMove);
     const locationStatus = root.querySelector('[data-location-status]');
     const locationResults = root.querySelector('[data-location-results]');

@@ -50,7 +50,7 @@ test('a selected place stays in a truncated marker set without exceeding the mar
     assert.deepEqual(markerPlacesWithSelection(rows,rows[0],250),rows);
 });
 
-test('explicit catalog and nearby actions cancel an older queued viewport refresh', async () => {
+test('map movement makes no requests while explicit catalog and nearby searches remain available', async () => {
     class ElementDouble {
         constructor() { this.listeners=new Map(); this.children=[]; this.dataset={}; this.classList={toggle(){}}; this.textContent=''; }
         addEventListener(name,callback) { this.listeners.set(name,callback); }
@@ -82,7 +82,7 @@ test('explicit catalog and nearby actions cancel an older queued viewport refres
         discovery=initializeDiscovery(root,manager);
         for (const action of ['search','nearby']) {
             mapListeners.get('moveend')();
-            assert.equal(timers.size,1);
+            assert.equal(timers.size,0, 'panning cannot trigger an unsolicited viewport request');
             if (action==='search') search.listeners.get('submit')({preventDefault(){}});
             else selectors.get('[data-search-nearby]').listeners.get('click')();
             assert.equal(timers.size,0,'explicit action must discard older pending map work before its response');

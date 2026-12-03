@@ -40,8 +40,13 @@ class GeographicController extends Controller
         $draftTrips = $request->user()?->is_active && $request->user()?->hasRole('traveler')
             ? $request->user()->trips()->where('status', 'draft')->latest('updated_at')->get(['id', 'title']) : collect();
         $tripSelection = $selectedTrip ? app(TripDraftService::class)->selection($selectedTrip) : null;
-        $sourceCatalog = $request->input('catalog', 'sources') === 'sources';
-        $places = ($sourceCatalog ? $sources->query($request->validated()) : $catalog->query($request->validated()))
+        $sourceCatalog = $request->input('catalog', 'attractions') === 'sources';
+        $filters = $request->validated();
+        if ($selectedTrip && ! $sourceCatalog && ! $request->filled('destination_id')) {
+            $filters['destination_id'] = $selectedTrip->destinations()->value('destinations.id') ?? $selectedTrip->destination_id;
+            $request->merge(['destination_id' => $filters['destination_id']]);
+        }
+        $places = ($sourceCatalog ? $sources->query($filters) : $catalog->query($filters))
             ->orderBy('name')->orderBy('id')->simplePaginate(config('geographic.page_size', 25))->withQueryString();
 
         return view('geographic.planner', [

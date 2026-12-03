@@ -65,16 +65,18 @@
         </section>
     @endif
     @if($version)
-        <section class="dashboard-section">
+        <section class="dashboard-section itinerary-estimate">
             <h2>Trip estimate</h2>
             <p class="mt-2 text-lg font-semibold">{{ $version->currency }} {{ number_format((float) $version->total_estimated_cost, 2) }}</p>
             <p class="mt-2">{{ $version->total_distance_km }} km by road · {{ $version->total_travel_minutes }} min travel</p>
             @if($totals->isNotEmpty())
+                <details><summary class="text-link">Estimate breakdown</summary>
                 <dl class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     @foreach($totals as $category => $total)
                         <div class="rounded-lg border border-slate-200 p-3"><dt>{{ $categories[$category] ?? ucfirst(str_replace('_', ' ', $category)) }}</dt><dd class="font-semibold">{{ $version->currency }} {{ number_format($total, 2) }}</dd></div>
                     @endforeach
                 </dl>
+                </details>
             @endif
             @can('update', $trip)
                 @if($version->status === 'draft' && $run?->status === 'succeeded' && ! $stale)
@@ -87,31 +89,7 @@
                 @endif
             @endcan
         </section>
-        <div class="mt-6 space-y-6">
-            @foreach($days as $day)
-                <section class="dashboard-section">
-                    <h2>Day {{ $day->day_number }} · {{ Carbon\CarbonImmutable::parse($day->itinerary_date)->format('D, M j') }}</h2>
-                    <p class="mt-2 font-semibold">{{ $day->title }}</p>
-                    <p class="field-hint">{{ substr($day->start_time ?? '', 0, 5) }}–{{ substr($day->end_time ?? '', 0, 5) }} · {{ $version->currency }} {{ number_format((float) $day->estimated_cost, 2) }}</p>
-                    <ol class="mt-4 divide-y divide-slate-200">
-                        @foreach($stops->get($day->id, []) as $stop)
-                            <li class="grid gap-1 py-3 sm:grid-cols-[9rem_1fr]">
-                                <span class="field-hint">{{ $time($stop->planned_arrival, $day->itinerary_date) }}@if($stop->planned_departure !== $stop->planned_arrival)–{{ $time($stop->planned_departure, $day->itinerary_date) }}@endif</span>
-                                <span>{{ $stop->title_override ?? ucfirst($stop->stop_type) }}@if($stop->stop_type === 'attraction' && ! $stop->is_optional) <span class="field-hint">· Mandatory</span>@endif</span>
-                            </li>
-                        @endforeach
-                    </ol>
-                    @if($routes->has($day->id))
-                        <h3 class="mt-4 font-semibold">Road route</h3>
-                        <ul class="mt-2 space-y-2">
-                            @foreach($routes[$day->id] as $leg)
-                                <li>{{ $leg->origin }} → {{ $leg->target }} <span class="field-hint">· {{ $leg->distance_km }} km · {{ $leg->duration_minutes }} min · {{ $version->currency }} {{ number_format((float) $leg->estimated_cost, 2) }}</span></li>
-                            @endforeach
-                        </ul>
-                    @endif
-                </section>
-            @endforeach
-        </div>
+        @include('traveler.trips.itinerary-workspace')
         @if($estimates->isNotEmpty())
             <details class="dashboard-section mt-6">
                 <summary class="cursor-pointer font-semibold">Itemized costs and sources</summary>
