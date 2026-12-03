@@ -49,10 +49,18 @@ export function initializeDiscovery(root, manager) {
         details.classList?.add?.('has-selection');
         if (root.hasAttribute?.('data-planner-workspace') && focus) root.dispatchEvent(new CustomEvent('planner:show-map'));
         details.append(textElement('p', [place.destination, place.address].filter(Boolean).join(' · ')));
-        if (place.description) details.append(textElement('p', place.description));
-        if (place.opening_hours) details.append(textElement('p', `Opening hours: ${place.opening_hours}`));
-        if (place.estimated_visit_minutes) details.append(textElement('p', `${place.estimated_visit_minutes} min visit`));
-        details.append(textElement('p', place.record_type === 'source_place' ? 'Imported source · Unreviewed. Saving requires promotion to an attraction.' : 'Attraction catalog · See review status below.', 'field-hint'));
+        if (place.description) {
+            details.append(textElement('p', place.description));
+        } else if (place.fact_summary) {
+            details.append(textElement('p', `Fact summary: ${place.fact_summary}`, 'field-hint'));
+        }
+        if (place.opening_hours) details.append(textElement('p', `Opening hours: ${place.opening_hours}${place.hours_status === 'reviewed' ? ' (reviewed)' : ' (raw OSM, unverified)'}`));
+        if (place.estimated_visit_minutes) details.append(textElement('p', `${place.estimated_visit_minutes} min visit${place.duration_is_estimated ? ' (estimated)' : ''}`));
+        if (place.entrance_fee !== null && place.entrance_fee !== undefined) {
+            details.append(textElement('p', `Entry fee: ${place.entrance_fee} ${place.fee_currency || 'NPR'}`));
+        }
+        if (place.image_attribution) details.append(textElement('p', `Photo: ${place.image_attribution}`, 'field-hint'));
+        details.append(textElement('p', place.record_type === 'source_place' ? 'Imported source · Unreviewed. Saving requires promotion to an attraction.' : `Attraction catalog · Quality ${place.quality_score ?? 0}% · ${place.last_verified_at ? 'Last verified ' + place.last_verified_at.slice(0, 10) : 'Unverified'}`, 'field-hint'));
         if (place.distance_meters !== null && place.distance_meters !== undefined) details.append(textElement('p', `${(place.distance_meters / 1000).toFixed(2)} km straight-line distance`, 'field-hint'));
         const coordinateLabel = { osm_point: 'OSM point; not a verified entrance', osm_node: 'OSM point; not a verified entrance', osm_center: 'representative map center', osm_bbox_midpoint: 'approximate source bounding-box midpoint', administrator: 'administrator supplied coordinates' }[place.coordinate_source] || 'unverified coordinates';
         details.append(textElement('p', `Location: ${coordinateLabel}. Review: ${(place.verification_status || 'unverified').replaceAll('_', ' ')}.`, 'field-hint'));
@@ -74,11 +82,21 @@ export function initializeDiscovery(root, manager) {
             const copy = textElement('div', '', 'planner-place-copy');
             const symbol = textElement('span', '⌖', 'planner-place-symbol'); symbol.setAttribute('aria-hidden', 'true');
             copy.append(textElement('span', place.category || 'Place', 'eyebrow'));
-            copy.append(textElement('small', place.record_type === 'source_place' ? 'Imported · Unreviewed' : 'Attraction catalog'));
+            copy.append(textElement('small', place.record_type === 'source_place' ? 'Imported · Unreviewed' : `${(place.readiness_status || 'draft').replaceAll('_', ' ')} · Quality ${place.quality_score ?? 0}%`));
             const heading = textElement('h2', ''); const link = textElement('a', place.name); link.href = place.url; heading.append(link); copy.append(heading);
-            copy.append(textElement('p', place.destination || ''));
-            if (place.description) copy.append(textElement('p', place.description.slice(0, 180)));
-            if (place.image_url) { const image = document.createElement('img'); image.src = place.image_url; image.alt = place.name; image.loading = 'lazy'; image.className = 'itinerary-photo'; copy.append(image); }
+            copy.append(textElement('p', `${place.destination || ''}${place.last_verified_at ? ' · Verified ' + place.last_verified_at.slice(0, 10) : ''}`));
+            if (place.description) {
+                copy.append(textElement('p', place.description.slice(0, 180)));
+            } else if (place.fact_summary) {
+                copy.append(textElement('p', place.fact_summary.slice(0, 180), 'field-hint'));
+            }
+            if (place.image_url) {
+                const figure = document.createElement('figure');
+                const image = document.createElement('img'); image.src = place.image_url; image.alt = place.name; image.loading = 'lazy'; image.className = 'itinerary-photo';
+                figure.append(image);
+                if (place.image_attribution) figure.append(textElement('figcaption', place.image_attribution, 'field-hint'));
+                copy.append(figure);
+            }
             if (place.distance_meters !== null && place.distance_meters !== undefined) copy.append(textElement('p', `${(place.distance_meters / 1000).toFixed(2)} km straight-line distance`, 'field-hint'));
             const button = textElement('button', 'Show on map ↗', 'text-link'); button.type = 'button'; button.dataset.selectPlace = placeKey(place); copy.append(button); article.append(symbol, copy); list.append(article);
             if (place.record_type === 'attraction' && manager.config.itineraryAdd) {

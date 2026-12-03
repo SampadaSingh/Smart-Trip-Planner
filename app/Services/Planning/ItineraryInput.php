@@ -89,7 +89,11 @@ final class ItineraryInput
         $this->require(count($includeAttractionIds) <= 60 && count($choices) + count(array_diff($includeAttractionIds, $choices->modelKeys())) <= 60,
             'The editor supports at most 60 attractions.');
         $additional = Attraction::with(['destination', 'category', 'tags', 'weeklyHours', 'dateExceptions'])
-            ->whereIn('id', $includeAttractionIds)->where('is_active', true)->get();
+            ->whereIn('id', $includeAttractionIds)
+            ->where('is_active', true)
+            ->where('is_stale', false)
+            ->whereNull('merged_into_attraction_id')
+            ->get();
         $this->require($additional->count() === count($includeAttractionIds), 'An added attraction is no longer available.');
         $choices = $choices->concat($additional->whereNotIn('id', $choices->modelKeys()))->unique('id')->sortBy('id');
         $budget = $this->factory->partyCost($trip->budget_amount, $trip->budget_currency, $trip->budget_currency, 1);
@@ -110,7 +114,11 @@ final class ItineraryInput
         $quota = max(1, intdiv(max(0, 60 - count($attractions)), count($destinations)));
         foreach (array_keys($destinations) as $destination) {
             $pool = Attraction::with(['destination', 'category', 'tags', 'weeklyHours', 'dateExceptions'])
-                ->where('destination_id', substr($destination, 7))->where('is_active', true)
+                ->where('destination_id', substr($destination, 7))
+                ->where('is_active', true)
+                ->where('is_stale', false)
+                ->whereNull('merged_into_attraction_id')
+                ->whereIn('readiness_status', ['verified', 'published'])
                 ->whereNotIn('id', $choices->modelKeys())->orderByDesc('quality_score')->orderBy('id')->limit($quota)->get();
             $catalogSummary[$destination] = ['inspected' => $pool->count(), 'ready' => 0, 'missing' => []];
             foreach ($pool as $place) {

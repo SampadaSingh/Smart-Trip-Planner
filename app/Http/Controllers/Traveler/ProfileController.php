@@ -24,7 +24,7 @@ class ProfileController extends Controller
             'user' => $user,
             'preferences' => $user->preferences,
             'currencies' => config('travel.currencies'),
-            'transportModes' => TransportMode::supported()->orderBy('name')->orderBy('id')->get(),
+            'transportModes' => TransportMode::supported()->withExists(['rates as has_reviewed_rate' => fn ($query) => $query->where('is_active', true)->whereNotNull('verified_at')])->orderBy('name')->orderBy('id')->get(),
             'interestTags' => InterestTag::where('is_active', true)->orderBy('name')->orderBy('id')->get(),
             'interestWeights' => $user->defaultInterests->mapWithKeys(fn ($tag) => [$tag->id => $tag->pivot->weight]),
         ]);

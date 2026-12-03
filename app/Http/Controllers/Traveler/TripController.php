@@ -86,7 +86,7 @@ class TripController extends Controller
             'trip' => $trip, 'days' => $days,
             'destinations' => Destination::where('is_active', true)->orderBy('name')->get(),
             'interests' => InterestTag::where('is_active', true)->orderBy('name')->get(),
-            'modes' => TransportMode::supported()->orderBy('name')->get(),
+            'modes' => TransportMode::supported()->withExists(['rates as has_reviewed_rate' => fn ($query) => $query->where('is_active', true)->whereNotNull('verified_at')])->orderBy('name')->get(),
             'selectedDestinations' => $trip->exists ? ($trip->destinations->modelKeys() ?: array_filter([$trip->destination_id])) : [],
         ];
     }

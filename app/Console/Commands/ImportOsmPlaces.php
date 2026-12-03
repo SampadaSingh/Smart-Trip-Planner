@@ -25,6 +25,7 @@ class ImportOsmPlaces extends Command
         {--area= : OSM administrative area ID, intersected with bounds or destination radius}
         {--category=* : Category slug; repeat to select several}
         {--dry-run : Fetch and preview without domain writes or queued jobs}
+        {--mark-stale : Mark missing records stale after complete snapshot sync}
         {--queue : Queue the bounded import (the default)}
         {--inline : Execute a small import in the current process}
         {--retry= : Retry a failed/partial import as a new history entry}';
@@ -45,7 +46,11 @@ class ImportOsmPlaces extends Command
             }
 
             if (strtoupper($this->argument('file')) === 'NP' && ! is_file($this->argument('file'))) {
-                return $this->call('osm:import-pbf', ['region' => 'NP', '--dry-run' => $this->option('dry-run')]);
+                return $this->call('osm:import-pbf', [
+                    'region' => 'NP',
+                    '--dry-run' => $this->option('dry-run'),
+                    '--mark-stale' => (bool) $this->option('mark-stale'),
+                ]);
             }
             try {
                 $batch = filter_var($this->option('batch'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2000]]);
@@ -54,7 +59,7 @@ class ImportOsmPlaces extends Command
                 }
                 $result = $geoJson->import($this->argument('file'), $this->option('country'), $batch, (bool) $this->option('dry-run'), function ($stats, $size): void {
                     $this->line(sprintf('%.1f%% | records %d | eligible %d | created %d | updated %d | irrelevant %d | invalid %d', $size > 0 ? $stats['bytes'] / $size * 100 : 100, $stats['records'], $stats['eligible'], $stats['created'], $stats['updated'], $stats['skipped'], $stats['invalid']));
-                });
+                }, (bool) $this->option('mark-stale'));
                 $this->line(json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
 
                 return $result['statistics']['invalid'] > 0 ? self::FAILURE : self::SUCCESS;
@@ -84,6 +89,7 @@ class ImportOsmPlaces extends Command
                     'destination_id' => $this->option('destination'), 'lat' => $this->option('lat'), 'lng' => $this->option('lng'),
                     'radius' => $this->option('radius'), 'bbox' => $this->option('bbox'), 'area_id' => $this->option('area'),
                     'categories' => $this->option('category'), 'operation' => $this->operation,
+                    'mark_stale' => (bool) $this->option('mark-stale'),
                 ], fn ($value) => $value !== null && $value !== '');
                 $this->line('City resolution may make one identified, cached Nominatim request. Geographic data is fetched only for this bounded scope.');
                 $scope = $imports->prepare($raw);
@@ -94,7 +100,7 @@ class ImportOsmPlaces extends Command
             if ($this->option('dry-run')) {
                 $this->line('Dry-run: a bounded cached Overpass request may be made; no destination, category, attraction, run or job is written.');
                 $preview = $imports->preview($scope);
-                $this->table(['Total', 'Create', 'Update', 'Protected', 'Skipped', 'Failed'], [array_values($preview['counters'])]);
+                $this->table(['Total', 'Create', 'Update', 'Protected', 'Skipped', 'Failed'], [$this->counterRow($preview['counters'])]);
 
                 return ($preview['counters']['skipped'] ?? 0) > 0 ? self::FAILURE : self::SUCCESS;
             }
@@ -103,7 +109,7 @@ class ImportOsmPlaces extends Command
             if ($run->status === 'queued' || $run->status === 'retrying') {
                 $this->line('Run php artisan queue:work --timeout=75 --tries=3 to process queued geographic imports.');
             } else {
-                $this->table(['Total', 'Created', 'Updated', 'Protected', 'Skipped', 'Failed'], [array_values($run->counters)]);
+                $this->table(['Total', 'Created', 'Updated', 'Protected', 'Skipped', 'Failed'], [$this->counterRow($run->counters)]);
             }
 
             return in_array($run->status, ['queued', 'running', 'retrying', 'succeeded'], true) ? self::SUCCESS : self::FAILURE;
@@ -121,5 +127,17 @@ class ImportOsmPlaces extends Command
         }
 
         return self::FAILURE;
+    }
+
+    private function counterRow(?array $counters): array
+    {
+        return [
+            $counters['total'] ?? 0,
+            $counters['created'] ?? 0,
+            $counters['updated'] ?? 0,
+            $counters['protected'] ?? 0,
+            $counters['skipped'] ?? 0,
+            $counters['failed'] ?? 0,
+        ];
     }
 }

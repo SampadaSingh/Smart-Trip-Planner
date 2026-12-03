@@ -2,6 +2,13 @@
 
 Last updated: **2026-12-03 (Asia/Kathmandu)**.
 
+## Road transport choices (2026-12-03)
+
+- Added private car (own vehicle), public bus and hired car as active road choices. The trip editor shows which choices have no reviewed fare on file; the account preference selector offers the same modes. Drafts can retain several choices, while itinerary generation still requires exactly one.
+- Private car has a documented planner assumption of zero passenger fare. Fuel, parking, tolls and vehicle costs remain outside the cost estimate. Bus and hired car have no seeded fare, timetable or availability data. They can be selected in a draft, but generation cannot price them until suitable reviewed rates are entered. All three use the configured driving road profile; bus travel time is a road estimate, not a scheduled service time.
+- Ran `RoadTransportModeSeeder` on the configured `smart_trip_planner` MySQL database after confirming its migrations. It now has four transport modes and two rates, including the existing Kathmandu taxi. The seeder preserves existing mode and rate edits on rerun and is included in `DatabaseSeeder` for new installations.
+- Focused transport, default seed, account preference, Kathmandu seed and trip draft tests: **56 passed, 354 assertions**. Scoped Pint and PHP syntax checks passed. No live route or bus timetable was verified in this change.
+
 ## Step 7 — validated itinerary editing (2026-12-03)
 
 Step 7 is implemented on the existing Laravel/Blade/MySQL/Tailwind/vanilla JavaScript/Leaflet/OSRM architecture. The itinerary and map remain side by side above 899px. The existing Day/Map mobile controls, stop/marker selection, saved road figures and OSRM-only geometry preview remain in use. No line is substituted for missing or unsupported routing.

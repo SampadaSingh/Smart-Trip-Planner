@@ -1,4 +1,4 @@
-<fieldset class="space-y-3" data-trip-location data-geocode-url="{{ route('api.geocode.search') }}">
+<fieldset class="space-y-3" data-trip-location="{{ $prefix }}" data-geocode-url="{{ route('api.geocode.search') }}" @if($prefix === 'end' && old('route_type', $trip->route_type) === 'return_to_start') hidden disabled @endif>
     <legend class="font-semibold">{{ $label }} location</legend>
     <div class="form-field"><label for="{{ $prefix }}_location_text">{{ $label }} address or place name</label><input id="{{ $prefix }}_location_text" name="{{ $prefix }}_location_text" data-location-label maxlength="180" value="{{ old($prefix.'_location_text', $trip->{$prefix.'_location_text'}) }}" aria-describedby="{{ $prefix }}-location-status" autocomplete="off"></div>
     <input type="hidden" name="{{ $prefix }}_latitude" data-location-latitude value="{{ old($prefix.'_latitude', $trip->{$prefix.'_latitude'}) }}">

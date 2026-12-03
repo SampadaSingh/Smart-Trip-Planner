@@ -76,9 +76,16 @@ class TripDraftWorkflowTest extends TestCase
         $this->get(route('traveler.trips.show', $trip))->assertOk()->assertSee('Airport')->assertSee('2026-12-11');
         $this->put(route('traveler.trips.update', $trip), array_replace($payload, ['input_revision' => 2]))->assertSessionHasNoErrors();
         $this->assertSame(2, $trip->fresh()->input_revision, 'An unchanged save must not change revision.');
-        $payload = $this->payload(['input_revision' => 2, 'route_type' => 'return_to_start', 'start_latitude' => '27.7', 'start_longitude' => '85.3']);
-        $this->put(route('traveler.trips.update', $trip), $payload + ['end_location_text' => null, 'end_latitude' => null, 'end_longitude' => null])->assertSessionHasNoErrors();
+        $payload = $this->payload(['input_revision' => 2, 'route_type' => 'return_to_start',
+            'start_latitude' => '27.7', 'start_longitude' => '85.3',
+            'end_location_text' => 'Airport', 'end_latitude' => '27.7000000', 'end_longitude' => '85.3000000']);
+        $this->put(route('traveler.trips.update', $trip), $payload)->assertSessionHasNoErrors();
+        $trip->refresh();
+        $this->assertNull($trip->end_location_text);
+        $this->assertNull($trip->end_latitude);
+        $this->assertNull($trip->end_longitude);
         $this->get(route('traveler.trips.show', $trip))->assertSee('Same as start');
+        $this->get(route('traveler.trips.edit', $trip))->assertSee('The trip ends at its starting location.')->assertSee('data-trip-location="end"', false)->assertSee('hidden disabled', false);
     }
 
     public function test_stops_priorities_and_order_persist_after_reloading_explore_and_no_op_is_stable(): void
@@ -244,7 +251,6 @@ class TripDraftWorkflowTest extends TestCase
             'party' => [['traveler_count' => 0], 'traveler_count'], 'latitude' => [['start_latitude' => '91', 'start_longitude' => '85'], 'start_latitude'],
             'longitude' => [['end_latitude' => '27', 'end_longitude' => '181'], 'end_longitude'], 'half pair' => [['start_latitude' => '27'], 'start_longitude'],
             'daily window' => [['daily_end_time' => '07:00'], 'daily_end_time'], 'forged revision' => [['input_revision' => 80], 'input_revision'],
-            'return end' => [['route_type' => 'return_to_start', 'end_location_text' => 'Elsewhere'], 'end_location_text'],
             'day outside' => [['days' => [['date' => '2026-12-20', 'starts_at' => '08:00', 'ends_at' => '12:00', 'is_rest_day' => false]]], 'days.0.date'],
             'bad day window' => [['days' => [['date' => '2026-12-11', 'starts_at' => '18:00', 'ends_at' => '12:00', 'is_rest_day' => false]]], 'days.0.ends_at'],
         ];

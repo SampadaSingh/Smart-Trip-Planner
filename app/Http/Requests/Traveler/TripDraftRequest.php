@@ -17,6 +17,9 @@ class TripDraftRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        if ($this->input('route_type') === 'return_to_start') {
+            $this->merge(['end_location_text' => null, 'end_latitude' => null, 'end_longitude' => null]);
+        }
         foreach (['interests', 'transport_mode_ids', 'destination_ids', 'days'] as $field) {
             if ($this->boolean($field.'_present') && ! $this->exists($field)) {
                 $this->merge([$field => []]);
@@ -76,9 +79,6 @@ class TripDraftRequest extends FormRequest
             if (! $validator->errors()->hasAny(['start_date', 'end_date'])
                 && Carbon::parse($this->input('start_date'))->diffInDays(Carbon::parse($this->input('end_date'))) > 89) {
                 $validator->errors()->add('end_date', 'A trip draft supports at most 90 days.');
-            }
-            if ($this->input('route_type') === 'return_to_start' && ($this->filled('end_location_text') || $this->filled('end_latitude') || $this->filled('end_longitude'))) {
-                $validator->errors()->add('end_location_text', 'A return route uses the starting location. Clear the separate end location.');
             }
         }];
     }
