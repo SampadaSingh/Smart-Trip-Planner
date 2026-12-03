@@ -87,7 +87,7 @@
     </main>
     <aside class="planner-itinerary" aria-label="Your route">
         <header class="planner-route-heading"><div><span class="planner-route-icon"><x-planner-icon name="route" /></span><h2>Optional choices & road preview</h2></div><span class="planner-preview-badge">Preview</span></header>
-        <p class="planner-panel-description">{{ $selectedTrip ? 'Stops save immediately to '.$selectedTrip->title.'. Manage priorities and exclusions on the trip page.' : 'Preview only. Select a trip to persist stops across reloads.' }}</p>
+        <p class="planner-panel-description">{{ $selectedTrip ? 'Stops save immediately to '.$selectedTrip->title.'. This road preview connects only the numbered stops below; trip start and return are used when generating the itinerary.' : 'Preview only. Select a trip to persist stops across reloads.' }}</p>
         @if($canRoute)
             <div class="planner-route-empty" data-route-empty><div class="planner-route-sketch" aria-hidden="true"><span>A</span><i></i><span>B</span></div><h3>Make it your kind of trip</h3><p>Select a place on the map, then add it to your route. Saved draft stops keep your chosen order.</p></div>
             <ol data-route-stops class="route-stop-list planner-route-stops"></ol>

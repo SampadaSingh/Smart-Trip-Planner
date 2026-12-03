@@ -48,9 +48,13 @@ export function initializeDiscovery(root, manager) {
         manager.markers.select(placeKey(place), reveal);
         for (const card of list.querySelectorAll('[data-place-card]')) card.classList.toggle('is-selected', card.dataset.placeCard === placeKey(place));
         details.replaceChildren(textElement('p', place.category || 'Place', 'eyebrow'), textElement('h2', place.name));
+        details.hidden = false;
         details.classList?.add?.('has-selection');
         if (root.hasAttribute?.('data-planner-workspace') && focus) root.dispatchEvent(new CustomEvent('planner:show-map'));
         details.append(textElement('p', [place.destination, place.address].filter(Boolean).join(' · ')));
+        if (place.image_url) {
+            const image = document.createElement('img'); image.src = place.image_url; image.alt = place.name; image.loading = 'lazy'; image.className = 'planner-detail-photo'; details.append(image);
+        }
         if (place.description) {
             details.append(textElement('p', place.description));
         } else if (place.fact_summary) {
@@ -66,12 +70,16 @@ export function initializeDiscovery(root, manager) {
         if (place.distance_meters !== null && place.distance_meters !== undefined) details.append(textElement('p', `${(place.distance_meters / 1000).toFixed(2)} km straight-line distance`, 'field-hint'));
         const coordinateLabel = { osm_point: 'OSM point; not a verified entrance', osm_node: 'OSM point; not a verified entrance', osm_center: 'representative map center', osm_bbox_midpoint: 'approximate source bounding-box midpoint', administrator: 'administrator supplied coordinates' }[place.coordinate_source] || 'unverified coordinates';
         details.append(textElement('p', `Location: ${coordinateLabel}. Review: ${(place.verification_status || 'unverified').replaceAll('_', ' ')}.`, 'field-hint'));
-        if (place.url) { const link = textElement('a', place.record_type === 'source_place' ? 'View imported source details' : 'View attraction details', 'text-link'); link.href = place.url; details.append(link); }
-        if (manager.config.routeUrl && place.latitude !== null && place.longitude !== null) {
-            const add = textElement('button', trip ? 'Save trip stop' : 'Add route stop', 'button button-outline button-small'); add.type = 'button';
-            on(add, 'click', () => addRoutePoint(place)); details.append(add);
+        if (place.url) { const link = textElement('a', place.record_type === 'source_place' ? 'Full source details' : 'Full attraction details', 'text-link'); link.href = place.url; details.append(link); }
+        if (manager.config.routeUrl && place.latitude !== null && place.longitude !== null && (!trip || place.record_type === 'attraction')) {
+            const alreadyAdded = trip && tripChoices.some((stop) => stop.id === place.id && stop.is_selected);
+            const add = textElement('button', alreadyAdded ? 'Added to trip' : trip ? 'Add stop to trip' : 'Add stop', 'button button-outline button-small'); add.type = 'button'; add.disabled = !!alreadyAdded;
+            on(add, 'click', async () => { if (await addRoutePoint(place)) { add.textContent = trip ? 'Added to trip' : 'Stop added'; add.disabled = true; } }); details.append(add);
         }
-        if (focus) details.focus();
+        const close = textElement('button', '×', 'planner-detail-close'); close.type = 'button'; close.setAttribute('aria-label', 'Close place details');
+        on(close, 'click', () => { details.hidden = true; details.classList?.remove?.('has-selection'); manager.markers.select(null, false); selected = null; });
+        details.append(close);
+        if (focus) details.focus?.();
         for (const card of list.querySelectorAll('[data-place-card]')) if (card.dataset.placeCard === placeKey(place)) card.scrollIntoView({ block: 'nearest', behavior: 'auto' });
     }
 
@@ -85,7 +93,7 @@ export function initializeDiscovery(root, manager) {
             const symbol = textElement('span', '⌖', 'planner-place-symbol'); symbol.setAttribute('aria-hidden', 'true');
             copy.append(textElement('span', place.category || 'Place', 'eyebrow'));
             copy.append(textElement('small', place.record_type === 'source_place' ? 'Imported · Unreviewed' : `${(place.readiness_status || 'draft').replaceAll('_', ' ')} · Quality ${place.quality_score ?? 0}%`));
-            const heading = textElement('h2', ''); const link = textElement('a', place.name); link.href = place.url; heading.append(link); copy.append(heading);
+            const heading = textElement('h2', ''); const buttonName = textElement('button', place.name, 'place-name-button'); buttonName.type = 'button'; buttonName.dataset.selectPlace = placeKey(place); heading.append(buttonName); copy.append(heading);
             copy.append(textElement('p', `${place.destination || ''}${place.last_verified_at ? ' · Verified ' + place.last_verified_at.slice(0, 10) : ''}`));
             if (place.description) {
                 copy.append(textElement('p', place.description.slice(0, 180)));
@@ -133,6 +141,7 @@ export function initializeDiscovery(root, manager) {
         selected = null;
         manager.markers.select(null, false);
         details.replaceChildren(textElement('h2', 'Select a place'), textElement('p', 'Choose a place from the list or map to inspect its details.'));
+        details.hidden = true;
         details.classList?.remove?.('has-selection');
         status.textContent = 'Searching local places…';
         try {
@@ -217,8 +226,7 @@ export function initializeDiscovery(root, manager) {
             const choices = tripChoices.filter((stop) => stop.id !== place.id);
             choices.push({ ...place, preference_type: 'preferred', is_selected: true });
             if (root.hasAttribute?.('data-planner-workspace')) root.dispatchEvent(new CustomEvent('planner:show-route'));
-            await saveChoices(choices);
-            return;
+            return await saveChoices(choices);
         }
         if (routePoints.some((point) => point.id === routePoint(place).id && point.id !== undefined)) { routeStatus.textContent = 'This stop is already selected.'; return; }
         if (routePoints.length >= 10) { routeStatus.textContent = 'A route preview supports up to 10 stops. Remove a stop first.'; return; }
@@ -227,6 +235,7 @@ export function initializeDiscovery(root, manager) {
         manager.route.clear(); streams.route.destroy(); renderRouteStops();
         routeStatus.textContent = 'Stops changed. Calculate the road route to update the preview.';
         if (root.hasAttribute?.('data-planner-workspace')) root.dispatchEvent(new CustomEvent('planner:show-route'));
+        return true;
     }
 
     function renderRouteStops() {
@@ -333,8 +342,19 @@ export function initializeDiscovery(root, manager) {
     });
     on(search.elements.q, 'keydown', (event) => { if (event.key === 'Escape') suggestions.hidden = true; });
     on(root, 'click', (event) => {
+        const headingLink = event.target.closest?.('[data-place-card] h2 a');
+        if (headingLink) {
+            const key = headingLink.closest('[data-place-card]')?.dataset.placeCard;
+            if (places.has(key)) {
+                event.preventDefault();
+                select(places.get(key), true, true);
+            }
+            return;
+        }
         const button = event.target.closest('[data-select-place]');
-        if (button && places.has(button.dataset.selectPlace)) select(places.get(button.dataset.selectPlace), true, true);
+        if (button && places.has(button.dataset.selectPlace)) {
+            select(places.get(button.dataset.selectPlace), true, true);
+        }
     });
     on(root, 'map:select', (event) => select(event.detail.place, false, event.detail.focus));
     on(root.querySelector('[data-search-bounds]'), 'click', () => searchBounds());
@@ -384,23 +404,16 @@ export function initializeDiscovery(root, manager) {
         event.preventDefault();
         const previewPoints = [...routePoints];
         const resolved = (point) => point?.latitude !== null && point?.longitude !== null && Number.isFinite(Number(point?.latitude)) && Number.isFinite(Number(point?.longitude));
-        if (trip) {
-            if (resolved(trip.start)) previewPoints.unshift(trip.start);
-            if (trip.routeType === 'return_to_start') {
-                if (!resolved(trip.start)) { routeStatus.textContent = 'Resolve the starting coordinates in trip settings before previewing a return route.'; return; }
-                previewPoints.push(trip.start);
-            } else if (resolved(trip.end)) previewPoints.push(trip.end);
-        }
-        if (previewPoints.length > (manager.config.maxRoutePoints || 10)) { routeStatus.textContent = 'The road preview supports at most 10 points including endpoints. Your saved stops are preserved.'; return; }
+        if (previewPoints.length > (manager.config.maxRoutePoints || 10)) { routeStatus.textContent = 'The road preview supports at most 10 selected stops. Your saved stops are preserved.'; return; }
         if (previewPoints.some((point) => !resolved(point))) { routeStatus.textContent = 'Some stops have unresolved coordinates. Review the trip before previewing.'; return; }
-        if (previewPoints.length < 2) { routeStatus.textContent = 'Add at least an origin and destination.'; return; }
+        if (previewPoints.length < 2) { routeStatus.textContent = 'Add at least two stops to preview their road route.'; return; }
         routeStatus.textContent = 'Calculating supported road route…';
         manager.route.clear();
         try {
             const result = await streams.route.get(manager.config.routeUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }, body: JSON.stringify({ points: previewPoints.map(({ latitude, longitude, id }) => ({ latitude, longitude, ...(id === undefined ? {} : { id }) })), profile: new FormData(event.currentTarget).get('profile') }) });
             if (!result) return;
             manager.route.show(result.data.geometry, previewPoints, result.data.waypoints);
-            routeStatus.textContent = `${(result.data.distance_meters / 1000).toFixed(2)} km road distance · approximately ${Math.round(result.data.duration_seconds / 60)} minutes. Source: ${result.data.provider}, ${result.data.profile}. Retrieved ${result.data.retrieved_at}. No live traffic estimate.`;
+            routeStatus.textContent = `Stops 1→${previewPoints.length}: ${(result.data.distance_meters / 1000).toFixed(2)} km by road · approximately ${Math.round(result.data.duration_seconds / 60)} minutes. Source: ${result.data.provider}, ${result.data.profile}. Retrieved ${result.data.retrieved_at}. No live traffic estimate.`;
         } catch (exception) { error(routeStatus, exception); }
     });
 

@@ -112,7 +112,17 @@ test('map movement makes no requests while explicit catalog and nearby searches 
             const results=action==='search'?[{id:1,record_type:'attraction',name:'Museum',latitude:27.7,longitude:85.3,url:'/places/1'}]:[];
             pending.resolve({ok:true,json:async()=>({data:results,meta:{total:results.length,current_page:1,last_page:1},truncated:false})});
             await new Promise((resolve)=>original.setTimeout(resolve,0));
-            if(action==='search') { assert.equal(selectors.get('[data-place-list]').children.length,1); assert.equal(shownPlaces[0].name,'Museum'); }
+            if(action==='search') {
+                assert.equal(selectors.get('[data-place-list]').children.length,1);
+                assert.equal(shownPlaces[0].name,'Museum');
+                const resultCard=selectors.get('[data-place-list]').children[0];
+                const nameButton=resultCard.children[1].children.find((child)=>child.children?.some((nested)=>nested.dataset?.selectPlace==='attraction:1')).children[0];
+                assert.equal(nameButton.dataset.selectPlace,'attraction:1');
+                let prevented=false;
+                root.listeners.get('click')({preventDefault(){prevented=true;},target:{closest(selector){return selector==='[data-place-card] h2 a'?{closest:()=>({dataset:{placeCard:'attraction:1'}})}:null;}}});
+                assert.equal(prevented,true);
+                assert.equal(selectors.get('[data-selected-detail]').children[1].textContent,'Museum');
+            }
             // Ignore the fit suppression period when arranging the next independent action.
             if(action==='search') await new Promise((resolve)=>original.setTimeout(resolve,1005));
         }
