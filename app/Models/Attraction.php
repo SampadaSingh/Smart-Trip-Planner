@@ -88,6 +88,7 @@ class Attraction extends Model
         'contact_notes',
         'wikidata_id',
         'wikipedia',
+        'commons_image_url',
         'geonames_id',
         'official_source_id',
         'ntb_reference',

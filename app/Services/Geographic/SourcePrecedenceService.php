@@ -69,6 +69,8 @@ class SourcePrecedenceService
         // Wikidata leads cultural/knowledge identifiers
         'wikidata_id' => ['human_review' => 100, 'wikidata' => 90, 'official_authority' => 80, 'ntb' => 70, 'osm' => 68, 'geonames' => 55],
         'wikipedia' => ['human_review' => 100, 'wikidata' => 90, 'official_authority' => 75, 'ntb' => 65, 'osm' => 65, 'geonames' => 50],
+        'commons_image_url' => ['human_review' => 100, 'official_authority' => 90, 'ntb' => 80, 'wikidata' => 70, 'osm' => 60, 'geonames' => 30],
+        'local_name' => ['human_review' => 100, 'official_authority' => 90, 'ntb' => 80, 'osm' => 70, 'wikidata' => 60, 'geonames' => 40],
 
         // GeoNames leads gazetteer validation
         'geonames_id' => ['human_review' => 100, 'geonames' => 90, 'official_authority' => 80, 'ntb' => 70, 'wikidata' => 65, 'osm' => 50],
@@ -165,12 +167,21 @@ class SourcePrecedenceService
                     $incomingRank < (int) $activeProvenance->precedence_rank
                     || ($incomingRank === (int) $activeProvenance->precedence_rank && $incomingConfidence < (float) $activeProvenance->confidence_score)
                 );
+            // Older authority records may predate per-field provenance.
+            $lowerPrecedenceOrConfidence = $lowerPrecedenceOrConfidence
+                || ($provider === 'wikidata' && $entity instanceof Attraction
+                    && $entity->source_provider === 'official_authority'
+                    && $currentValue !== null && $currentValue !== '');
 
             $valuesDiffer = $serializedIncoming !== null && (
                 is_numeric($serializedCurrent) && is_numeric($serializedIncoming)
                     ? abs((float) $serializedCurrent - (float) $serializedIncoming) >= 1e-6
                     : $serializedCurrent !== $serializedIncoming
             );
+
+            if (($isHumanProtected || $lowerPrecedenceOrConfidence) && ! $valuesDiffer) {
+                return ['applied' => true, 'reason' => 'unchanged_protected', 'review_task_id' => null];
+            }
 
             if (($isHumanProtected || $lowerPrecedenceOrConfidence) && $valuesDiffer) {
                 PlaceFieldProvenance::updateOrCreate(

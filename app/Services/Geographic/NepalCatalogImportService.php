@@ -56,6 +56,7 @@ class NepalCatalogImportService
             'updated' => 0,
             'protected' => 0,
             'deduplicated' => 0,
+            'duplicate_candidates' => 0,
             'review_tasks' => 0,
             'skipped' => 0,
             'failed' => 0,
@@ -101,6 +102,11 @@ class NepalCatalogImportService
             foreach ($records as $index => $record) {
                 $counters['total']++;
                 try {
+                    if ($provider === 'wikidata') {
+                        // The source does not verify visitor operations or accessibility.
+                        unset($record['opening_hours'], $record['entrance_fee'], $record['fee_currency'],
+                            $record['fee_basis'], $record['accessibility_notes'], $record['hours_status']);
+                    }
                     $name = $this->normalizer->normalizeWhitespace((string) ($record['name'] ?? ''));
                     if ($name === '') {
                         $counters['skipped']++;
@@ -113,7 +119,7 @@ class NepalCatalogImportService
                     $lng = isset($record['longitude']) && is_numeric($record['longitude']) ? (float) $record['longitude'] : null;
                     $bounds = $this->boundary->validate($lat, $lng);
 
-                    if (! $bounds['valid_coordinates'] || ! $bounds['in_nepal']) {
+                    if (! $bounds['valid_coordinates'] || ! $this->boundary->isWithinNepal($lat, $lng)) {
                         $counters['skipped']++;
                         $errorReport['outside_nepal'][] = [
                             'index' => $index,
@@ -146,6 +152,9 @@ class NepalCatalogImportService
                             $counters['created']++;
                         } else {
                             $counters['updated']++;
+                            if ($provider === 'wikidata') {
+                                $counters['duplicate_candidates']++;
+                            }
                         }
 
                         continue;
@@ -496,9 +505,11 @@ class NepalCatalogImportService
                     'visitor_notes' => $record['visitor_notes'] ?? null,
                     'opening_hours' => $record['opening_hours'] ?? null,
                     'entrance_fee' => $record['entrance_fee'] ?? null,
-                    'fee_currency' => $record['fee_currency'] ?? 'NPR',
+                    'fee_currency' => $provider === 'wikidata' ? null : ($record['fee_currency'] ?? 'NPR'),
                     'fee_basis' => $record['fee_basis'] ?? null,
                     'website' => $record['website'] ?? null,
+                    'wikipedia' => $record['wikipedia'] ?? null,
+                    'commons_image_url' => $record['commons_image_url'] ?? null,
                     'phone' => $record['phone'] ?? null,
                     'email' => $record['email'] ?? null,
                     'accessibility_notes' => $record['accessibility_notes'] ?? null,
@@ -517,13 +528,14 @@ class NepalCatalogImportService
                     'last_seen_at' => now(),
                     'last_synced_at' => now(),
                     'osm_tags' => $record['osm_tags'] ?? null,
-                    'verification_status' => 'unverified',
-                    'readiness_status' => 'imported',
+                    'verification_status' => $provider === 'wikidata' ? 'needs_review' : 'unverified',
+                    'readiness_status' => $provider === 'wikidata' ? 'needs_review' : 'imported',
+                    'hours_status' => 'unknown',
                     'is_active' => true,
                 ]);
 
                 // Record provenance for populated fields
-                foreach (['name', 'latitude', 'longitude', 'description', 'opening_hours', 'entrance_fee', 'website', 'phone', 'wikidata_id', 'geonames_id'] as $field) {
+                foreach (['name', 'local_name', 'latitude', 'longitude', 'description', 'opening_hours', 'entrance_fee', 'website', 'wikipedia', 'commons_image_url', 'phone', 'wikidata_id', 'geonames_id'] as $field) {
                     if ($attraction->getAttribute($field) !== null && $attraction->getAttribute($field) !== '') {
                         $this->precedence->applyFieldUpdate($attraction, $field, $attraction->getAttribute($field), $meta, $actor);
                     }
@@ -567,6 +579,9 @@ class NepalCatalogImportService
             }
 
             // Update existing attraction via explicit SourcePrecedenceService!
+            if ($provider === 'wikidata') {
+                $counters['duplicate_candidates']++;
+            }
             if ($existing->osm_type && ! empty($record['osm_type']) && ($existing->osm_type !== $record['osm_type'] || (int) $existing->osm_id !== (int) $record['osm_id'])) {
                 $counters['deduplicated']++;
                 $errorReport['deduplicated'][] = [
@@ -578,6 +593,7 @@ class NepalCatalogImportService
 
             $fieldsToSync = array_filter([
                 'name' => $name,
+                'local_name' => $record['local_name'] ?? null,
                 'description' => $record['description'] ?? null,
                 'short_description' => $record['short_description'] ?? null,
                 'visitor_notes' => $record['visitor_notes'] ?? null,
@@ -586,6 +602,8 @@ class NepalCatalogImportService
                 'fee_currency' => $record['fee_currency'] ?? null,
                 'fee_basis' => $record['fee_basis'] ?? null,
                 'website' => $record['website'] ?? null,
+                'wikipedia' => $record['wikipedia'] ?? null,
+                'commons_image_url' => $record['commons_image_url'] ?? null,
                 'phone' => $record['phone'] ?? null,
                 'email' => $record['email'] ?? null,
                 'accessibility_notes' => $record['accessibility_notes'] ?? null,
