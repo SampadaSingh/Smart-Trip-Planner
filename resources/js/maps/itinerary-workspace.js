@@ -1,5 +1,6 @@
 import { routeCoordinates } from './route-renderer.js';
 import { createItineraryRoadLoader } from './itinerary-roads.js';
+import { initializeItineraryEditor } from './itinerary-editor.js';
 
 export function visibleRoadGeometry(route) {
     if (route.status !== 'available' || route.provider !== 'osrm' || !Number.isFinite(Number(route.distance)) || route.distance === null || Number(route.distance) < 0 || Number(route.distance) > 1000) return null;
@@ -8,6 +9,7 @@ export function visibleRoadGeometry(route) {
 
 export function initializeItineraryWorkspace(L, manager) {
     const root = manager.element.closest('[data-itinerary-workspace]');
+    initializeItineraryEditor(root);
     const { map, config } = manager;
     const owner = new AbortController();
     const loadRoad = createItineraryRoadLoader(config.routeUrl, owner.signal);
@@ -88,7 +90,7 @@ export function initializeItineraryWorkspace(L, manager) {
         }
     };
     root.addEventListener('click', event => {
-        const button = event.target.closest('button');
+        const button = event.target.closest?.('button');
         if (!button) return;
         if (button.dataset.itineraryContext) show(button.dataset.itineraryContext);
         if (button.dataset.itinerarySelect) select(button.dataset.itinerarySelect);

@@ -1,6 +1,30 @@
 # Development progress and next steps
 
-Last updated: **2026-12-02 (Asia/Kathmandu)**.
+Last updated: **2026-12-03 (Asia/Kathmandu)**.
+
+## Step 7 — validated itinerary editing (2026-12-03)
+
+Step 7 is implemented on the existing Laravel/Blade/MySQL/Tailwind/vanilla JavaScript/Leaflet/OSRM architecture. The itinerary and map remain side by side above 899px. The existing Day/Map mobile controls, stop/marker selection, saved road figures and OSRM-only geometry preview remain in use. No line is substituted for missing or unsupported routing.
+
+- Explore offers an **Add to date** form for each curated attraction when a trip has an active or draft itinerary. It targets the latest editable version. Search results rebuilt by JavaScript have the same action. Imported source places have no add action.
+- The itinerary workspace has pointer drag handles and keyboard-operable move buttons for attraction visits, including transfers between adjacent days. Optional visits can be removed; mandatory visits cannot. A time input locks a visit to a local start time. Unsaved moves stay local until **Save as proposal**.
+- **Optimize this day** extends `ScheduleOptimizer` with a bounded adjacent-swap search evaluated by its exact, no-repair scheduling mode. All requested visits are retained. The existing dated constraints, fixed neighboring-day endpoints, required destinations, reviewed hours, visit durations, break windows, road continuity, fares and budget are rechecked. A failed edit returns a specific error and writes no proposal.
+- `ItineraryGenerationRuns` checks trip revision, source-version revision, generation head, visit membership and optional-removal eligibility. It captures newly selected attractions through `ItineraryInput`, requests a supported road matrix with dated fares, validates the full schedule, and creates a succeeded run plus a `manual_edit` draft version inside one database transaction. `ItineraryProposalWriter` persists time locks and prior visit statuses. The active version changes only through the existing explicit activation action.
+
+### Step 7 verification
+
+- `php artisan test --compact`: **405 passed, 2,476 assertions**, using in-memory SQLite. New feature cases cover Explore add, edit/reorder, cross-day transfer, optional removal, successful and invalid locks, optimization without lost visits, budget failure, stale head/revision, mandatory-removal rejection, explicit activation/reload, and rollback when a child insert fails.
+- `php vendor/bin/phpunit -c phpunit.mysql.xml --filter test_mysql_manual_edit_writes_a_draft_without_replacing_the_active_version`: **1 passed, 14 assertions** in a guarded randomly named MySQL test schema. It exercised the new edit writer, draft preservation, and later activation; it did not test concurrent MySQL edits.
+- `node --test tests/JavaScript`: **29 passed**. Existing map tests cover selection synchronization and suppression of invalid or missing OSRM geometry. `npm run test:ui` itself failed on this Windows host because its wildcard was not expanded; the equivalent directory command passed.
+- `npm run build`, scoped `vendor/bin/pint --test`, and `git diff --check` passed. Vite still warns about the pre-existing large optional MapTiler bundle.
+- Real browser, guarded temporary SQLite fixture and local synthetic OSRM server: at **1440px**, the timeline and map appeared together, card/marker selection synchronized, and current road preview geometry plus distance/time appeared. From Explore, a fixture attraction was added to Day 2 as draft version 2 while version 1 remained active. A keyboard Return on a move button reordered visits; a 10:30 lock saved as version 3 and survived reload. An 08:00 lock displayed a specific conflict and saved no version. **Optimize this day** created version 4, which became active only after clicking Activate itinerary and remained active after reload. An explicit drag handle changed local order; reload discarded the unsaved drag.
+- At **390px**, Day and Map controls exposed pressed states and switched visible panels; Day 2 markers appeared on the map, and selecting a marker highlighted its card after returning to Day. Document scroll width was 375px within the 390px viewport. The temporary app and synthetic OSRM servers were stopped. No configured application trip or catalog row was changed.
+
+### Files and limits
+
+Modified: `app/Algorithms/ScheduleOptimizer.php`, `app/Http/Controllers/GeographicController.php`, `app/Http/Controllers/Traveler/ItineraryController.php`, `app/Services/Planning/{ItineraryGenerationRuns,ItineraryInput,ItineraryProposalWriter}.php`, `routes/web.php`, `resources/views/geographic/planner.blade.php`, `resources/views/traveler/trips/itinerary-workspace.blade.php`, `resources/js/maps/{discovery,itinerary-workspace}.js`, `resources/css/itinerary.css`, `tests/Feature/ItineraryGenerationTest.php`, `tests/Integration/MySqlItineraryGenerationTest.php`, and this file. Added: `resources/js/maps/itinerary-editor.js`. `resources/js/maps/basemap.js` and `resources/views/traveler/trips/itinerary.blade.php` were inspected but did not need changes.
+
+Optimization is a bounded local search and does not promise the globally shortest feasible route. Only attraction visits are editable; transport and rest events are regenerated by the scheduler. Current reviewed catalog/rate evidence and a supported OSRM matrix are required for each edit; unavailable routing blocks the proposal with an error. Road geometry remains a current preview rather than stored proposal evidence. Browser routing used a synthetic local OSRM response, so real Nepal road availability, concurrent MySQL edits, broad-device accessibility and production operation are unverified. No live migration, production seed, Git commit or push was performed. Separate workspace changes to `database/seeders/DatabaseSeeder.php` and a new `database/seeders/DemoTripSeeder.php` appeared during final verification; Step 7 did not modify or run them. Work stops after Step 7.
 
 ## Step 6 revision — itinerary-first planning (2026-12-02)
 

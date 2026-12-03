@@ -26,6 +26,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class GeographicController extends Controller
@@ -40,6 +41,15 @@ class GeographicController extends Controller
         $draftTrips = $request->user()?->is_active && $request->user()?->hasRole('traveler')
             ? $request->user()->trips()->where('status', 'draft')->latest('updated_at')->get(['id', 'title']) : collect();
         $tripSelection = $selectedTrip ? app(TripDraftService::class)->selection($selectedTrip) : null;
+        $editableItinerary = $selectedTrip && Schema::hasTable('generation_runs')
+            ? DB::table('itinerary_versions as version')
+                ->join('generation_runs as run', 'run.result_version_id', '=', 'version.id')
+                ->where('version.trip_id', $selectedTrip->id)->where('run.input_revision', $selectedTrip->input_revision)
+                ->where('run.status', 'succeeded')->whereIn('version.status', ['active', 'draft'])
+                ->select('version.*')->orderByDesc('version.id')->first() : null;
+        $itineraryDays = $editableItinerary ? DB::table('itinerary_days')->where('itinerary_version_id', $editableItinerary->id)->orderBy('day_number')->get() : collect();
+        $generationHead = $selectedTrip && Schema::hasTable('generation_runs')
+            ? DB::table('generation_runs')->where('trip_id', $selectedTrip->id)->max('id') : null;
         $sourceCatalog = $request->input('catalog', 'attractions') === 'sources';
         $filters = $request->validated();
         if ($selectedTrip && ! $sourceCatalog && ! $request->filled('destination_id')) {
@@ -51,6 +61,7 @@ class GeographicController extends Controller
 
         return view('geographic.planner', [
             'selectedTrip' => $selectedTrip, 'draftTrips' => $draftTrips, 'tripSelection' => $tripSelection,
+            'editableItinerary' => $editableItinerary, 'itineraryDays' => $itineraryDays, 'generationHead' => $generationHead,
             'places' => $places,
             'sourceCatalog' => $sourceCatalog,
             'initialPlaces' => $places->getCollection()->map(fn ($place) => $sourceCatalog ? $sources->serialize($place) : $catalog->serialize($place))->values()->all(),

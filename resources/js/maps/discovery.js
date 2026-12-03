@@ -81,6 +81,15 @@ export function initializeDiscovery(root, manager) {
             if (place.image_url) { const image = document.createElement('img'); image.src = place.image_url; image.alt = place.name; image.loading = 'lazy'; image.className = 'itinerary-photo'; copy.append(image); }
             if (place.distance_meters !== null && place.distance_meters !== undefined) copy.append(textElement('p', `${(place.distance_meters / 1000).toFixed(2)} km straight-line distance`, 'field-hint'));
             const button = textElement('button', 'Show on map ↗', 'text-link'); button.type = 'button'; button.dataset.selectPlace = placeKey(place); copy.append(button); article.append(symbol, copy); list.append(article);
+            if (place.record_type === 'attraction' && manager.config.itineraryAdd) {
+                const form = document.createElement('form'); form.method = 'POST'; form.action = manager.config.itineraryAdd.url; form.className = 'mt-2 flex flex-wrap items-center gap-2';
+                for (const [name, value] of Object.entries({ _token: document.querySelector('meta[name="csrf-token"]').content, input_revision: manager.config.itineraryAdd.revision, generation_head: manager.config.itineraryAdd.head || '', attraction_id: place.id })) {
+                    const input = document.createElement('input'); input.type = 'hidden'; input.name = name; input.value = value; form.append(input);
+                }
+                const label = textElement('label', `Trip date for ${place.name}`, 'sr-only'); const select = document.createElement('select'); select.name = 'date'; select.id = `add-day-${place.id}`; label.htmlFor = select.id;
+                for (const day of manager.config.itineraryAdd.days) { const option = document.createElement('option'); option.value = day.date; option.textContent = `Day ${day.number} · ${day.date}`; select.append(option); }
+                const add = textElement('button', 'Add to date', 'button button-outline button-small'); add.type = 'submit'; form.append(label, select, add); copy.append(form);
+            }
         }
         if (!rows.length) list.append(textElement('p', 'No matching places. Try a smaller area, another destination or category.', 'empty-state'));
         manager.setPlaces(markerPlacesWithSelection(rows, selected, manager.config.markerLimit || 250));

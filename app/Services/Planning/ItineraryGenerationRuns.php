@@ -2,20 +2,167 @@
 
 namespace App\Services\Planning;
 
+use App\Algorithms\ScheduleOptimizer;
 use App\Jobs\GenerateItinerary;
 use App\Models\GenerationRun;
 use App\Models\Trip;
 use App\Models\User;
+use App\Services\Geographic\GeographicException;
+use DateTimeImmutable;
+use DateTimeZone;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 final class ItineraryGenerationRuns
 {
     public const MAX_ATTEMPTS = 3;
 
-    public function __construct(private ItineraryInput $inputs, private ItineraryProposalWriter $writer) {}
+    public function __construct(private ItineraryInput $inputs, private ItineraryProposalWriter $writer,
+        private ItineraryRoadFares $fares, private ScheduleOptimizer $scheduler) {}
+
+    /** Revalidate a complete proposed visit set before atomically writing a draft version. */
+    public function edit(User $actor, Trip $trip, int $sourceId, int $revision, ?int $head,
+        ?array $requestedOrders, array $removed, array $requestedLocks, ?string $optimizeDate = null,
+        ?int $addAttraction = null, ?string $addDate = null): int
+    {
+        Gate::forUser($actor)->authorize('update', $trip);
+        $this->requireRevision($trip, $revision);
+        abort_unless(GenerationRun::where('trip_id', $trip->id)->max('id') === $head, 409,
+            'A newer itinerary run exists. Reload before saving edits.');
+        $source = DB::table('itinerary_versions')->where('trip_id', $trip->id)->where('id', $sourceId)->first();
+        abort_if($source === null, 404);
+        abort_unless(in_array($source->status, ['active', 'draft'], true), 409, 'This itinerary is no longer editable. Reload it.');
+        $summary = json_decode($source->algorithm_summary_json, true, 512, JSON_THROW_ON_ERROR);
+        abort_unless(($summary['input_revision'] ?? null) === $revision, 409,
+            'This proposal belongs to an earlier trip revision. Reload the trip.');
+        $sourceOrders = [];
+        foreach ($summary['timeline'] ?? [] as $date => $events) {
+            $sourceOrders[$date] = array_values(array_map(fn ($event) => $event['id'],
+                array_filter($events, fn ($event) => $event['type'] === 'visit')));
+        }
+        abort_unless($sourceOrders && isset($summary['days'], $summary['points']), 409, 'The itinerary has no editable planning evidence.');
+        $sourceIds = array_merge(...array_values($sourceOrders));
+        if ($addAttraction !== null) {
+            $id = 'place-'.$addAttraction;
+            $requestedOrders = $sourceOrders;
+            $this->editAssert(isset($requestedOrders[$addDate ?? '']), 'Choose a date in this itinerary.');
+            $this->editAssert(! in_array($id, $sourceIds, true), 'This attraction is already in the itinerary.');
+            $requestedOrders[$addDate][] = $id;
+        }
+        $this->editAssert(is_array($requestedOrders) && array_keys($requestedOrders) === array_keys($sourceOrders), 'Submit every itinerary day in date order.');
+        $newIds = [];
+        foreach ($requestedOrders as $date => $ids) {
+            $this->editAssert(is_array($ids) && array_is_list($ids) && count($ids) <= 12, "Day {$date} supports at most 12 visits.");
+            foreach ($ids as $id) {
+                $this->editAssert(is_string($id) && preg_match('/^place-[1-9][0-9]*$/', $id) && ! in_array($id, $newIds, true), 'A visit ID is invalid or repeated.');
+                $newIds[] = $id;
+            }
+        }
+        $this->editAssert(count($newIds) > 0, 'Keep at least one attraction in the itinerary.');
+        $this->editAssert(count($removed) === count(array_unique($removed)) && ! array_diff($removed, $sourceIds), 'Only existing optional visits can be removed.');
+        $this->editAssert(! array_diff($sourceIds, array_merge($newIds, $removed)) && ! array_intersect($removed, $newIds), 'Every saved visit must remain or be explicitly removed.');
+        $this->editAssert(! array_diff($newIds, array_merge($sourceIds, $addAttraction === null ? [] : ['place-'.$addAttraction])), 'Add new attractions through Explore.');
+        $this->editAssert($optimizeDate === null || isset($requestedOrders[$optimizeDate]), 'Choose a day to optimize.');
+        $this->editAssert(! array_diff(array_keys($requestedLocks), $newIds), 'A time lock refers to an unknown visit.');
+
+        $statuses = DB::table('itinerary_stops as stop')->join('itinerary_days as day', 'day.id', '=', 'stop.itinerary_day_id')
+            ->where('day.itinerary_version_id', $sourceId)->whereNotNull('stop.attraction_id')
+            ->get(['stop.attraction_id', 'stop.is_optional', 'stop.status'])->keyBy('attraction_id');
+        foreach ($removed as $id) {
+            $this->editAssert((bool) ($statuses[(int) substr($id, 6)]->is_optional ?? false), "{$id} is mandatory and cannot be removed.");
+        }
+        $input = $this->inputs->capture($trip, array_map(fn ($id) => (int) substr($id, 6), $newIds));
+        $this->editAssert($input['revision'] === $revision, 'The trip changed. Reload it before editing.');
+        $points = array_replace($summary['points'], $input['points']);
+        $days = $summary['days'];
+        $needed = array_unique(array_merge($newIds, array_column($days, 'origin'), array_column($days, 'endpoint')));
+        $points = array_intersect_key($points, array_fill_keys(array_filter($needed), true));
+        foreach ($newIds as $id) {
+            $place = $input['attractions'][$id] ?? null;
+            $this->editAssert($place !== null && ! $place['issues'], ($place['label'] ?? $id).' lacks reviewed planning evidence. '.implode(' ', $place['issues'] ?? []));
+        }
+        try {
+            [$matrix, $evidence] = $this->fares->matrix($input, $points, $days);
+        } catch (GeographicException $exception) {
+            throw ValidationException::withMessages(['edits' => 'Current road routing is unavailable: '.$exception->getMessage().' No proposal was saved.']);
+        }
+        $locks = array_replace($summary['locks'] ?? [], $requestedLocks);
+        $constraints = ['timezone' => $input['timezone'], 'days' => $days, 'visits' => [],
+            'budget_minor' => $input['budget_minor'], 'required_destinations' => array_fill_keys(array_keys($input['destinations']), 1),
+            'location_destinations' => array_filter(array_map(fn ($point) => $point['destination'] ?? null, $points))];
+        $zone = new DateTimeZone($input['timezone']);
+        foreach ($newIds as $id) {
+            $place = $input['attractions'][$id];
+            $lock = $locks[$id] ?? null;
+            $date = collect($requestedOrders)->search(fn ($ids) => in_array($id, $ids, true));
+            if ($lock !== null) {
+                $this->editAssert(is_string($lock) && preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/', $lock), "{$place['label']} needs a valid locked time.");
+                $instant = DateTimeImmutable::createFromFormat('!Y-m-d H:i', $date.' '.$lock, $zone);
+                $this->editAssert($instant !== false && $instant->format('Y-m-d H:i') === $date.' '.$lock, "{$place['label']} has a nonexistent local time.");
+                $lock = ['date' => $date, 'start' => $instant->getTimestamp()];
+            }
+            $constraints['visits'][$id] = ['location' => $id, 'destination' => $place['destination'], 'seconds' => $place['seconds'],
+                'cost_minor' => $place['cost_minor'], 'hours' => $place['hours'], 'mandatory' => $place['priority'] === 'must_visit', 'lock' => $lock];
+        }
+        $exact = new ScheduleOptimizer(maxRepairs: 0);
+        $schedule = $optimizeDate === null ? $exact->optimize($constraints, $requestedOrders, $matrix)
+            : $this->scheduler->optimizeDay($constraints, $requestedOrders, $optimizeDate, $matrix);
+        $actualIds = array_merge(...array_values($schedule['orders']));
+        $this->editAssert($schedule['status'] === 'feasible' && ! $schedule['removed'] && ! array_diff($newIds, $actualIds),
+            $this->editFailure($schedule['reasons'], $input));
+        $validation = $this->scheduler->validate($constraints, $schedule['timeline'], $matrix);
+        $this->editAssert($validation['status'] === 'feasible', $this->editFailure($validation['reasons'], $input));
+        $proposal = ['status' => 'succeeded', 'diagnostics' => ['reasons' => [], 'assumptions' => ['Edited visits were validated against reviewed hours, road travel and the trip budget.'],
+            'provider' => $matrix->source, 'scheduling' => array_diff_key($schedule, array_flip(['timeline', 'days', 'orders', 'removed']))],
+            'timeline' => $schedule['timeline'], 'validation' => $validation, 'days' => $days, 'points' => $points,
+            'matrix' => $matrix, 'matrix_evidence' => $evidence, 'version_reason' => 'manual_edit', 'locks' => array_filter($locks),
+            'visit_statuses' => collect($statuses)->mapWithKeys(fn ($status, $id) => ['place-'.$id => $status->status])->all()];
+
+        return DB::transaction(function () use ($actor, $trip, $revision, $head, $sourceId, $input, $proposal) {
+            $locked = $this->ownedDraft($actor, $trip);
+            $this->requireRevision($locked, $revision);
+            $currentHead = GenerationRun::where('trip_id', $trip->id)->max('id');
+            abort_unless($currentHead === $head, 409, 'A newer itinerary run exists. Reload before saving edits.');
+            $source = DB::table('itinerary_versions')->where('trip_id', $trip->id)->where('id', $sourceId)->lockForUpdate()->first();
+            abort_unless($source && in_array($source->status, ['active', 'draft'], true), 409, 'The itinerary changed. Reload before saving edits.');
+            $run = GenerationRun::create(['trip_id' => $trip->id, 'requested_by_user_id' => $actor->id,
+                'input_revision' => $revision, 'idempotency_key' => (string) Str::uuid(),
+                'snapshot_hash' => hash('sha256', json_encode($input, JSON_THROW_ON_ERROR)), 'input_snapshot' => $input,
+                'algorithm_version' => ItineraryGenerator::REVISION, 'status' => 'succeeded',
+                'diagnostics' => $proposal['diagnostics'], 'finished_at' => now()]);
+            $version = $this->writer->persist($run, $proposal);
+            $run->forceFill(['result_version_id' => $version])->save();
+
+            return $version;
+        }, 3);
+    }
+
+    private function editAssert(bool $condition, string $message): void
+    {
+        if (! $condition) {
+            throw ValidationException::withMessages(['edits' => $message]);
+        }
+    }
+
+    private function editFailure(array $reasons, array $input): string
+    {
+        $reason = $reasons[0] ?? null;
+        if ($reason === null) {
+            return 'The requested order does not fit the trip constraints. No stops were removed.';
+        }
+        $label = isset($reason['visit']) ? ($input['attractions'][$reason['visit']]['label'] ?? $reason['visit']).': ' : '';
+        $messages = ['opening_window' => 'The visit is closed or does not fit its reviewed opening hours.',
+            'unknown_opening_hours' => 'Reviewed opening hours are unavailable.', 'locked_visit_time' => 'The locked time conflicts with travel, opening hours or the daily limit.',
+            'wrong_day_destination' => 'This attraction belongs to another destination day.', 'travel_outside_day' => 'Road travel exceeds the daily time limit.',
+            'visit_outside_day' => 'The visit exceeds the daily time limit.', 'budget_exceeded' => 'Admissions and road fares exceed the trip budget.',
+            'unknown_cost' => 'A reviewed admission or road fare is unavailable.', 'unreachable_leg' => 'There is no supported road connection between these stops.',
+            'unknown_leg' => 'Road routing evidence is unavailable.', 'origin_discontinuity' => 'The route does not connect with a neighboring day.'];
+
+        return $label.($messages[$reason['code']] ?? ucfirst(str_replace('_', ' ', $reason['code'])).'.').' No proposal was saved.';
+    }
 
     public function request(User $actor, Trip $trip, int $revision, string $key, ?int $head): GenerationRun
     {

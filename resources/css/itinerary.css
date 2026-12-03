@@ -17,6 +17,11 @@
 .itinerary-pin.is-explore span { border-radius:7px; }
 .itinerary-pin.is-selected span { outline:4px solid #f2c94c; transform:scale(1.15); }
 .itinerary-leg { padding:.75rem 0; border-bottom:1px solid var(--color-line); }
+.itinerary-edit-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-top:.7rem; }
+.itinerary-edit-actions button { padding:.25rem .5rem; border:1px solid var(--color-line); border-radius:.4rem; }
+.itinerary-edit-actions label { display:flex; align-items:center; gap:.35rem; }
+.itinerary-edit-actions input { max-width:8rem; }
+.itinerary-drag-handle { cursor:grab; touch-action:none; padding:.25rem .5rem; border:1px dashed var(--color-line); border-radius:.4rem; user-select:none; }
 .itinerary-mobile-controls { display:none; }
 .itinerary-estimate { padding:1rem; }
 .itinerary-break { border-left-style:dashed; background:#f7f9f8; font-size:.85rem; padding:.55rem 1rem; margin-left:1rem; }

@@ -27,7 +27,7 @@ final class ItineraryProposalWriter
         }
         $version = DB::table('itinerary_versions')->insertGetId([
             'trip_id' => $run->trip_id, 'version_number' => $number,
-            'version_reason' => $number === 1 ? 'initial' : 'regenerated', 'status' => 'draft',
+            'version_reason' => $proposal['version_reason'] ?? ($number === 1 ? 'initial' : 'regenerated'), 'status' => 'draft',
             'total_estimated_cost' => $this->money($proposal['validation']['total_cost_minor']),
             'currency' => $input['currency'], 'total_travel_minutes' => (int) ceil($seconds / 60),
             'total_distance_km' => round($meters / 1000, 2), 'created_by_user_id' => $run->requested_by_user_id,
@@ -37,7 +37,7 @@ final class ItineraryProposalWriter
                 'algorithm_version' => $run->algorithm_version, 'provider' => $matrix->source,
                 'matrix' => $proposal['matrix_evidence'], 'points' => $proposal['points'],
                 'days' => $proposal['days'], 'timeline' => $proposal['timeline'],
-                'validation' => $proposal['validation'],
+                'validation' => $proposal['validation'], 'locks' => $proposal['locks'] ?? [],
             ], JSON_THROW_ON_ERROR),
         ]);
         $dayNumber = $sum = 0;
@@ -51,7 +51,7 @@ final class ItineraryProposalWriter
             DB::table('algorithm_runs')->insert([
                 'trip_id' => $run->trip_id, 'itinerary_version_id' => $version, 'algorithm_name' => $name,
                 'input_summary_json' => json_encode(['generation_run_id' => $run->id, 'revision' => $run->algorithm_version], JSON_THROW_ON_ERROR),
-                'output_summary_json' => json_encode($proposal['diagnostics'][$key], JSON_THROW_ON_ERROR), 'status' => 'success',
+                'output_summary_json' => json_encode($proposal['diagnostics'][$key] ?? [], JSON_THROW_ON_ERROR), 'status' => 'success',
             ]);
         }
 
@@ -90,6 +90,7 @@ final class ItineraryProposalWriter
                 'attraction_id' => DB::table('attractions')->where('id', $place['id'])->value('id'),
                 'estimated_cost' => $this->money($place['cost_minor']),
                 'is_optional' => $place['priority'] !== 'must_visit',
+                'status' => $proposal['visit_statuses'][$event['id']] ?? 'planned',
             ]);
             if ($pending !== null) {
                 $cost += $this->leg($version, $dayId, $date, $previous, $stopId, $pending, $proposal, $rates, $input);

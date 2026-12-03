@@ -64,6 +64,44 @@ class ItineraryController extends Controller
         return redirect()->route('traveler.itineraries.show', [$trip, $version])->with('status', 'Itinerary activated.');
     }
 
+    public function edit(Request $request, Trip $trip, int $version, ItineraryGenerationRuns $runs)
+    {
+        Gate::authorize('update', $trip);
+        $data = $request->validate([
+            'input_revision' => ['required', 'integer', 'min:1'],
+            'generation_head' => ['present', 'nullable', 'integer', 'min:1'],
+            'orders' => ['required', 'array', 'min:1', 'max:14'],
+            'orders.*' => ['present', 'array', 'max:12'],
+            'orders.*.*' => ['required', 'string', 'regex:/^place-[1-9][0-9]*$/'],
+            'removed' => ['sometimes', 'array', 'max:60'],
+            'removed.*' => ['string', 'regex:/^place-[1-9][0-9]*$/'],
+            'locks' => ['sometimes', 'array', 'max:60'],
+            'locks.*' => ['nullable', 'date_format:H:i'],
+            'optimize_date' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        $proposal = $runs->edit($request->user(), $trip, $version, (int) $data['input_revision'],
+            isset($data['generation_head']) ? (int) $data['generation_head'] : null,
+            $data['orders'], $data['removed'] ?? [], $data['locks'] ?? [], $data['optimize_date'] ?? null);
+
+        return response()->json(['url' => route('traveler.itineraries.show', [$trip, $proposal]), 'version_id' => $proposal]);
+    }
+
+    public function add(Request $request, Trip $trip, int $version, ItineraryGenerationRuns $runs)
+    {
+        Gate::authorize('update', $trip);
+        $data = $request->validate([
+            'input_revision' => ['required', 'integer', 'min:1'],
+            'generation_head' => ['present', 'nullable', 'integer', 'min:1'],
+            'attraction_id' => ['required', 'integer', 'min:1'],
+            'date' => ['required', 'date_format:Y-m-d'],
+        ]);
+        $proposal = $runs->edit($request->user(), $trip, $version, (int) $data['input_revision'],
+            isset($data['generation_head']) ? (int) $data['generation_head'] : null,
+            null, [], [], null, (int) $data['attraction_id'], $data['date']);
+
+        return redirect()->route('traveler.itineraries.show', [$trip, $proposal])->with('status', 'Attraction added to a new proposal. Activate it when ready.');
+    }
+
     private function page(Trip $trip, ?GenerationRun $run, ?object $version)
     {
         $active = $this->versionQuery($trip)->where('status', 'active')->value('id');

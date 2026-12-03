@@ -16,7 +16,7 @@ final class ItineraryInput
 
     public function __construct(private PlanningSnapshotFactory $factory, private PlanningReadinessService $readiness) {}
 
-    public function capture(Trip $trip): array
+    public function capture(Trip $trip, array $includeAttractionIds = []): array
     {
         [$trip, $overrides, $preference, $rates] = DB::transaction(function () use ($trip) {
             $trip = $trip->fresh(['destinations', 'primaryDestination', 'interests', 'transportModes',
@@ -85,6 +85,13 @@ final class ItineraryInput
             $points[$endpoint] = $this->point($trip->end_location_text ?: 'Trip end', $trip->end_latitude, $trip->end_longitude);
         }
         $choices = $trip->attractions->sortBy('id');
+        $includeAttractionIds = array_values(array_unique(array_map('intval', $includeAttractionIds)));
+        $this->require(count($includeAttractionIds) <= 60 && count($choices) + count(array_diff($includeAttractionIds, $choices->modelKeys())) <= 60,
+            'The editor supports at most 60 attractions.');
+        $additional = Attraction::with(['destination', 'category', 'tags', 'weeklyHours', 'dateExceptions'])
+            ->whereIn('id', $includeAttractionIds)->where('is_active', true)->get();
+        $this->require($additional->count() === count($includeAttractionIds), 'An added attraction is no longer available.');
+        $choices = $choices->concat($additional->whereNotIn('id', $choices->modelKeys()))->unique('id')->sortBy('id');
         $budget = $this->factory->partyCost($trip->budget_amount, $trip->budget_currency, $trip->budget_currency, 1);
         $this->require($budget <= 100_000_000, 'Generation supports budgets up to 1,000,000 in the selected currency.');
         $attractions = [];
