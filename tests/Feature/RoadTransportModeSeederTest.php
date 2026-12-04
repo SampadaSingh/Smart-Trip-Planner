@@ -35,8 +35,8 @@ class RoadTransportModeSeederTest extends TestCase
         }
 
         $this->actingAs(User::factory()->create())->get(route('traveler.trips.create'))
-            ->assertSee('Private car (own vehicle)')->assertSee('Public bus')->assertSee('Hired car')
-            ->assertSee('fare review needed');
+            ->assertSee('Private car')->assertSee('Bus')->assertSee('Bike / scooter')
+            ->assertDontSee('Hired car');
         $this->get(route('traveler.profile'))->assertSee('Public bus');
     }
 

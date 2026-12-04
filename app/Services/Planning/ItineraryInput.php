@@ -25,13 +25,17 @@ final class ItineraryInput
                 'attractions.weeklyHours', 'attractions.dateExceptions']);
             abort_unless($trip !== null, 409, 'The trip changed. Reload it before generating.');
             $destinations = $trip->destinations->modelKeys() ?: array_filter([$trip->destination_id]);
-            $rates = TransportRate::query()->whereIn('transport_mode_id', $trip->transportModes->modelKeys())
+            $selectedMode = $trip->transportModes->firstWhere('id', $trip->primary_transport_mode_id)
+                ?? ($trip->transportModes->count() === 1 ? $trip->transportModes->first() : null);
+            $primaryModeId = $selectedMode?->id;
+            $rates = TransportRate::query()->where('transport_mode_id', $primaryModeId)
                 ->where('is_active', true)->whereNotNull('verified_at')
                 ->where(fn ($query) => $query->whereNull('destination_id')->orWhereIn('destination_id', $destinations))
                 ->where(fn ($query) => $query->whereNull('effective_from')->orWhere('effective_from', '<', $trip->end_date->addDay()->toDateString()))
                 ->where(fn ($query) => $query->whereNull('effective_to')->orWhere('effective_to', '>=', $trip->start_date->toDateString()))
                 ->orderBy('id')->limit(257)->get();
-            $bus = $trip->transportModes->firstWhere('mode_code', 'public-bus');
+            $bus = $trip->transportModes->firstWhere('id', $primaryModeId);
+            $bus = $bus?->mode_code === 'public-bus' ? $bus : null;
             $names = $trip->destinations->isNotEmpty() ? $trip->destinations->pluck('name') : collect([$trip->primaryDestination?->name])->filter();
             $keys = $names->map(fn ($name) => DotmFareImporter::key($name))->all();
             $officialFares = $bus === null ? collect() : TransportRouteFare::where('transport_mode_id', $bus->id)
@@ -50,8 +54,9 @@ final class ItineraryInput
             ];
         });
 
-        $modes = $trip->transportModes->filter->isSupported();
-        $this->require($modes->count() === 1 && $trip->transportModes->count() === 1, 'Choose exactly one supported transport mode in trip settings.');
+        $mode = $trip->transportModes->firstWhere('id', $trip->primary_transport_mode_id)
+            ?? ($trip->transportModes->count() === 1 ? $trip->transportModes->first() : null);
+        $this->require((bool) $mode?->isSupported(), 'Choose a supported transport mode for itinerary planning.');
         $this->require(in_array($trip->trip_type, ['city', 'intercity'], true), 'Choose a city or intercity road trip to generate an itinerary.');
         $this->require($trip->budget_amount !== null, 'Enter a trip budget in trip settings.');
         $this->require(array_key_exists($trip->budget_currency ?? '', config('travel.currencies')), 'Choose a supported budget currency.');
@@ -171,7 +176,6 @@ final class ItineraryInput
         $max = (int) config('geographic.max_matrix_points');
         $this->require(count($points) + min(count($days) - 1, count($destinations)) <= $max,
             "The road matrix supports {$max} locations including trip endpoints and overnight bases. Select fewer attractions or split the trip.");
-        $mode = $modes->first();
 
         return [
             'revision' => $trip->input_revision, 'timezone' => $trip->timezone,

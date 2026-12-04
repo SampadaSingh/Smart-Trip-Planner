@@ -3,10 +3,12 @@ import { initializeCatalogEditors } from './catalog-editor';
 import { initializeNavigation } from './navigation';
 import { initializePlannerWorkspace } from './planner-workspace';
 import { initializeTripLocations } from './trip-locations.js';
+import { initializeGuidedTrip } from './guided-trip.js';
 
 initializeNavigation();
 initializeTripEditors();
 initializeTripLocations();
+initializeGuidedTrip();
 initializeCatalogEditors();
 initializePlannerWorkspace(document.querySelector('[data-planner-workspace]'));
 

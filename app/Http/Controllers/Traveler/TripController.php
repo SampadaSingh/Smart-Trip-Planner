@@ -30,7 +30,7 @@ class TripController extends Controller
         Gate::authorize('create', Trip::class);
         $defaults = $request->user()->preferences;
         $trip = new Trip(['timezone' => 'Asia/Kathmandu', 'trip_type' => 'city', 'traveler_count' => 1,
-            'budget_currency' => $request->user()->preferred_currency, 'budget_flexibility' => 'flexible',
+            'budget_currency' => 'NPR', 'budget_flexibility' => 'flexible',
             'travel_pace' => $defaults?->default_travel_pace ?? 'balanced', 'route_type' => 'open',
             'daily_start_time' => '08:00', 'daily_end_time' => '18:00']);
 
@@ -45,7 +45,8 @@ class TripController extends Controller
     {
         $trip = $service->create($request->user(), $request->validated());
 
-        return redirect()->route('traveler.trips.show', $trip)->with('status', 'Trip draft created. Account defaults were copied into this trip.');
+        return redirect()->route('traveler.trips.show', $trip)->with('status',
+            $request->boolean('guided_create') ? 'Trip created. Review it, then generate your itinerary.' : 'Trip draft created. Account defaults were copied into this trip.');
     }
 
     public function show(Request $request, Trip $trip, TripDraftService $service)
@@ -74,8 +75,10 @@ class TripController extends Controller
         if ($trip->budget_amount === null) {
             $setupIssues[] = 'Enter a total trip budget.';
         }
-        if ($trip->transportModes->count() !== 1 || ! $trip->transportModes->first()?->isSupported()) {
-            $setupIssues[] = 'Choose exactly one supported transport mode.';
+        $planningMode = $trip->transportModes->firstWhere('id', $trip->primary_transport_mode_id)
+            ?? ($trip->transportModes->count() === 1 ? $trip->transportModes->first() : null);
+        if (! $planningMode?->isSupported()) {
+            $setupIssues[] = 'Choose a supported transport mode for itinerary planning.';
         }
         if (! in_array($trip->trip_type, ['city', 'intercity'], true)) {
             $setupIssues[] = 'Choose a city or intercity trip for road itinerary generation.';

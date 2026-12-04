@@ -40,7 +40,7 @@ test('moving a persisted stop submits the expected revision and keeps boundary a
     assert.equal(requests[0].method, 'PUT');
     assert.equal(requests[0].payload.input_revision, 4);
     assert.deepEqual(requests[0].payload.stops.map((stop) => stop.attraction_id), [2, 1]);
-    assert.match(list.children[0].textContent, /Garden/);
+    assert.match(list.children[0].children[0].textContent, /Garden/);
     assert.equal(list.children[0].children.find((child) => child.textContent === 'Move up').disabled, true);
     assert.equal(list.children[1].children.find((child) => child.textContent === 'Move down').disabled, true);
 }));

@@ -246,13 +246,14 @@ export function initializeDiscovery(root, manager) {
         if (empty) empty.hidden = routePoints.length > 0;
         routePoints.forEach((point, index) => {
             const label = `${point.name}${point.record_type === 'source_place' ? ' · Imported/unreviewed' : ''} (${index === 0 ? 'Origin' : index === routePoints.length - 1 ? 'Destination' : 'Stop'}) `;
-            const item = textElement('li', root.hasAttribute?.('data-planner-workspace') ? label : `${index + 1}. ${label}`);
+            const item = textElement('li', '');
             item.draggable = !saving && !conflicted;
             item.dataset.routeIndex = index;
             item.classList.add('route-stop-item');
+            item.append(textElement('span', root.hasAttribute?.('data-planner-workspace') ? label : `${index + 1}. ${label}`, 'route-stop-name'));
             const handle = textElement('button', '⋮⋮', 'route-drag-handle');
             handle.type = 'button'; handle.title = `Drag ${point.name} to reorder`; handle.setAttribute('aria-label', `Drag ${point.name} to reorder`);
-            item.append(handle);
+            item.append(handle, textElement('span', '', 'route-stop-break'));
             on(item, 'dragstart', (event) => {
                 if (saving || conflicted) return;
                 draggedRouteIndex = index;

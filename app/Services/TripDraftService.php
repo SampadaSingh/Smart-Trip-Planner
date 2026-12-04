@@ -23,7 +23,7 @@ class TripDraftService
             $defaults = $user->preferences;
             $trip = $user->trips()->create([
                 'title' => $data['title'], 'start_date' => $data['start_date'], 'end_date' => $data['end_date'],
-                'budget_currency' => $user->preferred_currency,
+                'budget_currency' => ($data['guided_create'] ?? false) ? 'NPR' : $user->preferred_currency,
                 'travel_pace' => $defaults?->default_travel_pace ?? 'balanced',
             ]);
             DB::table('trip_preferences')->insert([
@@ -64,6 +64,7 @@ class TripDraftService
         }
         $trip->fill(Arr::only($data, ['title', 'trip_type', 'start_date', 'end_date', 'timezone', 'traveler_count',
             'budget_amount', 'budget_currency', 'budget_flexibility', 'travel_pace', 'route_type', 'daily_start_time', 'daily_end_time',
+            'traveler_type',
             'start_location_text', 'end_location_text', 'start_latitude', 'start_longitude', 'end_latitude', 'end_longitude']));
         if (isset($data['indoor_outdoor_preference'])) {
             DB::table('trip_preferences')->updateOrInsert(['trip_id' => $trip->id], ['indoor_outdoor_preference' => $data['indoor_outdoor_preference'], 'updated_at' => now()]);
@@ -78,6 +79,9 @@ class TripDraftService
         }
         if (array_key_exists('transport_mode_ids', $data)) {
             $trip->transportModes()->sync($data['transport_mode_ids']);
+            $primary = $data['primary_transport_mode_id'] ?? null;
+            $trip->primary_transport_mode_id = $primary && in_array((string) $primary, array_map('strval', $data['transport_mode_ids']), true)
+                ? $primary : (count($data['transport_mode_ids']) === 1 ? $data['transport_mode_ids'][0] : null);
         }
         if (array_key_exists('days', $data)) {
             DB::table('trip_day_availabilities')->where('trip_id', $trip->id)->delete();

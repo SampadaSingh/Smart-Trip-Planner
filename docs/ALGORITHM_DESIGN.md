@@ -23,7 +23,7 @@ The transport estimate change uses engine revision `transport-estimates-v3`; que
 
 ## Dijkstra status
 
-The schema has `graph_nodes`/`graph_edges`, but there is no `Dijkstra` class, invocation, or shortest-path test in `app/Algorithms`, `app/Services/Planning` or `tests/Unit` at this audit. Production shortest road path is provided by OSRM, whose internal route algorithm must not be represented as native PHP Dijkstra. The SRD explicitly allows a small native PHP graph demonstration and separately requires honesty about whether it participates in production. Phase 6 must determine a real graph dataset, edge weights and role before integrating Dijkstra; a toy unit test alone will not satisfy the user's production-participation requirement. Avoid replacing OSRM road geometry with a sparse local graph or adding a duplicate route planner.
+Dijkstra is not used by this project. There is no `Dijkstra` class or invocation in the application. Production shortest road paths and geometry are provided by OSRM; OSRM's internal routing algorithm must not be represented as native PHP Dijkstra. The historical schema may contain graph-related concepts, but they do not participate in itinerary generation and no graph integration is planned by the current scope.
 
 Phase 2 changed the form and setup guidance, not the scoring/routing/scheduling algorithms. Interest weights saved through `TripDraftService` become the `interests` vector in `ItineraryInput`; the existing feature test confirms changing them changes the top automatic candidate. The current fixed factor blend is **not full normalized SAW**: `scoreInput` supplies priority, quality, budget and sometimes environment, while convenience and pace factor values are absent. Pace affects day capacity instead, as stated above. Budget flexibility is captured but the generator treats both entered budgets as a cap. These distinctions remain Phase 6 design work.
 
@@ -37,4 +37,4 @@ Manual add/reorder/move/remove/lock, bounded visit duration and later daily star
 
 ## Required validation before claiming alignment
 
-AT-003 controlled interest/criterion weights and missing data; AT-004 known graph path and actual production role; AT-005 fixed stop ordering; AT-006–007 multi-day time/opening feasibility; AT-009–012 add/skip/delay/lock preview; mode-specific route matrix and real catalog fixture. The focused existing itinerary tests exercise many isolated contracts but do not establish a successful live trip 3 generation.
+AT-003 controlled interest/criterion weights and missing data; AT-005 fixed stop ordering; AT-006–007 multi-day time/opening feasibility; AT-009–012 add/skip/delay/lock preview; mode-specific route matrix and real catalog fixture. AT-004 is not applicable because Dijkstra is not used. The focused existing itinerary tests exercise many isolated contracts but do not establish a successful live trip 3 generation.

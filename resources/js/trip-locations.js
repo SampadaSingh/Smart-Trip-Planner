@@ -25,12 +25,14 @@ export function initializeTripLocations(root = document) {
         const results = field.querySelector('[data-location-suggestions]');
         const status = field.querySelector('[data-location-status]');
         let pendingConfirmation = false;
+        let timer;
         input.addEventListener('input', () => {
-            stream.destroy(); latitude.value = ''; longitude.value = ''; results.replaceChildren();
+            clearTimeout(timer); stream.destroy(); latitude.value = ''; longitude.value = ''; results.replaceChildren();
             pendingConfirmation = false;
             status.textContent = input.value ? 'Search and select a location to resolve this address.' : 'No location selected.';
+            if (input.value.trim().length >= 3) timer = setTimeout(search, 550);
         });
-        field.querySelector('[data-location-find]').addEventListener('click', async () => {
+        async function search() {
             if (input.value.trim().length < 3) { status.textContent = 'Enter at least three characters.'; return; }
             status.textContent = 'Searching locations…';
             try {
@@ -53,13 +55,15 @@ export function initializeTripLocations(root = document) {
                         pendingConfirmation = false;
                         input.value = place.name.slice(0, 180);
                         latitude.value = place.latitude.toFixed(7); longitude.value = place.longitude.toFixed(7);
+                        input.setCustomValidity('');
                         results.replaceChildren(); status.textContent = `Selected: ${place.name}`;
                     });
                     item.append(button); results.append(item);
                 }
                 status.textContent = results.children.length ? 'Choose the matching location below.' : 'No matching location. Try a more specific address.';
-            } catch (error) { status.textContent = error.message; }
-        });
-        window.addEventListener('pagehide', () => stream.destroy(), { once: true });
+            } catch (error) { if (error) status.textContent = error.message; }
+        }
+        field.querySelector('[data-location-find]').addEventListener('click', () => { clearTimeout(timer); search(); });
+        window.addEventListener('pagehide', () => { clearTimeout(timer); stream.destroy(); }, { once: true });
     });
 }

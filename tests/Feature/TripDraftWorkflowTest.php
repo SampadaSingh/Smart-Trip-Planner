@@ -2,9 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\GenerationRun;
+use App\Models\TransportMode;
 use App\Models\Trip;
 use App\Models\User;
+use Database\Seeders\RoadTransportModeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\PlanningCatalogFixture;
 use Tests\TestCase;
@@ -34,11 +39,124 @@ class TripDraftWorkflowTest extends TestCase
         return $this->putJson(route('traveler.trips.stops', $trip), ['input_revision' => $revision ?? $trip->fresh()->input_revision, 'stops' => $rows]);
     }
 
+    private function guidedPayload(array $catalog, array $overrides = []): array
+    {
+        $walk = TransportMode::where('mode_code', 'walking')->firstOrFail();
+        $car = TransportMode::where('mode_code', 'private-car')->firstOrFail();
+
+        return array_replace([
+            'guided_create' => '1', 'destination_ids' => [$catalog['destination']->id],
+            'start_location_text' => 'Selected hotel', 'start_latitude' => '27.7000000', 'start_longitude' => '85.3000000',
+            'route_type' => 'open', 'end_location_text' => 'Airport', 'end_latitude' => '27.7100000', 'end_longitude' => '85.3200000',
+            'start_date' => '2026-12-10', 'end_date' => '2026-12-12', 'daily_start_time' => '08:00', 'daily_end_time' => '18:00',
+            'budget_amount' => '25000.00', 'traveler_count' => 2, 'traveler_type' => 'friends',
+            'interest_tag_ids' => [$catalog['places'][0]->tags->first()->id],
+            'transport_mode_ids' => [$walk->id, $car->id], 'primary_transport_mode_id' => $car->id,
+            'rest_days_enabled' => '1', 'rest_days' => ['2026-12-11'],
+        ], $overrides);
+    }
+
+    public function test_guided_form_persists_all_twelve_choices_and_reaches_generation(): void
+    {
+        $catalog = PlanningCatalogFixture::dataset();
+        $this->seed(RoadTransportModeSeeder::class);
+        $user = User::factory()->create(['preferred_currency' => 'USD']);
+        $this->actingAs($user)->get(route('traveler.trips.create'))->assertOk()
+            ->assertSee('Create your trip')->assertSee('name="guided_create"', false)
+            ->assertSee('name="rest_days_enabled"', false)->assertSee('data-destination-search', false);
+
+        $this->post(route('traveler.trips.store'), $this->guidedPayload($catalog))->assertSessionHasNoErrors()->assertRedirect();
+        $trip = $user->trips()->sole();
+        $this->assertSame('Fixture Planning City (synthetic) trip', $trip->title);
+        $this->assertSame('NPR', $trip->budget_currency);
+        $this->assertSame('friends', $trip->traveler_type);
+        $this->assertSame(2, $trip->traveler_count);
+        $this->assertSame(TransportMode::where('mode_code', 'private-car')->firstOrFail()->id, $trip->primary_transport_mode_id);
+        $this->assertSame(2, $trip->transportModes()->count());
+        $this->assertSame('Airport', $trip->end_location_text);
+        $this->assertSame('08:00', substr($trip->daily_start_time, 0, 5));
+        $this->assertDatabaseHas('trip_day_availabilities', ['trip_id' => $trip->id, 'date' => '2026-12-11', 'is_rest_day' => true]);
+        $this->assertDatabaseHas('trip_interests', ['trip_id' => $trip->id, 'tag_id' => $catalog['places'][0]->tags->first()->id]);
+        $this->get(route('traveler.trips.show', $trip))->assertOk()->assertSee('Generate itinerary');
+        $this->get(route('traveler.trips.edit', $trip))->assertOk()
+            ->assertSee('name="primary_transport_mode_id"', false);
+
+        Queue::fake();
+        $this->post(route('traveler.itineraries.store', $trip), [
+            'input_revision' => $trip->input_revision, 'idempotency_key' => (string) Str::uuid(),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('generation_runs', ['trip_id' => $trip->id, 'status' => 'queued']);
+        $snapshot = GenerationRun::where('trip_id', $trip->id)->firstOrFail()->input_snapshot;
+        $this->assertSame($trip->primary_transport_mode_id, $snapshot['mode']['id']);
+        $this->assertTrue($snapshot['days']['2026-12-11']['rest']);
+    }
+
+    public function test_guided_form_validates_required_choices_dates_locations_and_rest_days(): void
+    {
+        $catalog = PlanningCatalogFixture::dataset();
+        $this->seed(RoadTransportModeSeeder::class);
+        $this->actingAs(User::factory()->create());
+        $base = $this->guidedPayload($catalog);
+        foreach ([
+            [['destination_ids' => ['']], 'destination_ids.0'],
+            [['destination_ids' => [['invalid']]], 'destination_ids.0'],
+            [['start_latitude' => null], 'start_latitude'],
+            [['end_date' => '2026-12-09'], 'end_date'],
+            [['daily_end_time' => '07:00'], 'daily_end_time'],
+            [['budget_amount' => null], 'budget_amount'],
+            [['traveler_count' => 0], 'traveler_count'],
+            [['traveler_type' => 'solo'], 'traveler_count'],
+            [['interest_tag_ids' => []], 'interests'],
+            [['transport_mode_ids' => []], 'transport_mode_ids'],
+            [['primary_transport_mode_id' => 999999], 'primary_transport_mode_id'],
+            [['rest_days' => ['2026-12-13']], 'rest_days.0'],
+            [['rest_days' => []], 'rest_days'],
+            [['rest_days' => ['2026-12-10', '2026-12-11', '2026-12-12']], 'rest_days'],
+        ] as [$changes, $field]) {
+            $this->postJson(route('traveler.trips.store'), array_replace($base, $changes))
+                ->assertUnprocessable()->assertJsonValidationErrors($field);
+        }
+        $this->assertDatabaseCount('trips', 0);
+    }
+
+    public function test_guided_return_to_start_clears_optional_end_location_and_rest_dates_can_be_disabled(): void
+    {
+        $catalog = PlanningCatalogFixture::dataset();
+        $this->seed(RoadTransportModeSeeder::class);
+        $user = User::factory()->create();
+        $payload = $this->guidedPayload($catalog, ['route_type' => 'return_to_start', 'rest_days_enabled' => '0']);
+        $this->actingAs($user)->post(route('traveler.trips.store'), $payload)->assertRedirect()->assertSessionHasNoErrors();
+        $trip = $user->trips()->sole();
+        $this->assertNull($trip->end_location_text);
+        $this->assertNull($trip->end_latitude);
+        $this->assertSame(0, $trip->transportModes()->where('mode_code', 'hired-car')->count());
+        $this->assertDatabaseCount('trip_day_availabilities', 0);
+    }
+
+    public function test_editing_a_guided_trip_keeps_alternative_modes_and_can_change_the_planning_mode(): void
+    {
+        $catalog = PlanningCatalogFixture::dataset();
+        $this->seed(RoadTransportModeSeeder::class);
+        $user = User::factory()->create();
+        $this->actingAs($user)->post(route('traveler.trips.store'), $this->guidedPayload($catalog))->assertSessionHasNoErrors();
+        $trip = $user->trips()->sole();
+        $walking = TransportMode::where('mode_code', 'walking')->firstOrFail();
+        $car = TransportMode::where('mode_code', 'private-car')->firstOrFail();
+        $this->put(route('traveler.trips.update', $trip), $this->payload([
+            'input_revision' => $trip->input_revision, 'transport_mode_ids' => [$walking->id, $car->id],
+            'primary_transport_mode_id' => $walking->id, 'traveler_type' => 'family',
+        ]))->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame($walking->id, $trip->fresh()->primary_transport_mode_id);
+        $this->assertSame(2, $trip->fresh()->transportModes()->count());
+        $this->assertSame('family', $trip->fresh()->traveler_type);
+        $this->assertDatabaseHas('trip_day_availabilities', ['trip_id' => $trip->id, 'date' => '2026-12-11', 'is_rest_day' => true]);
+    }
+
     public function test_simple_trip_form_keeps_unresolved_drafts_and_explains_generation_setup(): void
     {
         $user = User::factory()->create();
         $this->actingAs($user)->get(route('traveler.trips.create'))->assertOk()
-            ->assertSee('Start a new trip')->assertSee('Add destination')->assertSee('Save trip')
+            ->assertSee('Create your trip')->assertSee('Search Kathmandu, Pokhara')->assertSee('Create trip')
             ->assertSee('name="destination_ids[]"', false)->assertSee('data-location-latitude', false);
 
         $this->post(route('traveler.trips.store'), $this->payload(['start_location_text' => 'Kathmandu',
