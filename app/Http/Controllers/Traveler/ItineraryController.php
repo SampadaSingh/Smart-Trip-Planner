@@ -77,11 +77,16 @@ class ItineraryController extends Controller
             'removed.*' => ['string', 'regex:/^place-[1-9][0-9]*$/'],
             'locks' => ['sometimes', 'array', 'max:60'],
             'locks.*' => ['nullable', 'date_format:H:i'],
+            'durations' => ['sometimes', 'array', 'max:60'],
+            'durations.*' => ['required', 'integer', 'between:1,2880'],
+            'day_starts' => ['sometimes', 'array', 'max:14'],
+            'day_starts.*' => ['required', 'date_format:H:i'],
             'optimize_date' => ['nullable', 'date_format:Y-m-d'],
         ]);
         $proposal = $runs->edit($request->user(), $trip, $version, (int) $data['input_revision'],
             isset($data['generation_head']) ? (int) $data['generation_head'] : null,
-            $data['orders'], $data['removed'] ?? [], $data['locks'] ?? [], $data['optimize_date'] ?? null);
+            $data['orders'], $data['removed'] ?? [], $data['locks'] ?? [], $data['optimize_date'] ?? null,
+            null, null, $data['durations'] ?? [], $data['day_starts'] ?? []);
 
         return response()->json(['url' => route('traveler.itineraries.show', [$trip, $proposal]), 'version_id' => $proposal]);
     }
@@ -160,7 +165,7 @@ class ItineraryController extends Controller
             'budget_exceeded' => 'The planned admissions and road fares exceed the budget.',
             'schedule_repair' => 'The visit was dropped to fit the route, hours, or budget.',
             'visit_outside_day' => 'The visit did not fit the daily planning window.',
-            'travel_outside_day' => 'The road travel did not fit the daily planning window.',
+            'travel_outside_day' => 'The travel did not fit the daily planning window.',
             'day_capacity' => 'The route or visits do not fit the available time.',
             'no_compatible_day' => 'No compatible day had room for this visit.',
             'required_visit_missing' => 'A mandatory visit could not be scheduled.',

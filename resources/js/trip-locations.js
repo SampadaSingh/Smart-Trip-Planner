@@ -60,12 +60,6 @@ export function initializeTripLocations(root = document) {
                 status.textContent = results.children.length ? 'Choose the matching location below.' : 'No matching location. Try a more specific address.';
             } catch (error) { status.textContent = error.message; }
         });
-        field.closest('form').addEventListener('submit', event => {
-            if (field.disabled) return;
-            if (input.value.trim() && (!latitude.value || !longitude.value)) {
-                event.preventDefault(); status.textContent = 'Select a search result before saving this named location.'; input.focus();
-            }
-        });
         window.addEventListener('pagehide', () => stream.destroy(), { once: true });
     });
 }

@@ -5,10 +5,12 @@ namespace Tests\Feature;
 use App\Jobs\GenerateItinerary;
 use App\Models\GenerationRun;
 use App\Models\InterestTag;
+use App\Models\TransportMode;
 use App\Models\Trip;
 use App\Services\Planning\ItineraryGenerationRuns;
 use App\Services\Planning\ItineraryGenerator;
 use App\Services\Planning\ItineraryInput;
+use Database\Seeders\RoadTransportModeSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
@@ -58,7 +60,7 @@ class ItineraryGenerationTest extends TestCase
         $this->assertDatabaseHas('itinerary_route_segments', ['itinerary_version_id' => $version->id, 'routing_provider' => 'osrm', 'routing_profile' => 'driving']);
         $this->assertDatabaseHas('expense_estimates', ['category' => 'entrance_fee', 'quantity' => 2, 'unit_cost' => 100, 'total_cost' => 200]);
         $this->get(route('traveler.itineraries.run', [$trip, $job]))->assertOk()->assertSee('Itinerary proposal')
-            ->assertSee('Fixture Museum (synthetic)')->assertSee('Day 1')->assertSee('Road route')->assertSee('Omitted places')->assertSee('Planning assumptions');
+            ->assertSee('Fixture Museum (synthetic)')->assertSee('Day 1')->assertSee('Travel legs')->assertSee('Omitted places')->assertSee('Planning assumptions');
         $this->activate($trip, $version->id)->assertRedirect();
         $this->activate($trip, $version->id)->assertRedirect();
         $this->get(route('traveler.itineraries.show', [$trip, $version->id]))->assertOk()->assertSee('Active itinerary')->assertDontSee('Activate itinerary');
@@ -440,6 +442,57 @@ class ItineraryGenerationTest extends TestCase
             'orders' => $orders, 'removed' => [], 'locks' => [],
         ])->assertConflict();
         $this->assertDatabaseCount('itinerary_versions', 2);
+    }
+
+    public function test_changing_visit_duration_and_day_start_reschedules_a_new_proposal(): void
+    {
+        [$trip] = $this->draft(['budget_amount' => '2000.00']);
+        $this->matrix();
+        $version = $this->versionAfterWork($this->requestRun($trip));
+        $date = '2026-12-10';
+        $orders = $this->orders($version);
+        $first = $orders[$date][0];
+        $source = json_decode($version->algorithm_summary_json, true);
+        $visit = collect($source['timeline'][$date])->first(fn ($event) => $event['type'] === 'visit' && $event['id'] === $first);
+        $minutes = intdiv($visit['end'] - $visit['start'], 60) + 15;
+
+        $this->travel(1)->seconds();
+        $this->postJson(route('traveler.itineraries.edit', [$trip, $version->id]), [
+            'input_revision' => $trip->input_revision, 'generation_head' => GenerationRun::where('trip_id', $trip->id)->max('id'),
+            'orders' => $orders, 'removed' => [], 'locks' => [],
+            'durations' => [$first => $minutes], 'day_starts' => [$date => '08:10'],
+        ])->assertOk();
+        $edited = DB::table('itinerary_versions')->where('trip_id', $trip->id)->latest('id')->first();
+        $this->assertSame('draft', $edited->status);
+        $this->assertSame('08:10', DB::table('itinerary_days')->where('itinerary_version_id', $edited->id)->value('start_time'));
+        $summary = json_decode($edited->algorithm_summary_json, true);
+        $this->assertSame($minutes, $summary['visit_durations'][$first]);
+        $newVisit = collect($summary['timeline'][$date])->first(fn ($event) => $event['type'] === 'visit' && $event['id'] === $first);
+        $this->assertSame($minutes * 60, $newVisit['end'] - $newVisit['start']);
+        $this->assertSame($orders, $this->orders($edited));
+        $this->assertDatabaseHas('itinerary_versions', ['id' => $version->id, 'status' => 'draft']);
+    }
+
+    public function test_walking_proposal_uses_labelled_estimates_without_osrm_geometry(): void
+    {
+        [$trip] = $this->draft(['budget_amount' => '2000.00']);
+        $this->seed(RoadTransportModeSeeder::class);
+        $walking = TransportMode::where('mode_code', 'walking')->firstOrFail();
+        $trip->transportModes()->sync([$walking->id]);
+        $trip->increment('input_revision');
+        $trip->refresh();
+
+        $run = $this->requestRun($trip);
+        $this->work();
+        $version = $this->version($run);
+        $this->assertSame('draft', $version->status);
+        $this->assertDatabaseHas('itinerary_route_segments', ['itinerary_version_id' => $version->id,
+            'route_status' => 'estimated', 'routing_provider' => 'distance_estimate', 'routing_profile' => 'walking']);
+        $this->assertSame(0, DB::table('expense_estimates')->where('itinerary_version_id', $version->id)
+            ->whereIn('category', ['local_transport', 'intercity_transport'])->sum('total_cost'));
+        $this->get(route('traveler.itineraries.show', [$trip, $version->id]))->assertOk()
+            ->assertSee('No verified route')->assertSee('Travel estimate')->assertSee('Visit minutes');
+        Http::assertNothingSent();
     }
 
     public function test_manual_edit_rolls_back_run_version_and_children_if_proposal_write_fails(): void

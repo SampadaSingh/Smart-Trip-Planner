@@ -34,6 +34,40 @@ class TripDraftWorkflowTest extends TestCase
         return $this->putJson(route('traveler.trips.stops', $trip), ['input_revision' => $revision ?? $trip->fresh()->input_revision, 'stops' => $rows]);
     }
 
+    public function test_simple_trip_form_keeps_unresolved_drafts_and_explains_generation_setup(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user)->get(route('traveler.trips.create'))->assertOk()
+            ->assertSee('Start a new trip')->assertSee('Add destination')->assertSee('Save trip')
+            ->assertSee('name="destination_ids[]"', false)->assertSee('data-location-latitude', false);
+
+        $this->post(route('traveler.trips.store'), $this->payload(['start_location_text' => 'Kathmandu',
+            'transport_mode_ids_present' => '1', 'transport_mode_ids' => ['']]))
+            ->assertSessionHasNoErrors()->assertRedirect();
+        $trip = $user->trips()->latest('id')->firstOrFail();
+        $this->assertSame(0, $trip->transportModes()->count());
+        $this->get(route('traveler.trips.show', $trip))->assertOk()
+            ->assertSee('Search and select a starting location.')
+            ->assertSee('Choose a destination.');
+    }
+
+    public function test_completed_trip_setup_exposes_generation_without_claiming_catalog_feasibility(): void
+    {
+        $catalog = PlanningCatalogFixture::dataset();
+        $user = User::factory()->create();
+        $this->actingAs($user)->post(route('traveler.trips.store'), $this->payload([
+            'destination_ids' => [$catalog['destination']->id],
+            'transport_mode_ids_present' => '1', 'transport_mode_ids' => [$catalog['mode']->id],
+            'start_location_text' => 'Selected hotel', 'start_latitude' => '27.7172453', 'start_longitude' => '85.3239605',
+        ]))->assertSessionHasNoErrors();
+
+        $trip = $user->trips()->latest('id')->firstOrFail();
+        $this->get(route('traveler.trips.show', $trip))->assertOk()
+            ->assertSee('Trip setup is complete.')
+            ->assertSee('Generate itinerary')
+            ->assertDontSee('27.7172453');
+    }
+
     public function test_account_defaults_are_copied_and_later_account_changes_do_not_change_the_trip(): void
     {
         $data = PlanningCatalogFixture::dataset();

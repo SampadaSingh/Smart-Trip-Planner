@@ -4,6 +4,7 @@ namespace App\Services\Planning;
 
 use App\Models\Attraction;
 use App\Models\TransportRate;
+use App\Models\TransportRouteFare;
 use App\Models\Trip;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -18,7 +19,7 @@ final class ItineraryInput
 
     public function capture(Trip $trip, array $includeAttractionIds = []): array
     {
-        [$trip, $overrides, $preference, $rates] = DB::transaction(function () use ($trip) {
+        [$trip, $overrides, $preference, $rates, $officialFares] = DB::transaction(function () use ($trip) {
             $trip = $trip->fresh(['destinations', 'primaryDestination', 'interests', 'transportModes',
                 'attractions.destination', 'attractions.category', 'attractions.tags',
                 'attractions.weeklyHours', 'attractions.dateExceptions']);
@@ -30,17 +31,27 @@ final class ItineraryInput
                 ->where(fn ($query) => $query->whereNull('effective_from')->orWhere('effective_from', '<', $trip->end_date->addDay()->toDateString()))
                 ->where(fn ($query) => $query->whereNull('effective_to')->orWhere('effective_to', '>=', $trip->start_date->toDateString()))
                 ->orderBy('id')->limit(257)->get();
+            $bus = $trip->transportModes->firstWhere('mode_code', 'public-bus');
+            $names = $trip->destinations->isNotEmpty() ? $trip->destinations->pluck('name') : collect([$trip->primaryDestination?->name])->filter();
+            $keys = $names->map(fn ($name) => DotmFareImporter::key($name))->all();
+            $officialFares = $bus === null ? collect() : TransportRouteFare::where('transport_mode_id', $bus->id)
+                ->where('validity_status', 'confirmed')->where('is_active', true)
+                ->whereIn('origin_key', $keys)->whereIn('destination_key', $keys)
+                ->where('effective_from', '<=', $trip->end_date->toDateString())
+                ->where(fn ($query) => $query->whereNull('effective_to')->orWhere('effective_to', '>=', $trip->start_date->toDateString()))
+                ->orderBy('id')->limit(257)->get();
 
             return [
                 $trip,
                 DB::table('trip_day_availabilities')->where('trip_id', $trip->id)->get()->keyBy('date'),
                 DB::table('trip_preferences')->where('trip_id', $trip->id)->value('indoor_outdoor_preference'),
                 $rates,
+                $officialFares,
             ];
         });
 
         $modes = $trip->transportModes->filter->isSupported();
-        $this->require($modes->count() === 1 && $trip->transportModes->count() === 1, 'Choose exactly one supported road transport mode in trip settings.');
+        $this->require($modes->count() === 1 && $trip->transportModes->count() === 1, 'Choose exactly one supported transport mode in trip settings.');
         $this->require(in_array($trip->trip_type, ['city', 'intercity'], true), 'Choose a city or intercity road trip to generate an itinerary.');
         $this->require($trip->budget_amount !== null, 'Enter a trip budget in trip settings.');
         $this->require(array_key_exists($trip->budget_currency ?? '', config('travel.currencies')), 'Choose a supported budget currency.');
@@ -50,6 +61,7 @@ final class ItineraryInput
         $this->require($trip->timezone && in_array($trip->timezone, timezone_identifiers_list(), true), 'Choose a supported trip timezone.');
         $this->require($trip->start_date->diffInDays($trip->end_date) < self::MAX_DAYS, 'Generation supports up to 14 calendar days.');
         $this->require($rates->count() <= 256, 'Too many reviewed fares match these trip settings. Narrow the trip dates or ask the catalog administrator to review the fares.');
+        $this->require($officialFares->count() <= 256, 'Too many confirmed bus route fares match these destinations.');
 
         $zone = new DateTimeZone($trip->timezone);
         $from = new DateTimeImmutable($trip->start_date->toDateString(), $zone);
@@ -168,11 +180,25 @@ final class ItineraryInput
             'travelers' => (int) $trip->traveler_count, 'pace' => $trip->travel_pace, 'environment' => $preference,
             'endpoint' => $endpoint, 'points' => $points, 'attractions' => $attractions, 'interests' => $interests,
             'catalog_summary' => $catalogSummary,
-            'mode' => ['id' => $mode->id, 'label' => $mode->name, 'profile' => $mode->routing_profile],
+            'mode' => ['id' => $mode->id, 'code' => $mode->mode_code, 'label' => $mode->name, 'profile' => $mode->routing_profile,
+                'estimated_speed_kph' => $mode->estimated_speed_kph, 'distance_factor' => $mode->distance_factor],
+            'bus_category' => 'normal',
+            'official_bus_fares' => $officialFares->map(fn ($fare) => [
+                'id' => $fare->id, 'origin_key' => $fare->origin_key, 'destination_key' => $fare->destination_key,
+                'route_details' => $fare->route_details, 'distance_km' => $fare->distance_km,
+                'normal_fare' => $fare->normal_fare, 'deluxe_fare' => $fare->deluxe_fare,
+                'super_deluxe_fare' => $fare->super_deluxe_fare, 'currency' => $fare->currency,
+                'validity_status' => $fare->validity_status, 'is_active' => $fare->is_active,
+                'effective_from' => $fare->effective_from?->toDateString(),
+                'effective_to' => $fare->effective_to?->toDateString(), 'source_url' => $fare->source_url,
+                'source_notice_url' => $fare->source_notice_url,
+            ])->all(),
             'rates' => $rates->map(fn ($rate) => [
                 'id' => $rate->id, 'destination' => $rate->destination_id === null ? null : 'region-'.$rate->destination_id,
                 'method' => $rate->rate_method, 'basis' => $rate->fare_basis, 'currency' => $rate->currency,
                 'base' => $rate->base_fare, 'per_km' => $rate->rate_per_km, 'minimum' => $rate->minimum_fare,
+                'fuel_price' => $rate->fuel_price_per_liter, 'fuel_consumption' => $rate->fuel_liters_per_100km,
+                'capacity' => $rate->capacity_per_vehicle, 'cost_kind' => $rate->cost_kind, 'is_estimate' => $rate->is_estimate,
                 'from' => $rate->effective_from?->toDateString(), 'to' => $rate->effective_to?->toDateString(),
                 'source' => $rate->source_notes, 'verified' => $rate->verified_at->toDateString(),
             ])->all(),

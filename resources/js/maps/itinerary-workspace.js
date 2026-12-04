@@ -52,9 +52,11 @@ export function initializeItineraryWorkspace(L, manager) {
             marker.on('click', () => select(stop.id, true)); markers.set(stop.id, marker);
         }
         let withheld = 0;
+        let estimated = 0;
         for (const route of day?.routes || []) {
             const coordinates = visibleRoadGeometry(route);
             if (coordinates) L.polyline(coordinates, { color, weight: 5 }).addTo(layer);
+            else if (route.status === 'estimated') estimated++;
             else withheld++;
         }
         // Resolve only consecutive saved legs, sequentially, sharing cached results across day switches.
@@ -65,6 +67,10 @@ export function initializeItineraryWorkspace(L, manager) {
                 if (owner.signal.aborted || currentRender !== render) return;
                 if (visibleRoadGeometry(route)) continue;
                 const status = root.querySelector(`[data-road-status="${route.id}"]`);
+                if (route.status === 'estimated') {
+                    if (status) status.textContent = route.notes || 'Distance and time estimate only. No verified path geometry.';
+                    continue;
+                }
                 if (status) status.textContent = 'Loading current OSRM road preview…';
                 try {
                     const result = await loadRoad(route);
@@ -77,9 +83,9 @@ export function initializeItineraryWorkspace(L, manager) {
                     if (currentRender === render && status && !owner.signal.aborted) status.textContent = `No route line: ${error.message}`;
                 }
             }
-            if (currentRender === render && !owner.signal.aborted) manager.notify(`${available} supported road preview(s) shown. ${unavailable ? `${unavailable} leg(s) unavailable; see the road explanations.` : 'Select a stop to inspect it.'}`);
+            if (currentRender === render && !owner.signal.aborted) manager.notify(`${available} supported road preview(s) shown. ${estimated ? `${estimated} travel leg(s) are estimates without route lines.` : ''} ${unavailable ? `${unavailable} leg(s) unavailable.` : 'Select a stop to inspect it.'}`);
         })();
-        manager.notify(withheld ? `${withheld} road leg(s) have no displayable geometry. See the road route explanations.` : 'Select a numbered marker or a card to explore.');
+        manager.notify(estimated || withheld ? `${estimated} travel estimate(s) have no route lines. ${withheld} road leg(s) need a route preview or review.` : 'Select a numbered marker or a card to explore.');
         fit();
         if (exploring && typeof IntersectionObserver !== 'undefined') {
             observer = new IntersectionObserver(entries => {

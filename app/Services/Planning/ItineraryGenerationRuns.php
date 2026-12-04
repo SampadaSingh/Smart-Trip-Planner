@@ -26,7 +26,7 @@ final class ItineraryGenerationRuns
     /** Revalidate a complete proposed visit set before atomically writing a draft version. */
     public function edit(User $actor, Trip $trip, int $sourceId, int $revision, ?int $head,
         ?array $requestedOrders, array $removed, array $requestedLocks, ?string $optimizeDate = null,
-        ?int $addAttraction = null, ?string $addDate = null): int
+        ?int $addAttraction = null, ?string $addDate = null, array $requestedDurations = [], array $requestedDayStarts = []): int
     {
         Gate::forUser($actor)->authorize('update', $trip);
         $this->requireRevision($trip, $revision);
@@ -67,6 +67,8 @@ final class ItineraryGenerationRuns
         $this->editAssert(! array_diff($newIds, array_merge($sourceIds, $addAttraction === null ? [] : ['place-'.$addAttraction])), 'Add new attractions through Explore.');
         $this->editAssert($optimizeDate === null || isset($requestedOrders[$optimizeDate]), 'Choose a day to optimize.');
         $this->editAssert(! array_diff(array_keys($requestedLocks), $newIds), 'A time lock refers to an unknown visit.');
+        $this->editAssert(! array_diff(array_keys($requestedDurations), $newIds), 'A visit duration refers to an unknown visit.');
+        $this->editAssert(! array_diff(array_keys($requestedDayStarts), array_keys($sourceOrders)), 'A day start refers to an unknown date.');
 
         $statuses = DB::table('itinerary_stops as stop')->join('itinerary_days as day', 'day.id', '=', 'stop.itinerary_day_id')
             ->where('day.itinerary_version_id', $sourceId)->whereNotNull('stop.attraction_id')
@@ -78,6 +80,24 @@ final class ItineraryGenerationRuns
         $this->editAssert($input['revision'] === $revision, 'The trip changed. Reload it before editing.');
         $points = array_replace($summary['points'], $input['points']);
         $days = $summary['days'];
+        $durations = array_replace($summary['visit_durations'] ?? [], $requestedDurations);
+        foreach ($durations as $id => $minutes) {
+            $this->editAssert(in_array($id, $newIds, true) && is_int($minutes) && $minutes >= 1 && $minutes <= 2880,
+                'Visit duration must be between 1 and 2880 minutes.');
+        }
+        $zone = new DateTimeZone($input['timezone']);
+        foreach ($requestedDayStarts as $date => $startTime) {
+            $this->editAssert(is_string($startTime) && preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/', $startTime), 'Choose a valid day start time.');
+            $instant = DateTimeImmutable::createFromFormat('!Y-m-d H:i', $date.' '.$startTime, $zone);
+            $this->editAssert($instant !== false && $instant->format('Y-m-d H:i') === $date.' '.$startTime
+                && $startTime >= $input['days'][$date]['start'], 'The day start must be within the saved trip availability.');
+            foreach ($days[$date]['breaks'] ?? [] as &$break) {
+                $this->editAssert($break['latest'] > $startTime, 'The day would start too late for its required break.');
+                $break['earliest'] = max($break['earliest'], $startTime);
+            }
+            unset($break);
+            $days[$date]['start'] = $startTime;
+        }
         $needed = array_unique(array_merge($newIds, array_column($days, 'origin'), array_column($days, 'endpoint')));
         $points = array_intersect_key($points, array_fill_keys(array_filter($needed), true));
         foreach ($newIds as $id) {
@@ -87,13 +107,12 @@ final class ItineraryGenerationRuns
         try {
             [$matrix, $evidence] = $this->fares->matrix($input, $points, $days);
         } catch (GeographicException $exception) {
-            throw ValidationException::withMessages(['edits' => 'Current road routing is unavailable: '.$exception->getMessage().' No proposal was saved.']);
+            throw ValidationException::withMessages(['edits' => 'Current travel calculation is unavailable: '.$exception->getMessage().' No proposal was saved.']);
         }
         $locks = array_replace($summary['locks'] ?? [], $requestedLocks);
         $constraints = ['timezone' => $input['timezone'], 'days' => $days, 'visits' => [],
             'budget_minor' => $input['budget_minor'], 'required_destinations' => array_fill_keys(array_keys($input['destinations']), 1),
             'location_destinations' => array_filter(array_map(fn ($point) => $point['destination'] ?? null, $points))];
-        $zone = new DateTimeZone($input['timezone']);
         foreach ($newIds as $id) {
             $place = $input['attractions'][$id];
             $lock = $locks[$id] ?? null;
@@ -104,7 +123,8 @@ final class ItineraryGenerationRuns
                 $this->editAssert($instant !== false && $instant->format('Y-m-d H:i') === $date.' '.$lock, "{$place['label']} has a nonexistent local time.");
                 $lock = ['date' => $date, 'start' => $instant->getTimestamp()];
             }
-            $constraints['visits'][$id] = ['location' => $id, 'destination' => $place['destination'], 'seconds' => $place['seconds'],
+            $constraints['visits'][$id] = ['location' => $id, 'destination' => $place['destination'],
+                'seconds' => isset($durations[$id]) ? $durations[$id] * 60 : $place['seconds'],
                 'cost_minor' => $place['cost_minor'], 'hours' => $place['hours'], 'mandatory' => $place['priority'] === 'must_visit', 'lock' => $lock];
         }
         $exact = new ScheduleOptimizer(maxRepairs: 0);
@@ -115,10 +135,11 @@ final class ItineraryGenerationRuns
             $this->editFailure($schedule['reasons'], $input));
         $validation = $this->scheduler->validate($constraints, $schedule['timeline'], $matrix);
         $this->editAssert($validation['status'] === 'feasible', $this->editFailure($validation['reasons'], $input));
-        $proposal = ['status' => 'succeeded', 'diagnostics' => ['reasons' => [], 'assumptions' => ['Edited visits were validated against reviewed hours, road travel and the trip budget.'],
+        $proposal = ['status' => 'succeeded', 'diagnostics' => ['reasons' => [], 'assumptions' => ['Edited visits were validated against reviewed hours, mode-specific travel and the trip budget.'],
             'provider' => $matrix->source, 'scheduling' => array_diff_key($schedule, array_flip(['timeline', 'days', 'orders', 'removed']))],
             'timeline' => $schedule['timeline'], 'validation' => $validation, 'days' => $days, 'points' => $points,
             'matrix' => $matrix, 'matrix_evidence' => $evidence, 'version_reason' => 'manual_edit', 'locks' => array_filter($locks),
+            'visit_durations' => array_intersect_key($durations, array_fill_keys($newIds, true)),
             'visit_statuses' => collect($statuses)->mapWithKeys(fn ($status, $id) => ['place-'.$id => $status->status])->all()];
 
         return DB::transaction(function () use ($actor, $trip, $revision, $head, $sourceId, $input, $proposal) {
@@ -157,8 +178,8 @@ final class ItineraryGenerationRuns
         $messages = ['opening_window' => 'The visit is closed or does not fit its reviewed opening hours.',
             'unknown_opening_hours' => 'Reviewed opening hours are unavailable.', 'locked_visit_time' => 'The locked time conflicts with travel, opening hours or the daily limit.',
             'wrong_day_destination' => 'This attraction belongs to another destination day.', 'travel_outside_day' => 'Road travel exceeds the daily time limit.',
-            'visit_outside_day' => 'The visit exceeds the daily time limit.', 'budget_exceeded' => 'Admissions and road fares exceed the trip budget.',
-            'unknown_cost' => 'A reviewed admission or road fare is unavailable.', 'unreachable_leg' => 'There is no supported road connection between these stops.',
+            'visit_outside_day' => 'The visit exceeds the daily time limit.', 'budget_exceeded' => 'Admissions and transport estimates exceed the trip budget.',
+            'unknown_cost' => 'A reviewed admission or usable transport price is unavailable.', 'unreachable_leg' => 'There is no supported road connection between these stops.',
             'unknown_leg' => 'Road routing evidence is unavailable.', 'origin_discontinuity' => 'The route does not connect with a neighboring day.'];
 
         return $label.($messages[$reason['code']] ?? ucfirst(str_replace('_', ' ', $reason['code'])).'.').' No proposal was saved.';

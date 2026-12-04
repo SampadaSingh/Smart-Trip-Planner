@@ -28,15 +28,20 @@ export function initializeItineraryEditor(root) {
     function payload(optimizeDate = null) {
         const orders = {};
         const locks = {};
+        const durations = {};
+        const dayStarts = {};
         for (const list of lists) {
+            dayStarts[list.dataset.editList] = list.closest('[data-itinerary-day]').querySelector('[data-day-start]').value;
             orders[list.dataset.editList] = visits(list).map(card => {
                 const id = card.dataset.visitId;
                 locks[id] = card.querySelector('[data-lock-time]').value || null;
+                durations[id] = Number(card.querySelector('[data-visit-duration]').value);
                 return id;
             });
         }
         return { input_revision: Number(root.dataset.editRevision), generation_head: Number(root.dataset.editHead) || null,
-            orders, removed: [...removed], locks, ...(optimizeDate ? { optimize_date: optimizeDate } : {}) };
+            orders, removed: [...removed], locks, durations, day_starts: dayStarts,
+            ...(optimizeDate ? { optimize_date: optimizeDate } : {}) };
     }
 
     async function save(optimizeDate = null) {
@@ -76,7 +81,7 @@ export function initializeItineraryEditor(root) {
             note('Optional visit removed locally. Save as a proposal to validate the remaining plan.');
         }
     });
-    root.addEventListener('change', event => { if (event.target.matches('[data-lock-time]')) note('Visit time changed locally. Save as a proposal to validate it.'); });
+    root.addEventListener('change', event => { if (event.target.matches('[data-lock-time], [data-visit-duration], [data-day-start]')) note('Timing changed locally. Save as a proposal to recalculate travel, arrivals, departures and costs.'); });
     root.addEventListener('dragstart', event => {
         const card = event.target.closest?.('[data-visit-id]');
         if (!card || saving) return;

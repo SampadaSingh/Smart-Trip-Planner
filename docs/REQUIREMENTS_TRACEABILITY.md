@@ -1,33 +1,54 @@
-# Requirements traceability — Phase 1 audit
+# Requirements traceability — current nine-phase plan
 
-Source: supplied SRD v1.0 (FR IDs and AT IDs) and `map.docx` (M1–M6 below). Status is based on inspected code and focused tests, not an unobserved full browser journey. **Partial** means a path exists but the complete stated behavior or production data is absent. Historical implementation claims in `PROGRESS.md` are not independent verification.
+Baseline: supplied SRD v1.0 (`FR-*`, `AT-*`) and `map.docx` (`M-*`). **Implemented** means the core path exists; **partial** means some behavior, data or verification is absent. Each status cell records implementation and available verification; where it names no passing test, the integrated behavior remains unverified. Historical milestone numbers in `DEVELOPMENT_PLAN.md` differ from the current phases. Focused tests are not live provider or browser certification. Phase 3 seed verification: 22 focused transport/reference tests / 209 assertions and 429 full-suite PHP tests / 2,801 assertions. The DoTM extension adds 24 focused DoTM/itinerary/cost tests / 438 assertions; final full PHP suite 433 tests / 2,831 assertions; see `PROGRESS.md`. Phase 2 results remain in its progress entry.
 
-| Requirement | Status | Current evidence / gap | Planned phase |
+The 2026-12-04 transport/scheduling slice passed 41 focused PHP tests / 589 assertions, 437 full PHP tests / 2,896 assertions and 32 JavaScript tests. Browser acceptance remains unverified because Computer Use could not verify Chrome's URL.
+
+| ID | Requirement | Code / component | Status and verification | Next |
+| --- | --- | --- | --- | --- |
+| FR-001 | Account authentication | Breeze, `routes/auth.php` | Implemented; auth feature tests exist | 9 |
+| FR-002 | Profile/defaults | `Traveler/ProfileController`, `ProfileService` | Implemented core; live mail unverified | 9 |
+| FR-003 | Destination discovery | `GeographicController`, catalog service | Partial; live coverage varies | 4 |
+| FR-004 | Attraction search/filter | Explore Blade, `discovery.js`, search API | Partial; focused geographic tests, browser pending | 4 |
+| FR-005 | Place details | Place page/API, map-side card | Partial; live viewport check pending | 4 |
+| FR-006 | Map exploration | `markers.js`, Leaflet manager | Partial; marker/list tests, live sync pending | 4 |
+| FR-007 | Save candidates | `saved_places`, `TripDraftService::stops` | Partial; revision/order tested, whole flow pending | 4 |
+| FR-008 | Create trip | `TripController`, `TripDraftRequest`, `TripDraftService`, trip form, `trip-locations.js` | Implemented draft path; Phase 2 simplified form, initial destination row, searched hidden coordinates, incomplete draft support and setup feedback. Verified by focused feature and location JavaScript tests; live geocoder/browser unverified | 8 |
+| FR-009 | Trip constraints | Trip form, `ItineraryInput` | Partial; dates, budget, interests, pace, daily hours and one UI mode save and reopen; focused draft/generation tests pass. Fixed activities, unsupported modes and live planning unverified | 5, 7 |
+| FR-010 | Preference ranking | `PreferenceScorer`, `ItineraryGenerator` | Partial; feature test verifies saved interest changes alter top ranking and pace caps daily visits (3/5/8); formula differs from full SAW and live trip result unverified | 6 |
+| FR-011 | Mode-aware routes and prices | `TransportMode`, `TransportRate`, `TransportRouteFare`, `RoadTransportModeSeeder`, `PlanningSnapshotFactory`, `ItineraryRoadFares`, DoTM importer/matcher | Partial; five modes have distinct price bases. Driving uses OSRM. Walking/bicycle/motorcycle/bus use labelled configurable distance/time estimates, tested with mode-specific matrix cases and a saved walking proposal; no path geometry or bus service evidence. DoTM has 280 pending rows, none current/confirmed. Per-passenger/vehicle and scope rules tested | Later provider evidence |
+| FR-012 | Multi-day generation | `ItineraryInput`, queued job, generator/scheduler | Partial; fixture success tested; trip 3 lacks reviewed catalog | 6, 8 |
+| FR-013 | Day timeline | `ScheduleOptimizer`, `ItineraryGenerationRuns`, itinerary workspace Blade/writer | Partial; sequential arrival/departure and daily bounds proven in direct test; sidebar now shows visit, travel, mode, basis and daily totals. Duration/day-start edit feature test passes; full live browser acceptance pending | 8, 9 |
+| FR-014 | Day map | `itinerary-workspace.js`, `itinerary-roads.js` | Partial; numbered map exists, browser acceptance pending | 4, 9 |
+| FR-015 | Trip overview | `traveler/trips/show.blade.php` | Partial; settings and generation status exist; full cost depends on version | 8 |
+| FR-016 | Manual editing | `itinerary-editor.js`, `ItineraryGenerationRuns::edit` | Partial; reorder, cross-day move, optional remove, lock, bounded visit duration and later day start tested. Per-leg mode and activity status edits absent | Later approval |
+| FR-017 | Edit validation | `ScheduleOptimizer::validate`, edit service | Partial; focused constraint tests | 7, 9 |
+| FR-018 | Replanning | Generation runs, scheduler | Partial; edits reschedule full proposal; skip/delay/mode/hour affected-segment flow absent | 7 |
+| FR-019 | Preview/approval | Inactive versions, activation | Partial; explicit activation exists, no full before/after diff | 7 |
+| FR-020 | Activity status | Stop/visit schema | Pending traveler completed/skipped/in-progress action | 7 |
+| FR-021 | Actual time | Visit schema | Pending traveler workflow; P1 | Later approval |
+| FR-022 | Estimated budget | `TransportCostEstimator`, dated rates, `transport_route_fares`, visit fees, scheduler, `expense_estimates` | Partial; per-passenger/vehicle fuel, base/minimum, mode estimates and missing data tested. DoTM matching exists but no finder row is confirmed and estimated bus legs cannot claim official fares. Driving and qualifying distance-estimate legs can enter proposals; rentals, timetable fares, meals/lodging remain | Later evidence |
+| FR-023 | Actual expenses | Expense schema | Pending traveler workflow; P1 | Later approval |
+| FR-024 | Calendar | Day schema | Pending traveler view; P1 | Later approval |
+| FR-025 | Persistence | Trip/version tables, revisioned services | Partial; reload/ownership tests, full journey pending | 8, 9 |
+| FR-026 | Duplicate trip | No traveler route found | Pending P1 | Later approval |
+| FR-027 | Print/export | No traveler route found | Pending P1 | Later approval |
+| FR-028 | Admin place management | Geographic admin/governance controllers | Partial; CRUD/review tested, live catalog sparse | 9 |
+| FR-029 | Import | OSM/Wikidata import services/jobs | Partial; isolated tests, live completeness unverified | 9 |
+| FR-030 | Provenance | Place provenance/quality tables/models | Partial; UI completeness to verify | 9 |
+| FR-031 | Read-only sharing/tripmates | No participant authorization workflow found | Deferred P2; owner-only trip policy | Later approval |
+| FR-032 | Suggestions/voting | No workflow found | Deferred P2 | Later approval |
+| FR-033 | Notifications | No workflow found | Deferred P2 | Later approval |
+
+## Map reference
+
+| ID | Expected behavior | Current component and evidence | Status / next |
 | --- | --- | --- | --- |
-| FR-001–002 account/profile | Implemented | Breeze auth, traveler profile/default interests/mode; routes and account tests exist. Live email delivery unverified. | Preserve; 8 verify |
-| FR-003–005 destination, search, detail | Partial | `GeographicController`, `GeographicCatalogService`, place routes, searchable Explore and detail API/page exist. Current working-tree Explore preview edits are uncommitted; same-page detail behavior needs browser verification. | 3 |
-| FR-006 map exploration | Partial | Leaflet discovery, bounded markers, list/marker focus and same-page preview code. Live viewport/provider/browser behavior not certified by unit tests. | 3 |
-| FR-007 candidate saving | Partial | `saved_places`, trip stops endpoint and Explore draft selection exist. Trip context/reorder and sync need complete workflow test. | 3 |
-| FR-008 trip creation | Partial | `TripDraftRequest`, `TripDraftService`, trip form, searchable location component and geocoding. Draft allows unresolved locations; generation requires resolved start, budget, one mode and eligible destinations. | 2 |
-| FR-009 constraints/preferences | Partial | Interests with weights, budget, pace, daily windows and modes are stored. Fixed-time visits are editable after generation; mode choices exceed supported route evidence. | 2, 4, 6 |
-| FR-010 preference scoring | Partial | `PreferenceScorer` and `ItineraryGenerator::rankCandidates` participate in generation. Interest match is weighted cosine; factor blend uses fixed weights and already-scaled values, not full SRD SAW normalization/user-overridable criterion weights. Empty interests omit that factor. | 5 |
-| FR-011 route estimation | Partial | OSRM route/table service validates geometry/matrix and uses configured `driving` only. Walking/cycle/motorcycle/transit-specific ETA and coverage absent. | 4 |
-| FR-012 multi-day generation | Partial | `ItineraryInput` → queued job → `ItineraryGenerator` → `ScheduleOptimizer` → proposal writer. Trip 3 run #2 reached infeasible: no eligible reviewed attraction in Bhaktapur/Dhulikhel; a worker is required. No live end-to-end success for that trip. | 2, 4, 5, 7 |
-| FR-013–015 day timeline/map/overview | Partial | Itinerary workspace has day tabs, ordered cards, arrival/departure, leg/cost data and day map. Current road geometry is previewed if saved geometry missing. Full browser/mobile acceptance remains. | 3, 7, 8 |
-| FR-016–017 manual edit/validation | Partial | Editor supports drag/keyboard moves, cross-day transfer, optional removal, time locks and proposals validated by scheduler. Editing every activity detail and status is not exposed. | 6 |
-| FR-018–019 dynamic replan/preview | Partial | Add and manual edits save inactive proposals; activation is explicit. No complete delay/skip/mode/time-change workflow or explicit before/after change summary found. | 6 |
-| FR-020–021 activity status/actual time | Missing UI/workflow | Stop status/visit tables exist, but no traveler action endpoint for completed/skipped/in-progress or actual times was found. | 6 |
-| FR-022 estimated budget | Partial | Known admission/dated road fares and unknown-cost handling are in scheduler/writer. Meals/lodging/other costs excluded; missing reviewed rates can block generation. | 5, 7 |
-| FR-023–024 actual expenses/calendar | Not implemented as traveler workflow | Schema exists; no corresponding traveler controller/pages found. P1. | Later scope after P0, with approval |
-| FR-025 persistence | Partial | Drafts, selections, generations, itinerary versions and edits persist; whole journey and status changes unverified. | 7, 8 |
-| FR-026–027 duplicate/export | Not implemented | P1 routes/workflow not found. | Later scope after P0, with approval |
-| FR-028–030 admin/import/provenance | Partial | Admin review/import/governance routes, OSM/Wikidata import services and provenance tables exist. Catalog readiness remains sparse for trip 3. Live external-source completeness unverified. | 5 data dependency; 8 verify |
-| FR-031–033 sharing/voting/notifications | Deferred | P2; no core implementation claimed. | Separate approved scope |
-| M1 trip → plan → map | Partial | Trip generation and itinerary workspace are separate existing screens; failed/infeasible generation blocks entry. | 5, 7 |
-| M2 ordered cards, drag, move across days, visited state | Partial | Cards, drag and cross-day buttons exist; completed styling exists, but no traveler mark-visited action found. | 3, 6 |
-| M3 Explore attraction focus on map | Partial | List/map selection and preview code exist; browser confirmation needed. | 3 |
-| M4 day colors and numbers on cards/markers | Partial | Workspace uses day palette and numbered markers; verify card/marker numbering and day transitions in browser. | 3 |
-| M5 Add to trip | Partial | Saved choice and add-to-date actions exist, with separate candidate versus scheduled semantics. | 3, 7 |
-| M6 map examples | Reference only | Seven embedded images show a split list/map, compact numbered photo cards, day-colored numbered pins, an in-page place detail, add/added state, recommended-place additions and faded visited cards. Current app has some analogous parts but lacks the visited action and full illustrated interaction. The sample's booking, AI, ratings and third-party branding are not core SRD requirements. | 3, 6 |
+| M1 | Trip → itinerary → map | Trip/generation/workspace views; fixture generation test | Partial; 6, 8 |
+| M2 | Ordered cards, drag/cross-day, visited fade | Editor/Blade/CSS and edit tests | Partial; visited action absent, 7 |
+| M3 | List focus and concise same-page details | `discovery.js`, `markers.js`, map-side card | Partial; browser check, 4 |
+| M4 | Day colors and numbered cards/markers | Itinerary workspace Blade/JS | Partial; browser check, 4 |
+| M5 | Add/remove recommended places | Explore selected stops and Add to date | Partial; integrated flow, 4/8 |
+| M6 | Split list/map examples | Seven embedded reference images | Guidance only; booking/AI/reviews in samples are outside core SRD |
 
-Acceptance focus: AT-001–003 trip/score, AT-004 native graph shortest path **not yet met**, AT-005 ordering, AT-006–007 scheduling, AT-008 map sync, AT-009–012 replan and locks, AT-013 unknown fee, AT-014 provider failure, AT-015 ownership, AT-016 mobile. Existing tests cover several isolated paths; Phase 8 must execute the integrated acceptance set.
+AT-001–003 have focused draft/scoring coverage. AT-004 native PHP Dijkstra is **not met**. AT-005–007 have ordering/scheduling tests. AT-008–016 still require the integrated browser, replanning, provider and mobile checks in the roadmap; Phase 2 does not claim them complete.

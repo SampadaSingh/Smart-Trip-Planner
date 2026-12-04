@@ -15,7 +15,7 @@ use DateTimeZone;
 
 final class ItineraryGenerator
 {
-    public const REVISION = 'reviewed-road-v2';
+    public const REVISION = 'transport-estimates-v3';
 
     public function __construct(
         private ItineraryRoadFares $fares,
@@ -29,9 +29,11 @@ final class ItineraryGenerator
     public function generate(array $input): array
     {
         $diagnostics = ['reasons' => [], 'omissions' => [], 'assumptions' => [
-            'The whole-party budget caps reviewed admission fees and road fares. Meals, lodging, permits, and personal spending are outside this estimate.',
-            'Road fares use the effective rate for each itinerary day. Cross-destination legs and user-entered endpoints use a global rate. Per-vehicle fares assume one vehicle for up to four travelers. Confirm capacity and prices before booking.',
-            'Routes use directed road distances and times. Traffic, parking, walking at attractions, and road geometry are outside this estimate.',
+            'The whole-party budget caps reviewed admission fees and transport estimates. Meals, lodging, permits, and personal spending are outside this estimate.',
+            'Transport estimates use the effective regional rate for each itinerary day. Cross-destination legs and user-entered endpoints use a global rate. Vehicle prices cover one vehicle up to the configured capacity; confirm actual capacity and prices before travel.',
+            ($input['mode']['profile'] ?? null) === null
+                ? 'Travel distance is straight-line distance multiplied by the configured mode factor; time uses its configured average speed. No path, transit service, traffic or route geometry is verified.'
+                : 'Driving routes use directed OSRM road distances and times. Traffic, parking and walking at attractions are outside this estimate.',
             'Overnight routing points use destination coordinates. Arrange lodging independently. Flexible budgets still use the entered amount as a cap.',
             'The generator searches within fixed limits. A different set of places, dates, or route endpoints may produce a feasible plan.',
         ]];

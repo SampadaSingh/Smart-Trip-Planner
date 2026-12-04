@@ -50,6 +50,11 @@ class CatalogReferenceRequest extends FormRequest
                 'minimum_fare' => $money,
                 'currency' => ['required', Rule::in(array_keys(config('travel.currencies')))],
                 'fare_basis' => ['required', Rule::in(['per_person', 'per_vehicle'])],
+                'cost_kind' => ['sometimes', Rule::in(['free', 'operating', 'passenger_fare', 'rental'])],
+                'is_estimate' => ['sometimes', 'boolean'],
+                'fuel_price_per_liter' => $money,
+                'fuel_liters_per_100km' => ['nullable', 'numeric', 'gt:0', 'lte:100'],
+                'capacity_per_vehicle' => ['nullable', 'integer', 'min:1', 'max:100'],
                 'effective_from' => ['required', 'date_format:Y-m-d'],
                 'effective_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:effective_from'],
                 'verified_at' => ['nullable', 'required_if:is_active,1,true', 'date_format:Y-m-d', 'before_or_equal:today'],
@@ -67,6 +72,10 @@ class CatalogReferenceRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:'.($code === 'mode_code' ? 255 : 5000)],
             'is_active' => ['sometimes', 'boolean'],
             'routing_profile' => $code === 'mode_code' ? ['sometimes', 'nullable', Rule::in(config('geographic.osrm.profiles', []))] : ['prohibited'],
+            'speed_min_kph' => $code === 'mode_code' ? ['nullable', 'numeric', 'gt:0', 'lte:200'] : ['prohibited'],
+            'speed_max_kph' => $code === 'mode_code' ? ['nullable', 'numeric', 'gt:0', 'lte:200', 'gte:speed_min_kph'] : ['prohibited'],
+            'estimated_speed_kph' => $code === 'mode_code' ? ['nullable', 'numeric', 'between:1,120'] : ['prohibited'],
+            'distance_factor' => $code === 'mode_code' ? ['nullable', 'numeric', 'between:1,3'] : ['prohibited'],
         ];
     }
 
@@ -76,16 +85,25 @@ class CatalogReferenceRequest extends FormRequest
             if ($validator->errors()->any()) {
                 return;
             }
-            if ($this->kind() === 'transport-modes' && $this->boolean('is_active', $this->record()?->is_active ?? true)) {
-                $profile = $this->exists('routing_profile') ? $this->input('routing_profile') : $this->record()?->routing_profile;
-                if (! in_array($profile, config('geographic.osrm.profiles', []), true)) {
-                    $validator->errors()->add('routing_profile', 'An active transport choice requires a profile supported by the configured provider.');
-                }
+            if ($this->kind() === 'transport-modes'
+                && (($this->input('estimated_speed_kph') !== null) !== ($this->input('distance_factor') !== null))) {
+                $validator->errors()->add('estimated_speed_kph', 'Set both estimate speed and distance factor, or leave both blank.');
             }
             if ($this->kind() === 'transport-rates' && $this->input('rate_method') === 'per_person' && $this->input('fare_basis') !== 'per_person') {
                 $validator->errors()->add('fare_basis', 'A per-person rate must use the per-person fare basis.');
             }
             if ($this->kind() === 'transport-rates') {
+                $fuelPrice = $this->input('fuel_price_per_liter');
+                $consumption = $this->input('fuel_liters_per_100km');
+                if (($fuelPrice !== null) !== ($consumption !== null)) {
+                    $validator->errors()->add('fuel_price_per_liter', 'Set both fuel price and fuel consumption, or leave both blank.');
+                }
+                if ($fuelPrice !== null && ($this->input('rate_method') !== 'per_km' || $this->input('fare_basis') !== 'per_vehicle')) {
+                    $validator->errors()->add('rate_method', 'Fuel operating costs must use a per-vehicle distance rate.');
+                }
+                if ($this->input('capacity_per_vehicle') !== null && $this->input('fare_basis') !== 'per_vehicle') {
+                    $validator->errors()->add('capacity_per_vehicle', 'Vehicle capacity applies only to per-vehicle prices.');
+                }
                 if ($this->input('rate_method') === 'per_km' && (float) $this->input('base_fare', 0) !== 0.0) {
                     $validator->errors()->add('base_fare', 'Use base plus per kilometre when a nonzero base fare applies.');
                 }

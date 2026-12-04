@@ -6,7 +6,7 @@
     @php
         $pending = $run && in_array($run->status, ['queued', 'running']);
         $stale = $run && $run->input_revision !== $trip->input_revision;
-        $categories = ['entrance_fee' => 'Admission', 'local_transport' => 'Local road travel', 'intercity_transport' => 'Intercity road travel'];
+        $categories = ['entrance_fee' => 'Admission', 'local_transport' => 'Local transport', 'intercity_transport' => 'Intercity transport'];
     @endphp
     <section class="workspace-welcome">
         <div>
@@ -43,7 +43,7 @@
     @if($pending)
         <section class="dashboard-section" data-itinerary-progress="{{ route('traveler.itineraries.run', [$trip, $run]) }}">
             <h2 aria-live="polite" data-itinerary-label>{{ $run->status === 'queued' ? 'Generation queued' : 'Generating itinerary' }}</h2>
-            <p class="mt-2" data-itinerary-note>{{ $run->status === 'queued' ? 'Waiting for the itinerary worker.' : 'Checking road routes, opening hours, and costs.' }}</p>
+            <p class="mt-2" data-itinerary-note>{{ $run->status === 'queued' ? 'Waiting for the itinerary worker.' : 'Checking travel, opening hours, and costs.' }}</p>
             <a class="text-link mt-3 inline-block" href="{{ route('traveler.itineraries.run', [$trip, $run]) }}">Refresh status</a>
         </section>
     @elseif($run && ! $version)
@@ -68,7 +68,7 @@
         <section class="dashboard-section itinerary-estimate">
             <h2>Trip estimate</h2>
             <p class="mt-2 text-lg font-semibold">{{ $version->currency }} {{ number_format((float) $version->total_estimated_cost, 2) }}</p>
-            <p class="mt-2">{{ $version->total_distance_km }} km by road · {{ $version->total_travel_minutes }} min travel</p>
+            <p class="mt-2">{{ $version->total_distance_km }} km {{ ($run?->input_snapshot['mode']['profile'] ?? null) === null ? 'estimated' : 'by road' }} · {{ $version->total_travel_minutes }} min travel</p>
             @if($totals->isNotEmpty())
                 <details><summary class="text-link">Estimate breakdown</summary>
                 <dl class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -123,7 +123,7 @@
                 @endforeach
             </ul>
             @if($provider = ($run->diagnostics['provider'] ?? []))
-                <p class="field-hint mt-3">Road data from {{ strtoupper($provider['provider']) }} ({{ $provider['profile'] }}), retrieved {{ Carbon\CarbonImmutable::parse($provider['retrieved_at'])->setTimezone($timezone)->format('M j, Y H:i') }}.</p>
+                <p class="field-hint mt-3">{{ $provider['distance_type'] === 'road' ? 'Road data' : 'Travel estimate' }} from {{ strtoupper($provider['provider']) }} ({{ $provider['profile'] }}), calculated {{ Carbon\CarbonImmutable::parse($provider['retrieved_at'])->setTimezone($timezone)->format('M j, Y H:i') }}.</p>
             @endif
         </section>
     @endif

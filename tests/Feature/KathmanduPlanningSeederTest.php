@@ -20,7 +20,7 @@ class KathmanduPlanningSeederTest extends TestCase
         $this->seed([DestinationSeeder::class, KathmanduPlanningSeeder::class]);
 
         $place = Attraction::sole();
-        $mode = TransportMode::sole();
+        $mode = TransportMode::where('mode_code', 'kathmandu-day-taxi')->firstOrFail();
         $rate = $mode->rates()->sole();
         $this->assertTrue(app(PlanningReadinessService::class)->check($place)['ready']);
         $this->assertSame('400.00', $place->entrance_fee);
@@ -42,7 +42,7 @@ class KathmanduPlanningSeederTest extends TestCase
         $this->assertFalse($rate->fresh()->is_active);
         $this->assertDatabaseCount('attractions', 1);
         $this->assertDatabaseCount('attraction_opening_hours', 7);
-        $this->assertDatabaseCount('transport_rates', 1);
+        $this->assertDatabaseCount('transport_rates', 7);
         $this->assertDatabaseCount('users', 0);
     }
 }

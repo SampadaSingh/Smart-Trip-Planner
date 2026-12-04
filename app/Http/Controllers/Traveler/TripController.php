@@ -58,11 +58,40 @@ class TripController extends Controller
         }
 
         $itineraryStorageReady = Schema::hasTable('generation_runs');
+        $days = DB::table('trip_day_availabilities')->where('trip_id', $trip->id)->orderBy('date')->get();
 
-        return view('traveler.trips.show', compact('trip', 'selection', 'itineraryStorageReady') + [
+        $setupIssues = [];
+        if ($trip->destinations->isEmpty() && $trip->primaryDestination === null) {
+            $setupIssues[] = 'Choose a destination.';
+        }
+        if ($trip->start_latitude === null || $trip->start_longitude === null) {
+            $setupIssues[] = 'Search and select a starting location.';
+        }
+        if ($trip->route_type !== 'return_to_start' && filled($trip->end_location_text)
+            && ($trip->end_latitude === null || $trip->end_longitude === null)) {
+            $setupIssues[] = 'Search and select the named end location, or leave it blank.';
+        }
+        if ($trip->budget_amount === null) {
+            $setupIssues[] = 'Enter a total trip budget.';
+        }
+        if ($trip->transportModes->count() !== 1 || ! $trip->transportModes->first()?->isSupported()) {
+            $setupIssues[] = 'Choose exactly one supported transport mode.';
+        }
+        if (! in_array($trip->trip_type, ['city', 'intercity'], true)) {
+            $setupIssues[] = 'Choose a city or intercity trip for road itinerary generation.';
+        }
+        if ($trip->start_date->diffInDays($trip->end_date) >= 14) {
+            $setupIssues[] = 'Shorten the trip to 14 calendar days or fewer for generation.';
+        }
+        $planningDays = (int) $trip->start_date->diffInDays($trip->end_date) + 1 - $days->where('is_rest_day', true)->count();
+        if ($planningDays < max(1, $trip->destinations->count())) {
+            $setupIssues[] = 'Allow at least one planning day per destination.';
+        }
+
+        return view('traveler.trips.show', compact('trip', 'selection', 'itineraryStorageReady', 'setupIssues') + [
             'generation' => $itineraryStorageReady ? GenerationRun::where('trip_id', $trip->id)->latest('id')->first(['id', 'input_revision', 'status']) : null,
             'activeItinerary' => $itineraryStorageReady ? DB::table('itinerary_versions')->where('trip_id', $trip->id)->where('status', 'active')->first(['id', 'version_number']) : null,
-            'days' => DB::table('trip_day_availabilities')->where('trip_id', $trip->id)->orderBy('date')->get(),
+            'days' => $days,
             'preference' => DB::table('trip_preferences')->where('trip_id', $trip->id)->first(),
         ]);
     }

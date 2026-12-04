@@ -28,6 +28,9 @@ class TripDraftRequest extends FormRequest
         if (is_array($this->input('interests'))) {
             $this->merge(['interests' => array_values(array_filter($this->input('interests'), fn ($row) => ! (is_array($row) && array_key_exists('weight', $row) && in_array($row['weight'], ['', null], true))))]);
         }
+        if (is_array($this->input('transport_mode_ids'))) {
+            $this->merge(['transport_mode_ids' => array_values(array_filter($this->input('transport_mode_ids'), fn ($id) => $id !== '' && $id !== null))]);
+        }
     }
 
     public function rules(): array
@@ -52,7 +55,9 @@ class TripDraftRequest extends FormRequest
             'destination_ids' => ['sometimes', 'array', 'max:20'],
             'destination_ids.*' => ['required', 'integer', 'distinct', Rule::exists('destinations', 'id')->where('is_active', true)],
             'transport_mode_ids' => ['sometimes', 'array', 'max:20'],
-            'transport_mode_ids.*' => ['required', 'integer', 'distinct', Rule::exists('transport_modes', 'id')->where(fn ($q) => $q->where('is_active', true)->whereIn('routing_profile', config('geographic.osrm.profiles', [])))],
+            'transport_mode_ids.*' => ['required', 'integer', 'distinct', Rule::exists('transport_modes', 'id')->where(fn ($q) => $q->where('is_active', true)
+                ->where(fn ($q) => $q->whereIn('routing_profile', config('geographic.osrm.profiles', []))
+                    ->orWhere(fn ($q) => $q->whereNull('routing_profile')->whereBetween('estimated_speed_kph', [1, 120])->whereBetween('distance_factor', [1, 3]))))],
             'interests' => ['sometimes', 'array', 'max:50'],
             'interests.*' => ['array:tag_id,weight'],
             'interests.*.tag_id' => ['required', 'integer', 'distinct', Rule::exists('interest_tags', 'id')->where('is_active', true)],
