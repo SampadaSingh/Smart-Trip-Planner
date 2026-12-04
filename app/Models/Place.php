@@ -21,7 +21,20 @@ class Place extends Model
 
     protected function casts(): array
     {
-        return ['names' => 'array', 'osm_tags' => 'array', 'geometry' => 'array', 'latitude' => 'float', 'longitude' => 'float', 'imported_at' => 'datetime', 'last_synced_at' => 'datetime', 'osm_updated_at' => 'datetime'];
+        return [
+            'names' => 'array',
+            'osm_tags' => 'array',
+            'geometry' => 'array',
+            'latitude' => 'float',
+            'longitude' => 'float',
+            'imported_at' => 'datetime',
+            'last_synced_at' => 'datetime',
+            'last_seen_at' => 'datetime',
+            'stale_detected_at' => 'datetime',
+            'osm_updated_at' => 'datetime',
+            'is_stale' => 'boolean',
+            'geonames_id' => 'integer',
+        ];
     }
 
     public function category(): BelongsTo

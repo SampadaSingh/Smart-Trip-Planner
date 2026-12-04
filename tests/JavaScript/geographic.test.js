@@ -3,6 +3,26 @@ import assert from 'node:assert/strict';
 import { LatestRequest } from '../../resources/js/maps/location-search.js';
 import { routeCoordinates, createRouteRenderer } from '../../resources/js/maps/route-renderer.js';
 import { initializeDiscovery, markerPlacesWithSelection } from '../../resources/js/maps/discovery.js';
+import { createMarkerLayer } from '../../resources/js/maps/markers.js';
+
+test('numbered route markers retain map bounds while search markers are replaced', () => {
+    const originalDocument = globalThis.document;
+    globalThis.document = { createElement: () => ({ append() {}, addEventListener() {}, classList: { toggle() {} } }) };
+    const layers = [];
+    const bounds = { isValid: () => true, extend() {} };
+    const group = () => ({ clearLayers() { layers.length = 0; }, addLayer(layer) { layers.push(layer); }, addTo() { return this; }, getBounds: () => bounds });
+    const L = { markerClusterGroup: group, featureGroup: group, divIcon: (value) => value,
+        marker: (_point, options) => ({ options, bindTooltip() { return this; }, bindPopup() { return this; }, on() {}, getElement() { return null; } }) };
+    const map = { addLayer() {}, removeLayer() {} };
+    const markers = createMarkerLayer(L, map, () => {});
+    markers.replace([{ id: 1, name: 'A', latitude: 27.7, longitude: 85.3 }]);
+    markers.setRoutePoints([{ id: 'attraction:1', name: 'A', latitude: 27.7, longitude: 85.3 }]);
+    assert.equal(markers.bounds().isValid(), true);
+    assert.match(layers.at(-1).options.icon.html, />1</);
+    markers.destroy();
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
+});
 
 test('a late response cannot overwrite the latest local search and destroy aborts pending work', async () => {
     const pending = [];
@@ -50,7 +70,7 @@ test('a selected place stays in a truncated marker set without exceeding the mar
     assert.deepEqual(markerPlacesWithSelection(rows,rows[0],250),rows);
 });
 
-test('explicit catalog and nearby actions cancel an older queued viewport refresh', async () => {
+test('map movement makes no requests while explicit catalog and nearby searches remain available', async () => {
     class ElementDouble {
         constructor() { this.listeners=new Map(); this.children=[]; this.dataset={}; this.classList={toggle(){}}; this.textContent=''; }
         addEventListener(name,callback) { this.listeners.set(name,callback); }
@@ -78,18 +98,31 @@ test('explicit catalog and nearby actions cancel an older queued viewport refres
         selectors.set('[data-nearby-radius]',{value:'5000'});
         const root=new ElementDouble(); root.querySelector=(selector)=>selectors.get(selector)||null;
         const mapListeners=new Map();
-        const manager={config:{places:[],searchUrl:'https://planner.test/api/places/search',nearbyUrl:'https://planner.test/api/places/nearby',boundsUrl:'https://planner.test/api/places/bounds'}, markers:{select(){}},setPlaces(){},fit(){},map:{on:(name,callback)=>mapListeners.set(name,callback),off(){},getCenter:()=>({lat:27.7,lng:85.3}),getBounds:()=>({getSouth:()=>27.6,getNorth:()=>27.8,getWest:()=>85.2,getEast:()=>85.4})}};
+        let shownPlaces=[];
+        const manager={config:{places:[],searchUrl:'https://planner.test/api/places/search',nearbyUrl:'https://planner.test/api/places/nearby',boundsUrl:'https://planner.test/api/places/bounds'}, markers:{select(){}},setPlaces(places){ shownPlaces=places; },fit(){},map:{on:(name,callback)=>mapListeners.set(name,callback),off(){},getCenter:()=>({lat:27.7,lng:85.3}),getBounds:()=>({getSouth:()=>27.6,getNorth:()=>27.8,getWest:()=>85.2,getEast:()=>85.4})}};
         discovery=initializeDiscovery(root,manager);
         for (const action of ['search','nearby']) {
             mapListeners.get('moveend')();
-            assert.equal(timers.size,1);
+            assert.equal(timers.size,0, 'panning cannot trigger an unsolicited viewport request');
             if (action==='search') search.listeners.get('submit')({preventDefault(){}});
             else selectors.get('[data-search-nearby]').listeners.get('click')();
             assert.equal(timers.size,0,'explicit action must discard older pending map work before its response');
             const pending=requests.at(-1);
             assert.match(pending.url,action==='search'?/places\/search/:/places\/nearby/);
-            pending.resolve({ok:true,json:async()=>({data:[],meta:{total:0,current_page:1,last_page:1},truncated:false})});
+            const results=action==='search'?[{id:1,record_type:'attraction',name:'Museum',latitude:27.7,longitude:85.3,url:'/places/1'}]:[];
+            pending.resolve({ok:true,json:async()=>({data:results,meta:{total:results.length,current_page:1,last_page:1},truncated:false})});
             await new Promise((resolve)=>original.setTimeout(resolve,0));
+            if(action==='search') {
+                assert.equal(selectors.get('[data-place-list]').children.length,1);
+                assert.equal(shownPlaces[0].name,'Museum');
+                const resultCard=selectors.get('[data-place-list]').children[0];
+                const nameButton=resultCard.children[1].children.find((child)=>child.children?.some((nested)=>nested.dataset?.selectPlace==='attraction:1')).children[0];
+                assert.equal(nameButton.dataset.selectPlace,'attraction:1');
+                let prevented=false;
+                root.listeners.get('click')({preventDefault(){prevented=true;},target:{closest(selector){return selector==='[data-place-card] h2 a'?{closest:()=>({dataset:{placeCard:'attraction:1'}})}:null;}}});
+                assert.equal(prevented,true);
+                assert.equal(selectors.get('[data-selected-detail]').children[1].textContent,'Museum');
+            }
             // Ignore the fit suppression period when arranging the next independent action.
             if(action==='search') await new Promise((resolve)=>original.setTimeout(resolve,1005));
         }

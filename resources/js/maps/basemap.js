@@ -16,25 +16,30 @@ export async function addBasemap(L, map, tiles, notice, signal, loadMaptiler = (
     };
 
     if (tiles.provider === 'raster') return raster();
-    if (!tiles.api_key?.trim()) return raster('English map labels are not configured. Showing the standard map.');
+    if (!tiles.api_key?.trim() && tiles.provider !== 'maplibre') {
+        return raster('English map labels are not configured. Showing the standard map.');
+    }
 
     let layer;
     try {
         const { MaptilerLayer, Language } = await loadMaptiler();
         if (signal.aborted) return null;
-        layer = new MaptilerLayer({
-            apiKey: tiles.api_key.trim(),
-            style: 'https://api.maptiler.com/maps/streets-v4/style.json',
+        const options = {
+            style: tiles.style_url || 'https://api.maptiler.com/maps/streets-v4/style.json',
             language: Language.ENGLISH,
             space: false,
             halo: false,
-        });
+        };
+        if (tiles.api_key?.trim()) {
+            options.apiKey = tiles.api_key.trim();
+        }
+        layer = new MaptilerLayer(options);
         layer.once('ready', ready);
         layer.addTo(map);
         layer.getMaptilerSDKMap().on('error', () => notify('The English map could not be loaded. The place list remains usable.'));
         return layer;
     } catch (error) {
-        console.warn('English basemap initialization failed:', String(error).replaceAll(tiles.api_key, '[redacted]'));
+        console.warn('Vector basemap initialization failed:', String(error).replaceAll(tiles.api_key || '', '[redacted]'));
         // WebGL initialization can fail on browsers without graphics support.
         try { layer?.remove(); } catch { /* The layer may only be partially initialized. */ }
         return raster('The English map is unavailable. Showing the standard map.');

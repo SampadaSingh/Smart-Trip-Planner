@@ -36,16 +36,16 @@ class SourcePlaceDiscoveryTest extends TestCase
         return ['name' => 'Mountain Museum', 'destination_id' => $destination->id, 'category_id' => $category->id, 'reviewed' => 1];
     }
 
-    public function test_explore_defaults_to_english_source_discovery_with_distinct_links_and_no_save_action(): void
+    public function test_explore_defaults_to_curated_attractions_and_explicit_sources_keep_distinct_links_and_no_save_action(): void
     {
         Http::preventStrayRequests();
         $source = $this->source();
-        $this->get(route('geographic.explore', ['category' => 'museums', 'q' => 'Mountain']))
+        $this->get(route('geographic.explore', ['catalog' => 'sources', 'category' => 'museums', 'q' => 'Mountain']))
             ->assertOk()->assertSee('Mountain Museum')->assertSee('Imported')->assertSee('source_place:'.$source->id)
             ->assertSee(route('geographic.sources.show', $source), false)->assertDontSee('name="destination_id"', false);
         $this->get(route('geographic.sources.show', $source))->assertOk()->assertSee($source->name)->assertSee('Unreviewed')
             ->assertDontSee('/app/saved-places/', false)->assertSee('Original multilingual names');
-        $this->get(route('geographic.explore', ['catalog' => 'attractions']))->assertOk()->assertDontSee('Mountain Museum');
+        $this->get(route('geographic.explore'))->assertOk()->assertViewHas('sourceCatalog', false)->assertDontSee('Mountain Museum');
         Http::assertNothingSent();
     }
 

@@ -1,5 +1,12 @@
 export function initializeTripEditors() {
     document.querySelectorAll('[data-trip-editor]').forEach((editor) => {
+        const planningMode = editor.querySelector('[data-edit-planning-mode]');
+        const syncPlanningMode = () => {
+            editor.querySelector('[data-edit-primary-value]').value = planningMode.value;
+            editor.querySelectorAll('[data-edit-other-mode]').forEach(input => { input.disabled = input.value === planningMode.value; });
+        };
+        planningMode?.addEventListener('change', syncPlanningMode);
+        if (planningMode) syncPlanningMode();
         const reindex = () => editor.querySelectorAll('[data-editor-list]').forEach((list) => {
             Array.from(list.querySelectorAll('[data-editor-row]')).forEach((row, i, rows) => {
                 row.querySelectorAll('[name]').forEach((input) => { input.name = input.name.replace(/\[\d+\]/, `[${i}]`); });

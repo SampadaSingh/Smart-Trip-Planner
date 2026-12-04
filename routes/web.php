@@ -41,6 +41,10 @@ Route::middleware(['auth', 'auth.session', 'role:traveler'])
             ->whereNumber('version')->withTrashed()->name('itineraries.show');
         Route::post('/trips/{trip}/itineraries/{version}/activate', [ItineraryController::class, 'activate'])
             ->whereNumber('version')->name('itineraries.activate');
+        Route::post('/trips/{trip}/itineraries/{version}/edit', [ItineraryController::class, 'edit'])
+            ->whereNumber('version')->middleware('throttle:12,1')->name('itineraries.edit');
+        Route::post('/trips/{trip}/itineraries/{version}/add', [ItineraryController::class, 'add'])
+            ->whereNumber('version')->middleware('throttle:12,1')->name('itineraries.add');
         Route::put('/trips/{trip}/stops', [TripController::class, 'stops'])->name('trips.stops');
         Route::post('/trips/{trip}/restore', [TripController::class, 'restore'])->withTrashed()->name('trips.restore');
         Route::resource('trips', TripController::class)->withTrashed(['show']);

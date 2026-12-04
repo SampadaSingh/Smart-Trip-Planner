@@ -3,9 +3,10 @@
 namespace App\Services\Geographic;
 
 use App\Algorithms\Haversine;
+use App\Contracts\Geographic\RoutingProviderInterface;
 use InvalidArgumentException;
 
-class RoutingService
+class RoutingService implements RoutingProviderInterface
 {
     public function __construct(private ProviderClient $client) {}
 

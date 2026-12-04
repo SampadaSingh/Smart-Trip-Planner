@@ -14,9 +14,11 @@ use App\Models\Destination;
 use App\Models\PlaceCategory;
 use App\Models\Trip;
 use App\Services\Geographic\DistanceMatrixService;
+use App\Services\Geographic\FactBackedDescriptionService;
 use App\Services\Geographic\GeocodingService;
 use App\Services\Geographic\GeographicCatalogService;
 use App\Services\Geographic\NearbyPlacesService;
+use App\Services\Geographic\PlaceNameNormalizer;
 use App\Services\Geographic\PlaceSearchService;
 use App\Services\Geographic\RoutingService;
 use App\Services\Planning\OpeningHoursService;
@@ -26,6 +28,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class GeographicController extends Controller
@@ -40,12 +43,29 @@ class GeographicController extends Controller
         $draftTrips = $request->user()?->is_active && $request->user()?->hasRole('traveler')
             ? $request->user()->trips()->where('status', 'draft')->latest('updated_at')->get(['id', 'title']) : collect();
         $tripSelection = $selectedTrip ? app(TripDraftService::class)->selection($selectedTrip) : null;
-        $sourceCatalog = $request->input('catalog', 'sources') === 'sources';
-        $places = ($sourceCatalog ? $sources->query($request->validated()) : $catalog->query($request->validated()))
-            ->orderBy('name')->orderBy('id')->simplePaginate(config('geographic.page_size', 25))->withQueryString();
+        $editableItinerary = $selectedTrip && Schema::hasTable('generation_runs')
+            ? DB::table('itinerary_versions as version')
+                ->join('generation_runs as run', 'run.result_version_id', '=', 'version.id')
+                ->where('version.trip_id', $selectedTrip->id)->where('run.input_revision', $selectedTrip->input_revision)
+                ->where('run.status', 'succeeded')->whereIn('version.status', ['active', 'draft'])
+                ->select('version.*')->orderByDesc('version.id')->first() : null;
+        $itineraryDays = $editableItinerary ? DB::table('itinerary_days')->where('itinerary_version_id', $editableItinerary->id)->orderBy('day_number')->get() : collect();
+        $generationHead = $selectedTrip && Schema::hasTable('generation_runs')
+            ? DB::table('generation_runs')->where('trip_id', $selectedTrip->id)->max('id') : null;
+        $sourceCatalog = $request->input('catalog', 'attractions') === 'sources';
+        $filters = $request->validated();
+        if ($selectedTrip && ! $sourceCatalog && ! $request->filled('destination_id')) {
+            $filters['destination_id'] = $selectedTrip->destinations()->value('destinations.id') ?? $selectedTrip->destination_id;
+            $request->merge(['destination_id' => $filters['destination_id']]);
+        }
+        $places = ($sourceCatalog
+            ? $sources->query($filters)->orderBy('name')->orderBy('id')->simplePaginate(config('geographic.page_size', 25))
+            : $catalog->searchPaginated($filters, config('geographic.page_size', 25)))
+            ->withQueryString();
 
         return view('geographic.planner', [
             'selectedTrip' => $selectedTrip, 'draftTrips' => $draftTrips, 'tripSelection' => $tripSelection,
+            'editableItinerary' => $editableItinerary, 'itineraryDays' => $itineraryDays, 'generationHead' => $generationHead,
             'places' => $places,
             'sourceCatalog' => $sourceCatalog,
             'initialPlaces' => $places->getCollection()->map(fn ($place) => $sourceCatalog ? $sources->serialize($place) : $catalog->serialize($place))->values()->all(),
@@ -54,23 +74,35 @@ class GeographicController extends Controller
         ]);
     }
 
-    public function show(Attraction $attraction, Request $request, PlanningReadinessService $readiness, OpeningHoursService $hours): View
+    public function show(Attraction $attraction, Request $request, PlanningReadinessService $readiness, OpeningHoursService $hours, FactBackedDescriptionService $descriptions): View
     {
-        $attraction->load(['destination', 'category']);
+        $attraction->load(['destination', 'category', 'media', 'aliases']);
         abort_unless(($attraction->is_active && $attraction->destination?->is_active) || ($request->user()?->is_active && $request->user()?->hasRole('admin')), 404);
         $saved = $request->user() && DB::table('saved_places')->where('user_id', $request->user()->id)->where('attraction_id', $attraction->id)->exists();
 
         $request->validate(['availability_date' => ['nullable', 'date_format:Y-m-d']]);
         $date = $request->input('availability_date') ?: today()->toDateString();
 
-        return view('geographic.show', ['place' => $attraction, 'saved' => $saved, 'readiness' => $readiness->check($attraction), 'availabilityDate' => $date, 'availability' => $hours->forDate($attraction, $date)]);
+        return view('geographic.show', [
+            'place' => $attraction,
+            'saved' => $saved,
+            'readiness' => $readiness->check($attraction),
+            'availabilityDate' => $date,
+            'availability' => $hours->forDate($attraction, $date),
+            'factSummary' => ! filled($attraction->description) ? $descriptions->composeAttractionSummary($attraction) : null,
+        ]);
     }
 
-    public function search(PlaceSearchRequest $request, GeographicCatalogService $catalog): JsonResponse
+    public function search(PlaceSearchRequest $request, GeographicCatalogService $catalog, PlaceNameNormalizer $normalizer): JsonResponse
     {
-        $places = $catalog->query($request->validated())->orderBy('name')->orderBy('id')->paginate(config('geographic.page_size', 25));
+        $places = $catalog->searchPaginated($request->validated(), config('geographic.page_size', 25));
+        $term = $request->filled('q') ? $request->string('q')->toString() : null;
         $destinations = Destination::where('is_active', true)
-            ->when($request->filled('q'), fn ($query) => $query->where('name', 'like', '%'.addcslashes($request->string('q')->toString(), '%_\\').'%'))
+            ->when($term, function ($query) use ($term, $normalizer): void {
+                $like = '%'.addcslashes($term, '%_\\').'%';
+                $norm = '%'.addcslashes($normalizer->normalize($term), '%_\\').'%';
+                $query->where(fn ($q) => $q->where('name', 'like', $like)->orWhere('canonical_name', 'like', $like)->orWhere('normalized_name', 'like', $norm));
+            })
             ->orderBy('name')->limit(10)->get(['id', 'name', 'latitude', 'longitude']);
 
         return response()->json(['data' => $places->getCollection()->map(fn (Attraction $place) => $catalog->serialize($place)), 'destinations' => $destinations, 'meta' => ['current_page' => $places->currentPage(), 'last_page' => $places->lastPage(), 'total' => $places->total()]]);
@@ -91,7 +123,7 @@ class GeographicController extends Controller
 
     public function detail(Attraction $attraction, Request $request, GeographicCatalogService $catalog, PlanningReadinessService $readiness): JsonResponse
     {
-        $attraction->load(['category', 'destination']);
+        $attraction->load(['category', 'destination', 'media', 'aliases']);
         abort_unless(($attraction->is_active && $attraction->destination?->is_active) || ($request->user()?->is_active && $request->user()?->hasRole('admin')), 404);
 
         return response()->json(['data' => $catalog->serialize($attraction), 'planning_readiness' => $readiness->check($attraction)]);

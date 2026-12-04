@@ -110,6 +110,48 @@ final class ScheduleOptimizer
         return $this->validatePlan($this->prepare($constraints), $timeline, $matrix);
     }
 
+    /** Keep every requested visit while trying bounded adjacent swaps on one day. */
+    public function optimizeDay(array $constraints, array $orders, string $date, DirectedTravelMatrix $matrix): array
+    {
+        if (! isset($orders[$date])) {
+            throw new InvalidArgumentException('The selected day is outside the itinerary.');
+        }
+        $exact = new self(maxRepairs: 0);
+        $best = $exact->optimize($constraints, $orders, $matrix);
+        $bestOrders = $orders;
+        $tried = [serialize($orders[$date]) => true];
+        for ($pass = 0; $pass < min(24, count($orders[$date]) ** 2); $pass++) {
+            $improved = false;
+            foreach ($bestOrders[$date] as $index => $_) {
+                if ($index + 1 >= count($bestOrders[$date])) {
+                    break;
+                }
+                $candidateOrders = $bestOrders;
+                [$candidateOrders[$date][$index], $candidateOrders[$date][$index + 1]] =
+                    [$candidateOrders[$date][$index + 1], $candidateOrders[$date][$index]];
+                $key = serialize($candidateOrders[$date]);
+                if (isset($tried[$key])) {
+                    continue;
+                }
+                $tried[$key] = true;
+                $candidate = $exact->optimize($constraints, $candidateOrders, $matrix);
+                $candidateTravel = $candidate['days'][$date]['travel_seconds'] ?? PHP_INT_MAX;
+                $bestTravel = $best['days'][$date]['travel_seconds'] ?? PHP_INT_MAX;
+                if ($candidate['status'] === 'feasible' && ($best['status'] !== 'feasible' || $candidateTravel < $bestTravel)) {
+                    $best = $candidate;
+                    $bestOrders = $candidateOrders;
+                    $improved = true;
+                    break;
+                }
+            }
+            if (! $improved) {
+                break;
+            }
+        }
+
+        return $best;
+    }
+
     private function evaluate(array $snapshot, array $orders, DirectedTravelMatrix $matrix, int &$states): array
     {
         $timeline = $blocked = $issues = [];

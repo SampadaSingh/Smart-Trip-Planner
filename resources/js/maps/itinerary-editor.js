@@ -1,0 +1,125 @@
+export function initializeItineraryEditor(root) {
+    if (!root.dataset.editUrl) return;
+    const status = root.querySelector('[data-edit-status]');
+    const lists = [...root.querySelectorAll('[data-edit-list]')];
+    const removed = new Set();
+    let dragged = null;
+    let pointerDrag = null;
+    let saving = false;
+    const visits = list => [...list.querySelectorAll('[data-visit-id]')];
+    const note = message => { status.textContent = message; };
+
+    function move(card, direction) {
+        const list = card.closest('[data-edit-list]');
+        const siblings = visits(list);
+        const index = siblings.indexOf(card);
+        if (direction === 'up' && index > 0) list.insertBefore(card, siblings[index - 1]);
+        else if (direction === 'down' && index + 1 < siblings.length) list.insertBefore(siblings[index + 1], card);
+        else if (direction === 'previous' || direction === 'next') {
+            const next = lists[lists.indexOf(list) + (direction === 'previous' ? -1 : 1)];
+            if (!next) { note('There is no adjacent day in that direction.'); return; }
+            next.append(card);
+            root.querySelector(`[data-itinerary-context="${next.closest('[data-itinerary-day]').dataset.itineraryDay}"]`)?.click();
+        } else { note('This visit is already at the edge of the day.'); return; }
+        card.querySelector('[data-move="up"]')?.focus();
+        note('Order changed locally. Save as a proposal to validate travel, hours, budget and day limits.');
+    }
+
+    function payload(optimizeDate = null) {
+        const orders = {};
+        const locks = {};
+        const durations = {};
+        const dayStarts = {};
+        for (const list of lists) {
+            dayStarts[list.dataset.editList] = list.closest('[data-itinerary-day]').querySelector('[data-day-start]').value;
+            orders[list.dataset.editList] = visits(list).map(card => {
+                const id = card.dataset.visitId;
+                locks[id] = card.querySelector('[data-lock-time]').value || null;
+                durations[id] = Number(card.querySelector('[data-visit-duration]').value);
+                return id;
+            });
+        }
+        return { input_revision: Number(root.dataset.editRevision), generation_head: Number(root.dataset.editHead) || null,
+            orders, removed: [...removed], locks, durations, day_starts: dayStarts,
+            ...(optimizeDate ? { optimize_date: optimizeDate } : {}) };
+    }
+
+    async function save(optimizeDate = null) {
+        if (saving) return;
+        saving = true;
+        root.querySelectorAll('[data-save-itinerary], [data-optimize-day]').forEach(button => { button.disabled = true; });
+        note(optimizeDate ? 'Optimizing and validating this day…' : 'Validating edits and saving a proposal…');
+        try {
+            const response = await fetch(root.dataset.editUrl, { method: 'POST', credentials: 'same-origin',
+                headers: { Accept: 'application/json', 'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+                body: JSON.stringify(payload(optimizeDate)) });
+            const result = await response.json();
+            if (!response.ok) {
+                const detail = Object.values(result.errors || {}).flat()[0] || result.message || 'The edit could not be saved.';
+                note(response.status === 409 ? `${detail} Reload this page before editing again.` : detail);
+                return;
+            }
+            window.location.assign(result.url);
+        } catch {
+            note('The proposal could not be saved. Check your connection and try again.');
+        } finally {
+            saving = false;
+            root.querySelectorAll('[data-save-itinerary], [data-optimize-day]').forEach(button => { button.disabled = false; });
+        }
+    }
+
+    root.addEventListener('click', event => {
+        const button = event.target.closest?.('button');
+        if (!button || saving) return;
+        if (button.hasAttribute('data-save-itinerary')) save();
+        else if (button.dataset.optimizeDay) save(button.dataset.optimizeDay);
+        else if (button.dataset.move) move(button.closest('[data-visit-id]'), button.dataset.move);
+        else if (button.hasAttribute('data-remove-visit')) {
+            const card = button.closest('[data-visit-id]');
+            removed.add(card.dataset.visitId); card.remove();
+            note('Optional visit removed locally. Save as a proposal to validate the remaining plan.');
+        }
+    });
+    root.addEventListener('change', event => { if (event.target.matches('[data-lock-time], [data-visit-duration], [data-day-start]')) note('Timing changed locally. Save as a proposal to recalculate travel, arrivals, departures and costs.'); });
+    root.addEventListener('dragstart', event => {
+        const card = event.target.closest?.('[data-visit-id]');
+        if (!card || saving) return;
+        dragged = card; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', card.dataset.visitId);
+    });
+    root.addEventListener('dragover', event => {
+        if (dragged && event.target.closest?.('[data-edit-list]')) event.preventDefault();
+    });
+    root.addEventListener('drop', event => {
+        const list = event.target.closest?.('[data-edit-list]');
+        if (!dragged || !list) return;
+        event.preventDefault();
+        const target = event.target.closest?.('[data-visit-id]');
+        if (target && target !== dragged) list.insertBefore(dragged, target);
+        else list.append(dragged);
+        dragged = null;
+        note('Order changed locally. Save as a proposal to validate it.');
+    });
+    root.addEventListener('dragend', () => { dragged = null; });
+    root.addEventListener('pointerdown', event => {
+        const handle = event.target.closest?.('.itinerary-drag-handle');
+        if (!handle || saving) return;
+        pointerDrag = { card: handle.closest('[data-visit-id]'), x: event.clientX, y: event.clientY };
+        handle.setPointerCapture?.(event.pointerId);
+        event.preventDefault();
+    });
+    root.addEventListener('pointerup', event => {
+        if (!pointerDrag) return;
+        const { card, x, y } = pointerDrag;
+        pointerDrag = null;
+        if (Math.hypot(event.clientX - x, event.clientY - y) < 10) return;
+        const target = document.elementFromPoint(event.clientX, event.clientY);
+        const list = target?.closest('[data-edit-list]');
+        if (!list) return;
+        const before = target.closest('[data-visit-id]');
+        if (before && before !== card) list.insertBefore(card, before);
+        else list.append(card);
+        note('Order changed locally. Save as a proposal to validate it.');
+    });
+    root.addEventListener('pointercancel', () => { pointerDrag = null; });
+}

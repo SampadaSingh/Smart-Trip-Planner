@@ -36,6 +36,8 @@ export function initializeDiscovery(root, manager) {
     let currentBounds;
     let nearbyCenter;
     let nearbyRadius;
+    let draggedRouteIndex = null;
+    let pointerRouteDrag = null;
     const fitPlaces = () => { suppressBoundsUntil = Date.now() + 1000; clearTimeout(boundsTimer); manager.fit(); };
     const filters = () => Object.fromEntries(new FormData(search));
     const error = (target, exception) => { target.textContent = exception.message || 'Unable to load this information. Try again.'; };
@@ -46,19 +48,38 @@ export function initializeDiscovery(root, manager) {
         manager.markers.select(placeKey(place), reveal);
         for (const card of list.querySelectorAll('[data-place-card]')) card.classList.toggle('is-selected', card.dataset.placeCard === placeKey(place));
         details.replaceChildren(textElement('p', place.category || 'Place', 'eyebrow'), textElement('h2', place.name));
+        details.hidden = false;
         details.classList?.add?.('has-selection');
         if (root.hasAttribute?.('data-planner-workspace') && focus) root.dispatchEvent(new CustomEvent('planner:show-map'));
         details.append(textElement('p', [place.destination, place.address].filter(Boolean).join(' · ')));
-        details.append(textElement('p', place.record_type === 'source_place' ? 'Imported source · Unreviewed. Saving requires promotion to an attraction.' : 'Attraction catalog · See review status below.', 'field-hint'));
+        if (place.image_url) {
+            const image = document.createElement('img'); image.src = place.image_url; image.alt = place.name; image.loading = 'lazy'; image.className = 'planner-detail-photo'; details.append(image);
+        }
+        if (place.description) {
+            details.append(textElement('p', place.description));
+        } else if (place.fact_summary) {
+            details.append(textElement('p', `Fact summary: ${place.fact_summary}`, 'field-hint'));
+        }
+        if (place.opening_hours) details.append(textElement('p', `Opening hours: ${place.opening_hours}${place.hours_status === 'reviewed' ? ' (reviewed)' : ' (raw OSM, unverified)'}`));
+        if (place.estimated_visit_minutes) details.append(textElement('p', `${place.estimated_visit_minutes} min visit${place.duration_is_estimated ? ' (estimated)' : ''}`));
+        if (place.entrance_fee !== null && place.entrance_fee !== undefined) {
+            details.append(textElement('p', `Entry fee: ${place.entrance_fee} ${place.fee_currency || 'NPR'}`));
+        }
+        if (place.image_attribution) details.append(textElement('p', `Photo: ${place.image_attribution}`, 'field-hint'));
+        details.append(textElement('p', place.record_type === 'source_place' ? 'Imported source · Unreviewed. Saving requires promotion to an attraction.' : `Attraction catalog · Quality ${place.quality_score ?? 0}% · ${place.last_verified_at ? 'Last verified ' + place.last_verified_at.slice(0, 10) : 'Unverified'}`, 'field-hint'));
         if (place.distance_meters !== null && place.distance_meters !== undefined) details.append(textElement('p', `${(place.distance_meters / 1000).toFixed(2)} km straight-line distance`, 'field-hint'));
         const coordinateLabel = { osm_point: 'OSM point; not a verified entrance', osm_node: 'OSM point; not a verified entrance', osm_center: 'representative map center', osm_bbox_midpoint: 'approximate source bounding-box midpoint', administrator: 'administrator supplied coordinates' }[place.coordinate_source] || 'unverified coordinates';
         details.append(textElement('p', `Location: ${coordinateLabel}. Review: ${(place.verification_status || 'unverified').replaceAll('_', ' ')}.`, 'field-hint'));
-        if (place.url) { const link = textElement('a', place.record_type === 'source_place' ? 'View imported source details' : 'View attraction details', 'text-link'); link.href = place.url; details.append(link); }
-        if (manager.config.routeUrl && place.latitude !== null && place.longitude !== null) {
-            const add = textElement('button', trip ? 'Save trip stop' : 'Add route stop', 'button button-outline button-small'); add.type = 'button';
-            on(add, 'click', () => addRoutePoint(place)); details.append(add);
+        if (place.url) { const link = textElement('a', place.record_type === 'source_place' ? 'Full source details' : 'Full attraction details', 'text-link'); link.href = place.url; details.append(link); }
+        if (manager.config.routeUrl && place.latitude !== null && place.longitude !== null && (!trip || place.record_type === 'attraction')) {
+            const alreadyAdded = trip && tripChoices.some((stop) => stop.id === place.id && stop.is_selected);
+            const add = textElement('button', alreadyAdded ? 'Added to trip' : trip ? 'Add stop to trip' : 'Add stop', 'button button-outline button-small'); add.type = 'button'; add.disabled = !!alreadyAdded;
+            on(add, 'click', async () => { if (await addRoutePoint(place)) { add.textContent = trip ? 'Added to trip' : 'Stop added'; add.disabled = true; } }); details.append(add);
         }
-        if (focus) details.focus();
+        const close = textElement('button', '×', 'planner-detail-close'); close.type = 'button'; close.setAttribute('aria-label', 'Close place details');
+        on(close, 'click', () => { details.hidden = true; details.classList?.remove?.('has-selection'); manager.markers.select(null, false); selected = null; });
+        details.append(close);
+        if (focus) details.focus?.();
         for (const card of list.querySelectorAll('[data-place-card]')) if (card.dataset.placeCard === placeKey(place)) card.scrollIntoView({ block: 'nearest', behavior: 'auto' });
     }
 
@@ -71,11 +92,32 @@ export function initializeDiscovery(root, manager) {
             const copy = textElement('div', '', 'planner-place-copy');
             const symbol = textElement('span', '⌖', 'planner-place-symbol'); symbol.setAttribute('aria-hidden', 'true');
             copy.append(textElement('span', place.category || 'Place', 'eyebrow'));
-            copy.append(textElement('small', place.record_type === 'source_place' ? 'Imported · Unreviewed' : 'Attraction catalog'));
-            const heading = textElement('h2', ''); const link = textElement('a', place.name); link.href = place.url; heading.append(link); copy.append(heading);
-            copy.append(textElement('p', place.destination || ''));
+            copy.append(textElement('small', place.record_type === 'source_place' ? 'Imported · Unreviewed' : `${(place.readiness_status || 'draft').replaceAll('_', ' ')} · Quality ${place.quality_score ?? 0}%`));
+            const heading = textElement('h2', ''); const buttonName = textElement('button', place.name, 'place-name-button'); buttonName.type = 'button'; buttonName.dataset.selectPlace = placeKey(place); heading.append(buttonName); copy.append(heading);
+            copy.append(textElement('p', `${place.destination || ''}${place.last_verified_at ? ' · Verified ' + place.last_verified_at.slice(0, 10) : ''}`));
+            if (place.description) {
+                copy.append(textElement('p', place.description.slice(0, 180)));
+            } else if (place.fact_summary) {
+                copy.append(textElement('p', place.fact_summary.slice(0, 180), 'field-hint'));
+            }
+            if (place.image_url) {
+                const figure = document.createElement('figure');
+                const image = document.createElement('img'); image.src = place.image_url; image.alt = place.name; image.loading = 'lazy'; image.className = 'itinerary-photo';
+                figure.append(image);
+                if (place.image_attribution) figure.append(textElement('figcaption', place.image_attribution, 'field-hint'));
+                copy.append(figure);
+            }
             if (place.distance_meters !== null && place.distance_meters !== undefined) copy.append(textElement('p', `${(place.distance_meters / 1000).toFixed(2)} km straight-line distance`, 'field-hint'));
             const button = textElement('button', 'Show on map ↗', 'text-link'); button.type = 'button'; button.dataset.selectPlace = placeKey(place); copy.append(button); article.append(symbol, copy); list.append(article);
+            if (place.record_type === 'attraction' && manager.config.itineraryAdd) {
+                const form = document.createElement('form'); form.method = 'POST'; form.action = manager.config.itineraryAdd.url; form.className = 'mt-2 flex flex-wrap items-center gap-2';
+                for (const [name, value] of Object.entries({ _token: document.querySelector('meta[name="csrf-token"]').content, input_revision: manager.config.itineraryAdd.revision, generation_head: manager.config.itineraryAdd.head || '', attraction_id: place.id })) {
+                    const input = document.createElement('input'); input.type = 'hidden'; input.name = name; input.value = value; form.append(input);
+                }
+                const label = textElement('label', `Trip date for ${place.name}`, 'sr-only'); const select = document.createElement('select'); select.name = 'date'; select.id = `add-day-${place.id}`; label.htmlFor = select.id;
+                for (const day of manager.config.itineraryAdd.days) { const option = document.createElement('option'); option.value = day.date; option.textContent = `Day ${day.number} · ${day.date}`; select.append(option); }
+                const add = textElement('button', 'Add to date', 'button button-outline button-small'); add.type = 'submit'; form.append(label, select, add); copy.append(form);
+            }
         }
         if (!rows.length) list.append(textElement('p', 'No matching places. Try a smaller area, another destination or category.', 'empty-state'));
         manager.setPlaces(markerPlacesWithSelection(rows, selected, manager.config.markerLimit || 250));
@@ -99,6 +141,7 @@ export function initializeDiscovery(root, manager) {
         selected = null;
         manager.markers.select(null, false);
         details.replaceChildren(textElement('h2', 'Select a place'), textElement('p', 'Choose a place from the list or map to inspect its details.'));
+        details.hidden = true;
         details.classList?.remove?.('has-selection');
         status.textContent = 'Searching local places…';
         try {
@@ -162,7 +205,7 @@ export function initializeDiscovery(root, manager) {
             tripChoices = result.stops;
             routePoints = tripChoices.filter((stop) => stop.is_selected).map(routePoint);
             manager.route.clear(); streams.route.destroy(); renderRouteStops();
-            routeStatus.textContent = 'Trip stops saved. Road preview is separate from an itinerary.';
+            routeStatus.textContent = 'Attraction preferences saved. Open the trip and generate a new proposal to validate scheduling, road travel and costs.';
             return true;
         } catch (exception) {
             error(routeStatus, exception);
@@ -183,8 +226,7 @@ export function initializeDiscovery(root, manager) {
             const choices = tripChoices.filter((stop) => stop.id !== place.id);
             choices.push({ ...place, preference_type: 'preferred', is_selected: true });
             if (root.hasAttribute?.('data-planner-workspace')) root.dispatchEvent(new CustomEvent('planner:show-route'));
-            await saveChoices(choices);
-            return;
+            return await saveChoices(choices);
         }
         if (routePoints.some((point) => point.id === routePoint(place).id && point.id !== undefined)) { routeStatus.textContent = 'This stop is already selected.'; return; }
         if (routePoints.length >= 10) { routeStatus.textContent = 'A route preview supports up to 10 stops. Remove a stop first.'; return; }
@@ -193,22 +235,60 @@ export function initializeDiscovery(root, manager) {
         manager.route.clear(); streams.route.destroy(); renderRouteStops();
         routeStatus.textContent = 'Stops changed. Calculate the road route to update the preview.';
         if (root.hasAttribute?.('data-planner-workspace')) root.dispatchEvent(new CustomEvent('planner:show-route'));
+        return true;
     }
 
     function renderRouteStops() {
         routeStops?.replaceChildren();
+        manager.markers.setRoutePoints?.(routePoints);
         root.querySelectorAll('[data-route-count]').forEach((count) => { count.textContent = routePoints.length; });
         const empty = root.querySelector('[data-route-empty]');
         if (empty) empty.hidden = routePoints.length > 0;
         routePoints.forEach((point, index) => {
             const label = `${point.name}${point.record_type === 'source_place' ? ' · Imported/unreviewed' : ''} (${index === 0 ? 'Origin' : index === routePoints.length - 1 ? 'Destination' : 'Stop'}) `;
-            const item = textElement('li', root.hasAttribute?.('data-planner-workspace') ? label : `${index + 1}. ${label}`);
+            const item = textElement('li', '');
+            item.draggable = !saving && !conflicted;
+            item.dataset.routeIndex = index;
+            item.classList.add('route-stop-item');
+            item.append(textElement('span', root.hasAttribute?.('data-planner-workspace') ? label : `${index + 1}. ${label}`, 'route-stop-name'));
+            const handle = textElement('button', '⋮⋮', 'route-drag-handle');
+            handle.type = 'button'; handle.title = `Drag ${point.name} to reorder`; handle.setAttribute('aria-label', `Drag ${point.name} to reorder`);
+            item.append(handle, textElement('span', '', 'route-stop-break'));
+            on(item, 'dragstart', (event) => {
+                if (saving || conflicted) return;
+                draggedRouteIndex = index;
+                item.classList.add('is-dragging');
+                event.dataTransfer?.setData('text/plain', String(index));
+                if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+            });
+            on(item, 'dragover', (event) => {
+                if (draggedRouteIndex === null || draggedRouteIndex === index) return;
+                event.preventDefault();
+                if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+            });
+            on(item, 'drop', async (event) => {
+                event.preventDefault();
+                const from = draggedRouteIndex;
+                draggedRouteIndex = null;
+                if (from === null || from === index || from < 0 || from >= routePoints.length) return;
+                await reorderRoutePoints(from, index);
+            });
+            on(item, 'dragend', () => {
+                draggedRouteIndex = null;
+                item.classList.remove('is-dragging');
+            });
+            on(handle, 'pointerdown', (event) => {
+                if (saving || conflicted) return;
+                pointerRouteDrag = { index, x: event.clientX, y: event.clientY };
+                handle.setPointerCapture?.(event.pointerId);
+                event.preventDefault();
+            });
             const remove = textElement('button', 'Remove', 'text-link'); remove.type = 'button'; remove.disabled = saving || conflicted; remove.setAttribute('aria-label', `Remove ${point.name}`);
             on(remove, 'click', async () => {
                 if (trip) {
-                    const choice = tripChoices.find((stop) => `attraction:${stop.id}` === point.id);
+                    const choice = tripChoices.find((stop) => placeKey(stop) === point.id);
                     if (choice?.preference_type === 'must_visit') { routeStatus.textContent = 'This stop is mandatory. Change its priority on the trip page before removing it.'; return; }
-                    await saveChoices(tripChoices.filter((stop) => `attraction:${stop.id}` !== point.id)); return;
+                    await saveChoices(tripChoices.filter((stop) => placeKey(stop) !== point.id)); return;
                 }
                 routePoints.splice(index, 1); manager.route.clear(); streams.route.destroy(); renderRouteStops(); routeStatus.textContent = 'Stops changed. Calculate the updated road route.'; }); item.append(remove);
             if (trip) {
@@ -222,13 +302,38 @@ export function initializeDiscovery(root, manager) {
                         await saveChoices([...selectedChoices, ...tripChoices.filter((stop) => !stop.is_selected)]);
                     }); item.append(move);
                 }
-                const choice = tripChoices.find((stop) => `attraction:${stop.id}` === point.id);
+                const choice = tripChoices.find((stop) => placeKey(stop) === point.id);
                 if (choice && !choice.readiness.ready) item.append(textElement('small', 'Incomplete planning data · review on trip page', 'field-hint'));
                 if (choice?.preference_type === 'must_visit') item.append(textElement('small', 'Mandatory', 'field-hint'));
             }
             routeStops.append(item);
         });
     }
+
+    async function reorderRoutePoints(from, to) {
+        if (from === to || from < 0 || to < 0 || from >= routePoints.length || to >= routePoints.length) return;
+        const orderedPoints = [...routePoints];
+        const [moved] = orderedPoints.splice(from, 1);
+        orderedPoints.splice(to, 0, moved);
+        if (trip) {
+            const selectedById = new Map(tripChoices.filter((stop) => stop.is_selected).map((stop) => [placeKey(stop), stop]));
+            const orderedChoices = orderedPoints.map((routeStop) => selectedById.get(routeStop.id)).filter(Boolean);
+            await saveChoices([...orderedChoices, ...tripChoices.filter((stop) => !stop.is_selected)]);
+        } else {
+            routePoints = orderedPoints;
+            manager.route.clear(); streams.route.destroy(); renderRouteStops();
+            routeStatus.textContent = 'Stop order changed. Calculate the updated road route.';
+        }
+    }
+
+    on(root, 'pointerup', async (event) => {
+        if (!pointerRouteDrag) return;
+        const drag = pointerRouteDrag; pointerRouteDrag = null;
+        if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 8) return;
+        const target = document.elementFromPoint(event.clientX, event.clientY)?.closest?.('[data-route-index]');
+        if (target) await reorderRoutePoints(drag.index, Number(target.dataset.routeIndex));
+    });
+    on(root, 'pointercancel', () => { pointerRouteDrag = null; });
 
     on(search, 'submit', (event) => { event.preventDefault(); searchPlaces(); });
     on(search.elements.q, 'input', () => {
@@ -238,8 +343,19 @@ export function initializeDiscovery(root, manager) {
     });
     on(search.elements.q, 'keydown', (event) => { if (event.key === 'Escape') suggestions.hidden = true; });
     on(root, 'click', (event) => {
+        const headingLink = event.target.closest?.('[data-place-card] h2 a');
+        if (headingLink) {
+            const key = headingLink.closest('[data-place-card]')?.dataset.placeCard;
+            if (places.has(key)) {
+                event.preventDefault();
+                select(places.get(key), true, true);
+            }
+            return;
+        }
         const button = event.target.closest('[data-select-place]');
-        if (button && places.has(button.dataset.selectPlace)) select(places.get(button.dataset.selectPlace), true, true);
+        if (button && places.has(button.dataset.selectPlace)) {
+            select(places.get(button.dataset.selectPlace), true, true);
+        }
     });
     on(root, 'map:select', (event) => select(event.detail.place, false, event.detail.focus));
     on(root.querySelector('[data-search-bounds]'), 'click', () => searchBounds());
@@ -256,7 +372,9 @@ export function initializeDiscovery(root, manager) {
         } catch (exception) { error(status, exception); }
     }
     on(root.querySelector('[data-search-nearby]'), 'click', () => searchNearby());
-    const onMove = () => { clearTimeout(boundsTimer); if (Date.now() < suppressBoundsUntil) return; boundsTimer = setTimeout(() => { if (!destroyed) searchBounds(); }, 500); };
+    // Viewport movement must not replace a selected destination's results or trigger provider traffic.
+    // Searching the visible map remains an explicit 'Search this area' action.
+    const onMove = () => { clearTimeout(boundsTimer); };
     manager.map.on('moveend', onMove);
     const locationStatus = root.querySelector('[data-location-status]');
     const locationResults = root.querySelector('[data-location-results]');
@@ -287,23 +405,16 @@ export function initializeDiscovery(root, manager) {
         event.preventDefault();
         const previewPoints = [...routePoints];
         const resolved = (point) => point?.latitude !== null && point?.longitude !== null && Number.isFinite(Number(point?.latitude)) && Number.isFinite(Number(point?.longitude));
-        if (trip) {
-            if (resolved(trip.start)) previewPoints.unshift(trip.start);
-            if (trip.routeType === 'return_to_start') {
-                if (!resolved(trip.start)) { routeStatus.textContent = 'Resolve the starting coordinates in trip settings before previewing a return route.'; return; }
-                previewPoints.push(trip.start);
-            } else if (resolved(trip.end)) previewPoints.push(trip.end);
-        }
-        if (previewPoints.length > (manager.config.maxRoutePoints || 10)) { routeStatus.textContent = 'The road preview supports at most 10 points including endpoints. Your saved stops are preserved.'; return; }
+        if (previewPoints.length > (manager.config.maxRoutePoints || 10)) { routeStatus.textContent = 'The road preview supports at most 10 selected stops. Your saved stops are preserved.'; return; }
         if (previewPoints.some((point) => !resolved(point))) { routeStatus.textContent = 'Some stops have unresolved coordinates. Review the trip before previewing.'; return; }
-        if (previewPoints.length < 2) { routeStatus.textContent = 'Add at least an origin and destination.'; return; }
+        if (previewPoints.length < 2) { routeStatus.textContent = 'Add at least two stops to preview their road route.'; return; }
         routeStatus.textContent = 'Calculating supported road route…';
         manager.route.clear();
         try {
             const result = await streams.route.get(manager.config.routeUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }, body: JSON.stringify({ points: previewPoints.map(({ latitude, longitude, id }) => ({ latitude, longitude, ...(id === undefined ? {} : { id }) })), profile: new FormData(event.currentTarget).get('profile') }) });
             if (!result) return;
-            manager.route.show(result.data.geometry);
-            routeStatus.textContent = `${(result.data.distance_meters / 1000).toFixed(2)} km road distance · approximately ${Math.round(result.data.duration_seconds / 60)} minutes. Source: ${result.data.provider}, ${result.data.profile}. Retrieved ${result.data.retrieved_at}. No live traffic estimate.`;
+            manager.route.show(result.data.geometry, previewPoints, result.data.waypoints);
+            routeStatus.textContent = `Stops 1→${previewPoints.length}: ${(result.data.distance_meters / 1000).toFixed(2)} km by road · approximately ${Math.round(result.data.duration_seconds / 60)} minutes. Source: ${result.data.provider}, ${result.data.profile}. Retrieved ${result.data.retrieved_at}. No live traffic estimate.`;
         } catch (exception) { error(routeStatus, exception); }
     });
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Traveler;
 
+use App\Models\Destination;
 use App\Models\Trip;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Carbon;
@@ -17,6 +18,28 @@ class TripDraftRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        if ($this->boolean('guided_create') && ! $this->route('trip')) {
+            $ids = $this->input('destination_ids');
+            $destinationId = is_array($ids) && count($ids) === 1 && isset($ids[0]) && is_scalar($ids[0])
+                && preg_match('/^[1-9][0-9]*$/D', (string) $ids[0]) ? (int) $ids[0] : null;
+            $destination = $destinationId ? Destination::find($destinationId) : null;
+            $restDays = $this->boolean('rest_days_enabled') ? $this->input('rest_days') : [];
+            $this->merge([
+                'title' => $destination ? $destination->name.' trip' : '',
+                'trip_type' => 'city', 'timezone' => 'Asia/Kathmandu', 'budget_currency' => 'NPR',
+                'budget_flexibility' => 'flexible', 'travel_pace' => 'balanced',
+                'indoor_outdoor_preference' => 'mixed',
+                'interests' => is_array($this->input('interest_tag_ids'))
+                    ? array_map(fn ($id) => ['tag_id' => $id, 'weight' => '1.0000'], $this->input('interest_tag_ids')) : [],
+                'days' => is_array($restDays) ? array_map(fn ($date) => [
+                    'date' => $date, 'starts_at' => $this->input('daily_start_time'),
+                    'ends_at' => $this->input('daily_end_time'), 'is_rest_day' => true,
+                ], $restDays) : [],
+            ]);
+        }
+        if ($this->input('route_type') === 'return_to_start') {
+            $this->merge(['end_location_text' => null, 'end_latitude' => null, 'end_longitude' => null]);
+        }
         foreach (['interests', 'transport_mode_ids', 'destination_ids', 'days'] as $field) {
             if ($this->boolean($field.'_present') && ! $this->exists($field)) {
                 $this->merge([$field => []]);
@@ -25,20 +48,28 @@ class TripDraftRequest extends FormRequest
         if (is_array($this->input('interests'))) {
             $this->merge(['interests' => array_values(array_filter($this->input('interests'), fn ($row) => ! (is_array($row) && array_key_exists('weight', $row) && in_array($row['weight'], ['', null], true))))]);
         }
+        if (is_array($this->input('transport_mode_ids'))) {
+            $this->merge(['transport_mode_ids' => array_values(array_filter($this->input('transport_mode_ids'), fn ($id) => $id !== '' && $id !== null))]);
+        }
     }
 
     public function rules(): array
     {
+        $guided = $this->boolean('guided_create') && ! $this->route('trip');
+        $guidedCodes = ['public-bus', 'kathmandu-day-taxi', 'private-car', 'motorcycle-scooter', 'bicycle', 'walking'];
         $rules = [
             'user_id' => ['prohibited'], 'status' => ['prohibited'], 'trip_id' => ['prohibited'],
             'input_revision' => $this->route('trip') ? ['required', 'integer', 'min:1'] : ['prohibited'],
+            'guided_create' => $this->route('trip') ? ['prohibited'] : ['sometimes', 'boolean'],
             'title' => ['required', 'string', 'max:180'],
             'trip_type' => ['required', Rule::in(['city', 'intercity', 'hiking', 'trekking'])],
             'start_date' => ['required', 'date_format:Y-m-d'],
             'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'timezone' => ['required', 'timezone:all'],
             'traveler_count' => ['required', 'integer', 'between:1,100'],
-            'budget_amount' => ['nullable', 'numeric', 'decimal:0,2', 'between:0,9999999999.99'],
+            'traveler_type' => [$guided ? 'required' : 'nullable', Rule::in(['solo', 'couple', 'friends', 'family', 'group'])],
+            'primary_transport_mode_id' => [$guided ? 'required' : 'nullable', 'integer', Rule::exists('transport_modes', 'id')->where(fn ($q) => $q->where('is_active', true)->when($guided, fn ($q) => $q->whereIn('mode_code', $guidedCodes)))],
+            'budget_amount' => [$guided ? 'required' : 'nullable', 'numeric', 'decimal:0,2', $guided ? 'between:1,1000000' : 'between:0,9999999999.99'],
             'budget_currency' => ['sometimes', 'required', Rule::in(array_keys(config('travel.currencies')))],
             'budget_flexibility' => ['required', Rule::in(['strict', 'flexible'])],
             'travel_pace' => ['sometimes', 'required', Rule::in(['relaxed', 'balanced', 'packed'])],
@@ -46,11 +77,16 @@ class TripDraftRequest extends FormRequest
             'route_type' => ['required', Rule::in(['open', 'return_to_start'])],
             'daily_start_time' => ['required', 'date_format:H:i'],
             'daily_end_time' => ['required', 'date_format:H:i', 'after:daily_start_time'],
-            'destination_ids' => ['sometimes', 'array', 'max:20'],
+            'destination_ids' => [$guided ? 'required' : 'sometimes', 'array', $guided ? 'size:1' : 'max:20'],
             'destination_ids.*' => ['required', 'integer', 'distinct', Rule::exists('destinations', 'id')->where('is_active', true)],
-            'transport_mode_ids' => ['sometimes', 'array', 'max:20'],
-            'transport_mode_ids.*' => ['required', 'integer', 'distinct', Rule::exists('transport_modes', 'id')->where(fn ($q) => $q->where('is_active', true)->whereIn('routing_profile', config('geographic.osrm.profiles', [])))],
-            'interests' => ['sometimes', 'array', 'max:50'],
+            'transport_mode_ids' => [$guided ? 'required' : 'sometimes', 'array', $guided ? 'min:1' : 'max:20', 'max:20'],
+            'transport_mode_ids.*' => ['required', 'integer', 'distinct', Rule::exists('transport_modes', 'id')->where(fn ($q) => $q->where('is_active', true)
+                ->when($guided, fn ($q) => $q->whereIn('mode_code', $guidedCodes))
+                ->where(fn ($q) => $q->whereIn('routing_profile', config('geographic.osrm.profiles', []))
+                    ->orWhere(fn ($q) => $q->whereNull('routing_profile')->whereBetween('estimated_speed_kph', [1, 120])->whereBetween('distance_factor', [1, 3]))))],
+            'interest_tag_ids' => ['sometimes', 'array', 'max:50'],
+            'interest_tag_ids.*' => ['integer', 'distinct', Rule::exists('interest_tags', 'id')->where('is_active', true)],
+            'interests' => [$guided ? 'required' : 'sometimes', 'array', $guided ? 'min:1' : 'max:50', 'max:50'],
             'interests.*' => ['array:tag_id,weight'],
             'interests.*.tag_id' => ['required', 'integer', 'distinct', Rule::exists('interest_tags', 'id')->where('is_active', true)],
             'interests.*.weight' => ['required', 'numeric', 'decimal:0,4', 'between:0,1'],
@@ -60,11 +96,18 @@ class TripDraftRequest extends FormRequest
             'days.*.starts_at' => ['required', 'date_format:H:i'],
             'days.*.ends_at' => ['required', 'date_format:H:i', 'after:days.*.starts_at'],
             'days.*.is_rest_day' => ['required', 'boolean'],
+            'rest_days_enabled' => ['sometimes', 'boolean'],
+            'rest_days' => ['sometimes', 'array', 'max:14'],
+            'rest_days.*' => ['date_format:Y-m-d', 'distinct', 'after_or_equal:start_date', 'before_or_equal:end_date'],
         ];
         foreach (['start', 'end'] as $end) {
-            $rules[$end.'_location_text'] = ['nullable', 'string', 'max:180'];
-            $rules[$end.'_latitude'] = ['nullable', 'required_with:'.$end.'_longitude', 'numeric', 'between:-90,90', 'decimal:0,7'];
-            $rules[$end.'_longitude'] = ['nullable', 'required_with:'.$end.'_latitude', 'numeric', 'between:-180,180', 'decimal:0,7'];
+            $rules[$end.'_location_text'] = [$guided && $end === 'start' ? 'required' : 'nullable', 'string', 'max:180'];
+            $requiredLocation = $guided && ($end === 'start' || filled($this->input('end_location_text'))) && $this->input('route_type') !== 'return_to_start';
+            if ($guided && $end === 'start') {
+                $requiredLocation = true;
+            }
+            $rules[$end.'_latitude'] = [$requiredLocation ? 'required' : 'nullable', 'required_with:'.$end.'_longitude', 'numeric', 'between:-90,90', 'decimal:0,7'];
+            $rules[$end.'_longitude'] = [$requiredLocation ? 'required' : 'nullable', 'required_with:'.$end.'_latitude', 'numeric', 'between:-180,180', 'decimal:0,7'];
         }
 
         return $rules;
@@ -77,8 +120,28 @@ class TripDraftRequest extends FormRequest
                 && Carbon::parse($this->input('start_date'))->diffInDays(Carbon::parse($this->input('end_date'))) > 89) {
                 $validator->errors()->add('end_date', 'A trip draft supports at most 90 days.');
             }
-            if ($this->input('route_type') === 'return_to_start' && ($this->filled('end_location_text') || $this->filled('end_latitude') || $this->filled('end_longitude'))) {
-                $validator->errors()->add('end_location_text', 'A return route uses the starting location. Clear the separate end location.');
+            if ($this->boolean('guided_create') && ! $this->route('trip')) {
+                $selectedModes = array_filter((array) $this->input('transport_mode_ids', []), 'is_scalar');
+                if (! in_array((string) $this->input('primary_transport_mode_id'), array_map('strval', $selectedModes), true)) {
+                    $validator->errors()->add('primary_transport_mode_id', 'Choose a planning mode from your selected transport modes.');
+                }
+                if (in_array((string) $this->input('traveler_type'), ['solo', 'couple'], true)
+                    && (($this->input('traveler_type') === 'solo' && (int) $this->input('traveler_count') !== 1)
+                        || ($this->input('traveler_type') === 'couple' && (int) $this->input('traveler_count') !== 2))) {
+                    $validator->errors()->add('traveler_count', 'Solo trips require one traveller; couple trips require two.');
+                }
+                if (! $validator->errors()->hasAny(['start_date', 'end_date'])
+                    && Carbon::parse($this->input('start_date'))->diffInDays(Carbon::parse($this->input('end_date'))) >= 14) {
+                    $validator->errors()->add('end_date', 'Choose at most 14 calendar days to generate an itinerary.');
+                }
+                if ($this->boolean('rest_days_enabled') && (! is_array($this->input('rest_days')) || count($this->input('rest_days')) === 0)) {
+                    $validator->errors()->add('rest_days', 'Select at least one rest date or turn rest days off.');
+                }
+                if (! $validator->errors()->hasAny(['start_date', 'end_date', 'rest_days'])
+                    && is_array($this->input('rest_days'))
+                    && count($this->input('rest_days')) >= Carbon::parse($this->input('start_date'))->diffInDays(Carbon::parse($this->input('end_date'))) + 1) {
+                    $validator->errors()->add('rest_days', 'Keep at least one day available for sightseeing.');
+                }
             }
         }];
     }

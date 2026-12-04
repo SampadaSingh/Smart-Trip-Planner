@@ -100,11 +100,32 @@ class PlanningReferenceManagementTest extends TestCase
         $this->assertDatabaseCount('transport_rates', 2);
     }
 
-    public function test_active_rates_reject_an_unmapped_transport_mode(): void
+    public function test_unmapped_transport_mode_can_hold_a_price_without_becoming_a_routable_choice(): void
     {
         $mode = TransportMode::create(['name' => 'Unmapped legacy mode', 'mode_code' => 'legacy', 'is_active' => true]);
-        $this->actingAs($this->admin())->postJson(route('admin.geographic.references.store', 'transport-rates'), $this->rate($mode))->assertUnprocessable()->assertJsonValidationErrors('transport_mode_id');
-        $this->assertDatabaseCount('transport_rates', 0);
+        $this->actingAs($this->admin())->post(route('admin.geographic.references.store', 'transport-rates'), $this->rate($mode))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('transport_rates', ['transport_mode_id' => $mode->id]);
+        $this->assertFalse($mode->isSupported());
+    }
+
+    public function test_admin_can_edit_fuel_assumptions_and_reject_an_incomplete_fuel_rule(): void
+    {
+        $mode = TransportMode::create(['name' => 'Private car', 'mode_code' => 'private-car', 'routing_profile' => 'driving', 'is_active' => true]);
+        $admin = $this->admin();
+        $data = $this->rate($mode, [
+            'rate_method' => 'per_km', 'base_fare' => '0.00', 'rate_per_km' => '16.00',
+            'cost_kind' => 'operating', 'is_estimate' => 1, 'fuel_price_per_liter' => '200.00',
+            'fuel_liters_per_100km' => '8.00', 'capacity_per_vehicle' => 4,
+        ]);
+        $this->actingAs($admin)->postJson(route('admin.geographic.references.store', 'transport-rates'), array_replace($data, ['fuel_liters_per_100km' => null]))
+            ->assertUnprocessable()->assertJsonValidationErrors('fuel_price_per_liter');
+        $this->post(route('admin.geographic.references.store', 'transport-rates'), $data)->assertSessionHasNoErrors();
+        $rate = TransportRate::sole();
+
+        $this->put(route('admin.geographic.references.update', ['kind' => 'transport-rates', 'reference' => $rate->id]),
+            array_replace($data, ['fuel_price_per_liter' => '250.00']))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('transport_rates', ['id' => $rate->id, 'fuel_price_per_liter' => '250.00',
+            'fuel_liters_per_100km' => '8.00', 'capacity_per_vehicle' => 4, 'is_estimate' => 1]);
     }
 
     public function test_rate_updates_preserve_omitted_destination_scope_and_compare_the_correct_period(): void

@@ -11,12 +11,14 @@ use App\Services\TripDraftService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use PDO;
 use Symfony\Component\Process\Process;
 use Tests\Support\ItineraryFixture;
+use Tests\Support\PlanningCatalogFixture;
 use Tests\TestCase;
 
 class MySqlItineraryGenerationTest extends TestCase
@@ -92,6 +94,43 @@ class MySqlItineraryGenerationTest extends TestCase
         $this->assertDatabaseMissing('trips', ['id' => $trip->id]);
         $this->assertDatabaseCount('generation_runs', 0);
         $this->assertDatabaseCount('itinerary_versions', 0);
+    }
+
+    public function test_mysql_manual_edit_writes_a_draft_without_replacing_the_active_version(): void
+    {
+        $this->isolateDatabase();
+        $catalog = ItineraryFixture::catalog();
+        $actor = ItineraryFixture::traveler();
+        $drafts = app(TripDraftService::class);
+        $trip = $drafts->create($actor, ItineraryFixture::draft($catalog, ['budget_amount' => '2000.00']));
+        $trip = $drafts->stops($actor, $trip, ['input_revision' => 1, 'stops' => ItineraryFixture::stops($catalog)]);
+        config(['geographic.providers.osrm.url' => 'https://mysql-edit.example',
+            'geographic.providers.osrm.interval' => 0, 'geographic.retries' => 0]);
+        Http::preventStrayRequests();
+        Http::fake(['https://mysql-edit.example/table/v1/driving/*' => function (Request $request) {
+            $this->assertSame(0, DB::transactionLevel());
+            $points = explode(';', urldecode(basename(parse_url($request->url(), PHP_URL_PATH))));
+
+            return Http::response(ItineraryFixture::matrix(count($points)));
+        }]);
+        $runs = app(ItineraryGenerationRuns::class);
+        $run = $runs->request($actor, $trip, $trip->input_revision, (string) Str::uuid(), null);
+        $claim = $runs->claim($trip->id, $run->id);
+        $runs->complete($claim, app(ItineraryGenerator::class)->generate($claim->input_snapshot));
+        $active = $run->fresh()->result_version_id;
+        $runs->activate($actor, $trip, $active, $trip->input_revision, null);
+        $added = PlanningCatalogFixture::attraction('mysql-edit-added');
+        Cache::flush();
+        $proposal = $runs->edit($actor, $trip, $active, $trip->input_revision, $run->id,
+            null, [], [], null, $added->id, '2026-12-10');
+
+        $this->assertDatabaseHas('itinerary_versions', ['id' => $active, 'status' => 'active']);
+        $this->assertDatabaseHas('itinerary_versions', ['id' => $proposal, 'status' => 'draft', 'version_reason' => 'manual_edit']);
+        $this->assertDatabaseHas('generation_runs', ['result_version_id' => $proposal, 'status' => 'succeeded']);
+        $this->assertDatabaseHas('itinerary_stops', ['attraction_id' => $added->id]);
+        $runs->activate($actor, $trip, $proposal, $trip->input_revision, $active);
+        $this->assertDatabaseHas('itinerary_versions', ['id' => $proposal, 'status' => 'active']);
+        $this->assertDatabaseHas('itinerary_versions', ['id' => $active, 'status' => 'superseded']);
     }
 
     private function isolateDatabase(): string

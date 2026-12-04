@@ -1,12 +1,14 @@
-import { textElement } from './location-search';
+import { textElement } from './location-search.js';
 import { placeKey, displayPlace } from './place-record.js';
 
 const categoryIcons = { attractions: '★', historic: '⌂', museums: '▣', religious: '✦', parks: '♧', viewpoints: '△', nature: '♧', restaurants: '♨', cafes: '☕', hotels: 'H', guesthouses: 'H', resorts: 'H', hospitals: '+', pharmacies: '+', bus_stations: 'B', airports: '✈', shopping: 'S', entertainment: '♪', toilets: 'WC', atms: '$' };
 
 export function createMarkerLayer(L, map, onSelect) {
     const cluster = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 48, chunkedLoading: true });
+    const routeLayer = L.featureGroup().addTo(map);
     map.addLayer(cluster);
     const markers = new Map();
+    const routeMarkers = new Map();
     let selected = null;
     return {
         replace(places) {
@@ -27,6 +29,18 @@ export function createMarkerLayer(L, map, onSelect) {
             }
             if (selected) this.select(selected, false);
         },
+        setRoutePoints(points = []) {
+            routeLayer.clearLayers(); routeMarkers.clear();
+            points.forEach((point, index) => {
+                if (point?.latitude == null || point?.longitude == null || !Number.isFinite(Number(point.latitude)) || !Number.isFinite(Number(point.longitude))) return;
+                const number = index + 1;
+                const name = point.name || `Stop ${number}`;
+                const icon = L.divIcon({ className: 'route-marker-shell', html: `<span class="route-marker">${number}</span>`, iconSize: [38, 42], iconAnchor: [19, 41] });
+                const marker = L.marker([Number(point.latitude), Number(point.longitude)], { icon, title: `${number}. ${name}`, alt: `${number}. ${name}`, keyboard: true, zIndexOffset: 1000 });
+                marker.bindTooltip(`${number}. ${name}`);
+                routeLayer.addLayer(marker); routeMarkers.set(point.id ?? `route:${number}`, marker);
+            });
+        },
         select(id, reveal = true) {
             selected = String(id);
             for (const [key, marker] of markers) marker.getElement()?.classList.toggle('is-selected', key === selected);
@@ -34,7 +48,12 @@ export function createMarkerLayer(L, map, onSelect) {
             if (marker && reveal) cluster.zoomToShowLayer(marker, () => { marker.getElement()?.classList.add('is-selected'); marker.openPopup(); });
             return Boolean(marker);
         },
-        bounds() { return cluster.getBounds(); },
-        destroy() { cluster.clearLayers(); map.removeLayer(cluster); markers.clear(); },
+        bounds() {
+            const bounds = cluster.getBounds();
+            const routeBounds = routeLayer.getBounds();
+            if (routeBounds.isValid()) bounds.extend(routeBounds);
+            return bounds;
+        },
+        destroy() { cluster.clearLayers(); routeLayer.clearLayers(); map.removeLayer(cluster); map.removeLayer(routeLayer); markers.clear(); routeMarkers.clear(); },
     };
 }
