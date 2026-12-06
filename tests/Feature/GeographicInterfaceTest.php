@@ -35,7 +35,9 @@ class GeographicInterfaceTest extends TestCase
     public function test_explore_and_place_pages_render_escaped_catalog_data_and_visible_attribution(): void
     {
         $place = $this->place(['name' => '<script>alert(1)</script>', 'website' => 'javascript:alert(1)']);
-        $this->get(route('geographic.explore', ['catalog' => 'attractions']))->assertOk()->assertSee('OpenStreetMap contributors')->assertSee($place->name)->assertDontSee($place->name, false)->assertSee('data-map-root', false);
+        $this->get(route('geographic.explore', ['catalog' => 'attractions']))->assertOk()->assertSee('OpenStreetMap contributors')->assertSee($place->name)->assertDontSee($place->name, false)->assertSee('data-map-root', false)
+            ->assertSee('data-planner-view="explore"', false)->assertSee('data-planner-view="route"', false)
+            ->assertSee('class="planner-map-tab" data-planner-view="map"', false);
         $this->get(route('geographic.places.show', $place))->assertOk()->assertSee('A description has not been verified')->assertDontSee('href="javascript:', false)->assertSee('Unavailable');
     }
 

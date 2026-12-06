@@ -1,37 +1,208 @@
 @extends('layouts.traveler')
+
 @section('title', $trip->title)
+@section('main_class', 'itinerary-main trip-plan-main')
+
 @section('content')
-<section class="workspace-welcome"><div><p class="eyebrow">{{ $trip->trashed() ? 'Archived draft' : ucfirst($trip->status) }} · Revision {{ $trip->input_revision }}</p><h1>{{ $trip->title }}</h1><p>{{ $trip->start_date->format('M j, Y') }} – {{ $trip->end_date->format('M j, Y') }} · {{ $trip->timezone }}</p></div><div class="flex flex-wrap gap-3">@can('update',$trip)<a class="button button-primary" href="{{ route('geographic.explore',['trip_id'=>$trip->id,'catalog'=>'attractions']) }}">Choose stops in Explore</a><a class="button button-outline" href="{{ route('traveler.trips.edit',$trip) }}">Edit settings</a>@endcan<a class="text-link" href="{{ route('traveler.trips.index') }}">My trips</a></div></section>
-@if(session('status'))<p class="notice notice-success" role="status">{{ session('status') }}</p>@endif
-@if($errors->any())<p class="notice notice-error" role="alert">{{ $errors->first() }}</p>@endif
-<div class="grid gap-6 lg:grid-cols-2"><section class="dashboard-section"><h2>Trip settings</h2><dl class="mt-4 space-y-3"><div><dt class="font-semibold">Party and budget</dt><dd>{{ $trip->traveler_count }} travelers · {{ $trip->budget_amount === null ? 'Budget unresolved' : $trip->budget_currency.' '.$trip->budget_amount }} · {{ $trip->budget_flexibility }}</dd></div><div><dt class="font-semibold">Route intent</dt><dd>{{ $trip->route_type === 'return_to_start' ? 'Return to starting location' : 'Open route / fixed end when supplied' }}</dd></div>@foreach(['start'=>'Start','end'=>'End'] as $prefix=>$label)<div><dt class="font-semibold">{{ $label }} location</dt><dd>@if($prefix==='end' && $trip->route_type==='return_to_start')Same as start @else {{ $trip->{$prefix.'_location_text'} ?? 'Unresolved' }} · {{ $trip->{$prefix.'_latitude'} ?? '?' }}, {{ $trip->{$prefix.'_longitude'} ?? '?' }} @endif</dd></div>@endforeach<div><dt class="font-semibold">Daily window</dt><dd>{{ substr($trip->daily_start_time,0,5) }} – {{ substr($trip->daily_end_time,0,5) }} ({{ $trip->timezone }})</dd></div><div><dt class="font-semibold">Destinations in order</dt><dd>{{ $trip->destinations->pluck('name')->join(' → ') ?: ($trip->primaryDestination?->name ?? 'None selected') }}</dd></div></dl>@foreach($days as $day)<p class="field-hint mt-2">{{ $day->date }} · {{ $day->is_rest_day ? 'Rest day' : substr($day->starts_at,0,5).' – '.substr($day->ends_at,0,5) }}</p>@endforeach</section>
-<section class="dashboard-section"><h2>Trip-owned preferences</h2><p class="mt-4">{{ ucfirst($trip->travel_pace) }} pace · {{ ucfirst($preference?->indoor_outdoor_preference ?? 'mixed') }}</p><p class="mt-3">Transport: {{ $trip->transportModes->map(fn($mode)=>$mode->name.($mode->isSupported() ? '' : ' (currently unavailable)'))->join(', ') ?: 'None selected' }}</p><ul class="mt-3 space-y-2">@foreach($trip->interests as $tag)<li>{{ $tag->name }} · {{ $tag->pivot->importance_weight ?? 'Weight unresolved' }}{{ $tag->is_active ? '' : ' (currently unavailable)' }}</li>@endforeach</ul><p class="field-hint mt-4">These settings belong to this trip. Later account preference changes do not update them.</p></section></div>
-<section class="dashboard-section mt-6"><h2>Stops and attraction choices</h2><p class="field-hint">Selected stops follow the order below. Mandatory stops must be selected. Excluded attractions stay out of the route. Catalog readiness is not itinerary feasibility.</p>
-<form method="POST" action="{{ route('traveler.trips.stops',$trip) }}" data-trip-editor class="mt-4 space-y-4">@csrf @method('PUT')<input type="hidden" name="stops_present" value="1"><input type="hidden" name="input_revision" value="{{ $trip->input_revision }}"><div data-editor-list="stops" class="space-y-4">
-@forelse($selection['stops'] as $i=>$stop)<article data-editor-row class="rounded-xl border border-slate-200 p-4"><h3 class="font-semibold"><a class="text-link" href="{{ $stop['url'] }}">{{ $stop['name'] }}</a></h3><p class="field-hint">{{ $stop['readiness']['ready'] ? 'Catalog evidence ready; itinerary feasibility still unverified.' : 'Incomplete planning data: '.collect($stop['readiness']['missing'])->pluck('message')->join(' ') }}</p><input type="hidden" name="stops[{{ $i }}][attraction_id]" value="{{ $stop['id'] }}"><div class="mt-3 flex flex-wrap items-end gap-3"><div class="form-field"><label>Priority<select name="stops[{{ $i }}][preference_type]">@foreach(['must_visit'=>'Mandatory','preferred'=>'Preferred','excluded'=>'Excluded'] as $value=>$label)<option value="{{ $value }}" @selected($stop['preference_type']===$value)>{{ $label }}</option>@endforeach</select></label></div><div class="form-field"><label>Selection<select name="stops[{{ $i }}][is_selected]"><option value="1" @selected($stop['is_selected'])>Selected stop</option><option value="0" @selected(!$stop['is_selected'])>Preference only</option></select></label></div>@can('update',$trip)<button class="button button-outline button-small" type="button" data-editor-up aria-label="Move {{ $stop['name'] }} up">↑</button><button class="button button-outline button-small" type="button" data-editor-down aria-label="Move {{ $stop['name'] }} down">↓</button><button class="text-link" type="button" data-editor-remove>Remove choice</button>@endcan</div></article>@empty<p>No attraction choices saved. Choose a draft in Explore to add stops.</p>@endforelse
-</div>@can('update',$trip)<button type="submit" class="button button-primary">Save stop choices and order</button>@endcan</form>
-</section>
-<section class="dashboard-section mt-6">
-    <h2>Itinerary</h2>
-    @if(! $itineraryStorageReady)
-        <p class="field-hint mt-2">Itinerary storage is unavailable in this environment.</p>
-    @else
-    <p class="field-hint mt-2">Generate from your saved places and trip settings. The estimate covers reviewed admissions and road fares. A proposal becomes your active itinerary when you activate it.</p>
-    <div class="mt-4 flex flex-wrap items-center gap-4">
-        @can('update', $trip)
-            @if(! $generation || $generation->input_revision !== $trip->input_revision || ! in_array($generation->status, ['queued', 'running']))
-                @include('traveler.trips.generate-form', ['head' => $generation?->id, 'label' => $generation?->status === 'failed' ? 'Try generation again' : 'Generate itinerary'])
+    @php
+        $destinations = $trip->destinations;
+        if ($destinations->isEmpty() && $trip->primaryDestination) {
+            $destinations = collect([$trip->primaryDestination]);
+        }
+        $exploreUrl = route('geographic.explore', ['trip_id' => $trip->id, 'catalog' => 'attractions']);
+        $mapStops = collect($selection['stops'])->where('is_selected', true)->values()->mapWithKeys(
+            fn ($stop, $index) => [$stop['id'] => [
+                'id' => 'choice-'.$stop['id'],
+                'number' => $index + 1,
+                'name' => $stop['name'],
+                'latitude' => $stop['latitude'],
+                'longitude' => $stop['longitude'],
+            ]]
+        );
+        $mapConfig = [
+            'tiles' => config('geographic.tiles'),
+            'itinerary' => [
+                'days' => [['id' => 'trip', 'color' => '#167c68', 'stops' => $mapStops->values()]],
+                'explore' => [],
+                'fallbackPoints' => $destinations->map(fn ($destination) => [$destination->latitude, $destination->longitude])->values(),
+            ],
+        ];
+    @endphp
+
+    <header class="trip-plan-heading">
+        <div>
+            <a class="text-link" href="{{ route('traveler.trips.index') }}">My trips</a>
+            <h1>{{ $trip->title }}</h1>
+            <p>{{ $destinations->pluck('name')->join(' → ') ?: 'Choose a destination' }}</p>
+        </div>
+        <div class="trip-overview-actions">
+            @can('update', $trip)
+                <a class="button button-outline button-small" href="{{ route('traveler.trips.edit', $trip) }}">Edit trip</a>
+                <a class="button button-primary button-small" href="{{ $exploreUrl }}">Explore places</a>
+            @endcan
+            @if($activeItinerary)
+                <a class="button button-outline button-small" href="{{ route('traveler.itineraries.show', [$trip, $activeItinerary->id]) }}">Open active itinerary</a>
             @endif
-        @endcan
-        @if($generation)
-            <a class="text-link" href="{{ route('traveler.itineraries.run', [$trip, $generation]) }}">View latest generation · {{ ucfirst($generation->status) }}</a>
-        @endif
-        @if($activeItinerary)
-            <a class="text-link" href="{{ route('traveler.itineraries.show', [$trip, $activeItinerary->id]) }}">Open active itinerary · Version {{ $activeItinerary->version_number }}</a>
-        @endif
+        </div>
+    </header>
+
+    @if(session('status'))<p class="notice notice-success" role="status">{{ session('status') }}</p>@endif
+    @if($errors->any())<p class="notice notice-error" role="alert">{{ $errors->first() }}</p>@endif
+
+    <div class="itinerary-workspace trip-plan-workspace" data-itinerary-workspace data-mobile-panel="day">
+        <nav class="itinerary-mobile-controls" aria-label="Trip view">
+            <button type="button" data-itinerary-panel="day" aria-pressed="true">Plan</button>
+            <button type="button" data-itinerary-panel="map" aria-pressed="false">Map</button>
+        </nav>
+
+        <nav class="itinerary-rail trip-plan-rail" aria-label="Trip sections">
+            <a href="#trip-overview">Overview</a>
+            <a href="#trip-choices">Places to visit</a>
+            <a href="#trip-itinerary">Itinerary</a>
+            <a href="#trip-budget">Budget</a>
+            <a href="#trip-settings">Trip settings</a>
+        </nav>
+
+        <div class="itinerary-sidebar trip-plan-content">
+            <section id="trip-overview" class="trip-plan-overview">
+                <p class="trip-plan-status">{{ $trip->trashed() ? 'Archived draft' : ucfirst($trip->status) }}</p>
+                <h2>{{ $trip->start_date->format('M j, Y') }} – {{ $trip->end_date->format('M j, Y') }}</h2>
+                <p>{{ $trip->traveler_count }} {{ Str::plural('traveler', $trip->traveler_count) }} · {{ $trip->timezone }}</p>
+                <div id="trip-budget" class="trip-plan-budget">
+                    <span>Trip budget</span>
+                    <strong>{{ $trip->budget_amount === null ? 'Not set' : $trip->budget_currency.' '.number_format((float) $trip->budget_amount, 2, '.', '') }}</strong>
+                </div>
+            </section>
+
+            <section id="trip-choices" class="trip-plan-section">
+                <div class="trip-plan-section-title">
+                    <h2>Places to visit</h2>
+                    <span>{{ $mapStops->count() }} selected</span>
+                </div>
+                @if($selection['stops'])
+                    <p class="field-hint">The map shows your saved stop order. Save your changes to update it.</p>
+                @endif
+                <form method="POST" action="{{ route('traveler.trips.stops', $trip) }}" data-trip-editor class="mt-3">
+                    @csrf
+                    @method('PUT')
+                    <input type="hidden" name="stops_present" value="1">
+                    <input type="hidden" name="input_revision" value="{{ $trip->input_revision }}">
+                    <div data-editor-list="stops" class="trip-plan-stops">
+                        @forelse($selection['stops'] as $index => $stop)
+                            @php($mapStop = $mapStops->get($stop['id']))
+                            @php($canMap = $mapStop && $mapStop['latitude'] !== null && $mapStop['longitude'] !== null)
+                            <article data-editor-row class="trip-plan-stop" @if($canMap) data-itinerary-card="{{ $mapStop['id'] }}" @endif>
+                                <div class="trip-plan-stop-heading">
+                                    @if($canMap)
+                                        <button type="button" class="trip-plan-stop-number" data-itinerary-select="{{ $mapStop['id'] }}" aria-pressed="false" aria-label="Show {{ $stop['name'] }} on map">{{ $mapStop['number'] }}</button>
+                                    @elseif($mapStop)
+                                        <span class="trip-plan-stop-number">{{ $mapStop['number'] }}</span>
+                                    @endif
+                                    <h3><a class="text-link" href="{{ $stop['url'] }}">{{ $stop['name'] }}</a></h3>
+                                </div>
+                                @if($stop['image_url'])
+                                    <img class="trip-plan-stop-photo" src="{{ $stop['image_url'] }}" alt="{{ $stop['name'] }}" loading="lazy">
+                                    @if($stop['image_attribution'])<p class="field-hint">{{ $stop['image_attribution'] }}</p>@endif
+                                @endif
+                                @if($stop['category'] || $stop['destination'])
+                                    <p class="field-hint">{{ collect([$stop['category'], $stop['destination']])->filter()->join(' · ') }}</p>
+                                @endif
+                                @if($description = $stop['short_description'] ?: $stop['description'])
+                                    <p class="trip-plan-stop-description">{{ Str::limit($description, 150) }}</p>
+                                @endif
+                                @unless($stop['readiness']['ready'])
+                                    <details class="trip-plan-readiness">
+                                        <summary>Incomplete planning data</summary>
+                                        <p>{{ collect($stop['readiness']['missing'])->pluck('message')->join(' ') }}</p>
+                                    </details>
+                                @endunless
+                                @can('update', $trip)
+                                    <input type="hidden" name="stops[{{ $index }}][attraction_id]" value="{{ $stop['id'] }}">
+                                    <div class="trip-plan-stop-actions">
+                                        <label>Priority
+                                            <select name="stops[{{ $index }}][preference_type]">
+                                                @foreach(['must_visit' => 'Mandatory', 'preferred' => 'Preferred', 'excluded' => 'Excluded'] as $value => $label)
+                                                    <option value="{{ $value }}" @selected($stop['preference_type'] === $value)>{{ $label }}</option>
+                                                @endforeach
+                                            </select>
+                                        </label>
+                                        <label>Selection
+                                            <select name="stops[{{ $index }}][is_selected]">
+                                                <option value="1" @selected($stop['is_selected'])>Selected stop</option>
+                                                <option value="0" @selected(! $stop['is_selected'])>Preference only</option>
+                                            </select>
+                                        </label>
+                                        <div class="flex items-center gap-1">
+                                            <button class="quiet-button" type="button" data-editor-up aria-label="Move {{ $stop['name'] }} up">↑</button>
+                                            <button class="quiet-button" type="button" data-editor-down aria-label="Move {{ $stop['name'] }} down">↓</button>
+                                            <button class="quiet-button" type="button" data-editor-remove aria-label="Remove {{ $stop['name'] }}">Remove</button>
+                                        </div>
+                                    </div>
+                                @endcan
+                            </article>
+                        @empty
+                            <div class="trip-plan-empty">
+                                <p>No places saved yet.</p>
+                                @can('update', $trip)
+                                    <a class="text-link" href="{{ $exploreUrl }}">Browse places for this trip</a>
+                                @endcan
+                            </div>
+                        @endforelse
+                    </div>
+                    @if($selection['stops'] && auth()->user()->can('update', $trip))
+                        <button type="submit" class="button button-outline button-small mt-3">Save stop choices and order</button>
+                    @endif
+                </form>
+            </section>
+
+            @include('traveler.trips.generation-panel')
+
+            <section id="trip-settings" class="trip-plan-section">
+                <h2>Trip settings</h2>
+                <dl class="trip-plan-settings">
+                    <div><dt>Party and budget</dt><dd>{{ $trip->traveler_type ? ucfirst($trip->traveler_type).' · ' : '' }}{{ ucfirst($trip->budget_flexibility) }} budget</dd></div>
+                    <div><dt>Route intent</dt><dd>{{ $trip->route_type === 'return_to_start' ? 'Return to starting location' : 'Open route / fixed end when supplied' }}</dd></div>
+                    <div><dt>Start location</dt><dd>{{ $trip->start_location_text ?: 'Unresolved' }}</dd></div>
+                    <div><dt>End location</dt><dd>{{ $trip->route_type === 'return_to_start' ? 'Same as start' : ($trip->end_location_text ?: 'Unresolved') }}</dd></div>
+                    <div><dt>Daily window</dt><dd>{{ substr($trip->daily_start_time, 0, 5) }} – {{ substr($trip->daily_end_time, 0, 5) }}</dd></div>
+                    <div><dt>Preferences</dt><dd>{{ ucfirst($trip->travel_pace) }} pace · {{ ucfirst($preference?->indoor_outdoor_preference ?? 'mixed') }}</dd></div>
+                    <div><dt>Transport</dt><dd>{{ $trip->transportModes->map(fn ($mode) => $mode->name.($mode->isSupported() ? '' : ' (currently unavailable)'))->join(', ') ?: 'None selected' }}</dd></div>
+                    @if($trip->interests->isNotEmpty())
+                        <div>
+                            <dt>Interests</dt>
+                            <dd>{{ $trip->interests->map(fn ($tag) => $tag->name.' ('.($tag->pivot->importance_weight ?? 'weight unresolved').')'.($tag->is_active ? '' : ' (currently unavailable)'))->join(', ') }}</dd>
+                        </div>
+                    @endif
+                </dl>
+                @foreach($days as $day)
+                    <p class="field-hint mt-2">{{ $day->date }} · {{ $day->is_rest_day ? 'Rest day' : substr($day->starts_at, 0, 5).' – '.substr($day->ends_at, 0, 5) }}</p>
+                @endforeach
+            </section>
+
+            @can('delete', $trip)
+                <details class="trip-plan-section">
+                    <summary>Archive this draft</summary>
+                    <p class="field-hint mt-2">You can restore it from My trips with its settings and stops.</p>
+                    <form method="POST" action="{{ route('traveler.trips.destroy', $trip) }}" class="mt-3">
+                        @csrf
+                        @method('DELETE')
+                        <input type="hidden" name="input_revision" value="{{ $trip->input_revision }}">
+                        <button type="submit" class="button button-outline button-small">Archive draft</button>
+                    </form>
+                </details>
+            @endcan
+            @can('restore', $trip)
+                <form method="POST" action="{{ route('traveler.trips.restore', $trip) }}" class="trip-plan-section">
+                    @csrf
+                    <input type="hidden" name="input_revision" value="{{ $trip->input_revision }}">
+                    <button class="button button-primary button-small" type="submit">Restore draft</button>
+                </form>
+            @endcan
+        </div>
+
+        <div class="itinerary-map">
+            <div class="itinerary-map-header"><strong>Trip map</strong><span>Numbered pins follow the saved stop order</span></div>
+            <x-maps.interactive-map :config="$mapConfig" />
+        </div>
     </div>
-    @endif
-</section>
-@can('delete',$trip)<details class="dashboard-section mt-6"><summary class="cursor-pointer font-semibold">Archive this draft</summary><p class="mt-3">Archiving removes this draft from Explore's trip selector. Settings and stops are preserved, and you can restore it from My trips.</p><form method="POST" action="{{ route('traveler.trips.destroy',$trip) }}" class="mt-3">@csrf @method('DELETE')<input type="hidden" name="input_revision" value="{{ $trip->input_revision }}"><button type="submit" class="button button-outline">Archive draft</button></form></details>@endcan
-@can('restore',$trip)<form method="POST" action="{{ route('traveler.trips.restore',$trip) }}" class="mt-6">@csrf<input type="hidden" name="input_revision" value="{{ $trip->input_revision }}"><button class="button button-primary" type="submit">Restore draft</button></form>@endcan
 @endsection

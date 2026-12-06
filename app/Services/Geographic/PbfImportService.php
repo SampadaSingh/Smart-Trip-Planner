@@ -6,6 +6,7 @@ use App\Algorithms\Haversine;
 use App\Models\Destination;
 use App\Models\OsmImportRun;
 use Generator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -13,10 +14,18 @@ use Throwable;
 
 class PbfImportService
 {
-    public function __construct(private OsmTagNormalizer $normalizer, private OpenStreetMapImportService $imports) {}
+    public function __construct(
+        private OsmTagNormalizer $normalizer,
+        private OpenStreetMapImportService $imports,
+        private ?PlaceNameNormalizer $nameNormalizer = null,
+        private ?NepalBoundaryValidator $boundary = null,
+    ) {
+        $this->nameNormalizer ??= new PlaceNameNormalizer;
+        $this->boundary ??= new NepalBoundaryValidator;
+    }
 
     /** Consume only a completed, private extractor stream. No provider calls occur here. */
-    public function import(array $manifest, bool $dryRun = false, ?int $resume = null): array
+    public function import(array $manifest, bool $dryRun = false, ?int $resume = null, bool $markStale = false): array
     {
         if ($dryRun && $resume !== null) {
             throw new GeographicException('Use --dry-run for a fresh preview, or --resume to continue writing an import.', 422);
@@ -54,11 +63,41 @@ class PbfImportService
         if ($run && (($run->scope['source'] ?? null) !== 'pbf' || $run->fingerprint !== $fingerprint || $run->status === 'succeeded')) {
             throw new GeographicException('Resume requires an unfinished PBF run with the identical source and assignment radius.', 422);
         }
-        if (! $dryRun && ! $run) {
-            $run = OsmImportRun::create(['operation' => 'import', 'scope' => ['source' => 'pbf', 'manifest' => $manifest, 'checkpoint' => 0, 'extract_counts' => $footer['counts'], 'source_timestamp' => $footer['source_timestamp'] ?? null, 'assignment' => 'nearest locality within configured radius (approximate)', 'assignment_radius_meters' => config('osm-pbf.assignment_radius_meters')], 'fingerprint' => $fingerprint, 'status' => 'running', 'counters' => $this->counters()]);
+        $sourceTimestamp = null;
+        if (! empty($footer['source_timestamp'])) {
+            try {
+                $sourceTimestamp = Carbon::parse($footer['source_timestamp']);
+            } catch (Throwable) {
+                $sourceTimestamp = null;
+            }
         }
+        if (! $dryRun && ! $run) {
+            $run = OsmImportRun::create([
+                'operation' => 'import',
+                'source_provider' => 'osm',
+                'source_timestamp' => $sourceTimestamp,
+                'snapshot_version' => $manifest['pbf_sha256'] ?? null,
+                'is_dry_run' => false,
+                'scope' => [
+                    'source' => 'pbf',
+                    'manifest' => $manifest,
+                    'checkpoint' => 0,
+                    'extract_counts' => $footer['counts'],
+                    'source_timestamp' => $footer['source_timestamp'] ?? null,
+                    'assignment' => 'nearest locality within configured radius (approximate)',
+                    'assignment_radius_meters' => config('osm-pbf.assignment_radius_meters'),
+                ],
+                'fingerprint' => $fingerprint,
+                'status' => 'running',
+                'counters' => $this->counters(),
+            ]);
+        }
+        $started = microtime(true);
         $counters = $run?->counters ?? $this->counters();
         $checkpoint = $run?->scope['checkpoint'] ?? 0;
+        $diagnostics = ['skipped_reasons' => [], 'outside_nepal' => [], 'deduplicated_cross_representations' => [], 'stale_marked' => 0];
+        $seenKeys = [];
+
         try {
             $run?->update(['status' => 'running', 'attempts' => $run->attempts + 1, 'started_at' => $run->started_at ?? now(), 'heartbeat_at' => now(), 'error' => null, 'finished_at' => null]);
             $grid = [];
@@ -66,7 +105,30 @@ class PbfImportService
                 $url = 'https://www.openstreetmap.org/node/'.$element['id'];
                 $destination = Destination::where('source_url', $url)->first();
                 if (! $destination && ! $dryRun) {
-                    $destination = Destination::create(['name' => mb_substr($element['tags']['name'] ?? $element['tags']['name:en'], 0, 150), 'slug' => 'osm-node-'.$element['id'].'-'.strtolower($manifest['region']), 'destination_type' => $element['tags']['place'], 'country_code' => $manifest['region'], 'latitude' => $element['lat'], 'longitude' => $element['lon'], 'verification_source' => 'OpenStreetMap PBF (unverified)', 'source_url' => $url, 'is_active' => true]);
+                    $rawName = $element['tags']['name'] ?? $element['tags']['name:en'];
+                    $destination = Destination::create([
+                        'name' => mb_substr($rawName, 0, 150),
+                        'canonical_name' => $this->nameNormalizer->canonicalName($rawName),
+                        'slug' => 'osm-node-'.$element['id'].'-'.strtolower($manifest['region']),
+                        'destination_type' => $element['tags']['place'],
+                        'country_code' => $manifest['region'],
+                        'latitude' => $element['lat'],
+                        'longitude' => $element['lon'],
+                        'osm_type' => 'node',
+                        'osm_id' => $element['id'],
+                        'data_source' => 'osm',
+                        'source_license' => 'ODbL-1.0',
+                        'import_batch_id' => $run?->id,
+                        'first_seen_at' => now(),
+                        'last_seen_at' => now(),
+                        'verification_source' => 'OpenStreetMap PBF (unverified)',
+                        'source_url' => $url,
+                        'is_active' => true,
+                        'status' => 'active',
+                        'readiness_status' => 'imported',
+                    ]);
+                } elseif ($destination && ! $dryRun) {
+                    $destination->forceFill(['last_seen_at' => now()])->saveQuietly();
                 }
                 if ($destination && ! $destination->is_active) {
                     continue;
@@ -91,8 +153,20 @@ class PbfImportService
                 $destinationId = $place ? $this->nearest($grid, $place['latitude'], $place['longitude']) : null;
                 if ($place === null || $destinationId === null) {
                     $counters['skipped']++;
+                    if (count($diagnostics['skipped_reasons']) < 50) {
+                        $diagnostics['skipped_reasons'][] = [
+                            'line' => $number,
+                            'reason' => $place === null ? 'unmapped_or_invalid_element' : 'no_active_locality_within_radius',
+                        ];
+                    }
                 } else {
                     $key = $place['osm_type'].':'.$place['osm_id'];
+                    $seenKeys[] = $key;
+                    if (! $this->boundary->isWithinNepal((float) $place['latitude'], (float) $place['longitude'])) {
+                        if (count($diagnostics['outside_nepal']) < 50) {
+                            $diagnostics['outside_nepal'][] = ['osm' => $key, 'name' => $place['name']];
+                        }
+                    }
                     if (isset($batch[$destinationId][$key])) {
                         $counters['skipped']++;
                     } else {
@@ -100,23 +174,50 @@ class PbfImportService
                     }
                 }
                 if ($counters['total'] % 200 === 0) {
-                    $this->flush($run, $batch, $counters, $number, $dryRun);
+                    $this->flush($run, $batch, $counters, $number, $dryRun, $diagnostics);
                     $batch = [];
                 }
             }
-            $this->flush($run, $batch, $counters, $line, $dryRun);
+            $this->flush($run, $batch, $counters, $line, $dryRun, $diagnostics);
+            if ($markStale && $run && ! $dryRun && $seenKeys !== []) {
+                $diagnostics['stale_marked'] = $this->imports->markMissingRecordsStale($run, $seenKeys, null, false);
+            }
             $omissions = ($footer['counts']['invalid_geometry'] ?? 0) + ($footer['counts']['unsupported_relation'] ?? 0);
-            $run?->update(['status' => $counters['skipped'] > 0 || $omissions > 0 ? 'partial' : 'succeeded', 'counters' => $counters, 'finished_at' => now(), 'heartbeat_at' => now()]);
+            $durationMs = (int) round((microtime(true) - $started) * 1000);
+            $run?->update([
+                'status' => $counters['skipped'] > 0 || $omissions > 0 ? 'partial' : 'succeeded',
+                'counters' => $counters,
+                'duration_ms' => $durationMs,
+                'error_report' => $diagnostics,
+                'finished_at' => now(),
+                'heartbeat_at' => now(),
+            ]);
 
-            return ['run_id' => $run?->id, 'status' => $run?->status ?? 'dry-run', 'localities' => count($localities), 'counters' => $counters, 'extract_counts' => $footer['counts']];
+            return [
+                'run_id' => $run?->id,
+                'status' => $run?->status ?? 'dry-run',
+                'duration_ms' => $durationMs,
+                'localities' => count($localities),
+                'counters' => $counters,
+                'extract_counts' => $footer['counts'],
+                'error_report' => $diagnostics,
+            ];
         } catch (Throwable $exception) {
             $run?->refresh();
-            $run?->update(['status' => ($run->scope['checkpoint'] ?? 0) > 0 ? 'partial' : 'failed', 'error' => mb_substr($exception->getMessage(), 0, 500), 'heartbeat_at' => now(), 'finished_at' => now()]);
+            $durationMs = (int) round((microtime(true) - $started) * 1000);
+            $run?->update([
+                'status' => ($run->scope['checkpoint'] ?? 0) > 0 ? 'partial' : 'failed',
+                'duration_ms' => $durationMs,
+                'error_report' => $diagnostics,
+                'error' => mb_substr($exception->getMessage(), 0, 500),
+                'heartbeat_at' => now(),
+                'finished_at' => now(),
+            ]);
             throw $exception;
         }
     }
 
-    private function flush(?OsmImportRun $run, array $batch, array &$counters, int $line, bool $dryRun): void
+    private function flush(?OsmImportRun $run, array $batch, array &$counters, int $line, bool $dryRun, array &$diagnostics = []): void
     {
         if ($dryRun) {
             foreach ($batch as $places) {
@@ -130,9 +231,9 @@ class PbfImportService
             throw new GeographicException('Another geographic batch is running. Resume this PBF run later.', 409);
         }
         try {
-            DB::transaction(function () use ($run, $batch, &$counters, $line): void {
+            DB::transaction(function () use ($run, $batch, &$counters, $line, &$diagnostics): void {
                 foreach ($batch as $destination => $places) {
-                    $this->imports->persistBatch($run, array_values($places), $counters, (int) $destination);
+                    $this->imports->persistBatch($run, array_values($places), $counters, (int) $destination, $diagnostics);
                 }
                 $scope = $run->scope;
                 $scope['checkpoint'] = $line;

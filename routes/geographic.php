@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\CatalogReferenceController;
 use App\Http\Controllers\Admin\GeographicAdminController;
+use App\Http\Controllers\Admin\GeographicGovernanceController;
 use App\Http\Controllers\Admin\SourcePlaceReviewController;
 use App\Http\Controllers\GeographicController;
 use App\Http\Controllers\OsmPlaceController;
@@ -48,16 +49,41 @@ Route::prefix('admin/geographic')->name('admin.geographic.')->middleware(['auth'
         Route::get('/{reference}/edit', [CatalogReferenceController::class, 'edit'])->whereNumber('reference')->name('edit');
         Route::put('/{reference}', [CatalogReferenceController::class, 'store'])->whereNumber('reference')->name('update');
     });
+
     Route::get('/sources', [SourcePlaceReviewController::class, 'index'])->name('sources.index');
     Route::get('/sources/{place}', [SourcePlaceReviewController::class, 'show'])->whereNumber('place')->name('sources.show');
     Route::post('/sources/{place}/promote', [SourcePlaceReviewController::class, 'promote'])->whereNumber('place')->name('sources.promote')->middleware('throttle:30,1');
     Route::post('/categories', [SourcePlaceReviewController::class, 'storeCategory'])->name('categories.store');
+
     Route::get('/', [GeographicAdminController::class, 'index'])->name('index');
     Route::post('/imports', [GeographicAdminController::class, 'store'])->name('imports.store')->middleware('throttle:5,1');
     Route::get('/imports/{run}', [GeographicAdminController::class, 'status'])->name('imports.status')->middleware('throttle:30,1');
+    Route::get('/imports/{run}/errors', [GeographicGovernanceController::class, 'downloadImportErrors'])->name('imports.errors');
     Route::post('/imports/{run}/retry', [GeographicAdminController::class, 'retry'])->name('imports.retry')->middleware('throttle:5,1');
+
     Route::post('/destinations', [GeographicAdminController::class, 'storeDestination'])->name('destinations.store');
     Route::put('/destinations/{destination}', [GeographicAdminController::class, 'updateDestination'])->name('destinations.update');
+
+    Route::get('/quality', [GeographicGovernanceController::class, 'quality'])->name('quality.index');
+    Route::post('/quality/run', [GeographicGovernanceController::class, 'runQualityAudit'])->name('quality.run');
+    Route::get('/quality/export', [GeographicGovernanceController::class, 'exportQualityReport'])->name('quality.export');
+
+    Route::get('/reviews', [GeographicGovernanceController::class, 'reviews'])->name('reviews.index');
+    Route::post('/reviews/{task}/resolve', [GeographicGovernanceController::class, 'resolveReview'])->name('reviews.resolve');
+
+    Route::get('/duplicates', [GeographicGovernanceController::class, 'duplicates'])->name('duplicates.index');
+    Route::post('/duplicates/scan', [GeographicGovernanceController::class, 'scanDuplicates'])->name('duplicates.scan');
+    Route::get('/duplicates/{candidate}', [GeographicGovernanceController::class, 'showDuplicate'])->name('duplicates.show');
+    Route::post('/duplicates/{candidate}/merge', [GeographicGovernanceController::class, 'mergeDuplicate'])->name('duplicates.merge');
+    Route::post('/duplicates/{candidate}/dismiss', [GeographicGovernanceController::class, 'dismissDuplicate'])->name('duplicates.dismiss');
+
+    Route::post('/attractions/bulk-approve', [GeographicGovernanceController::class, 'bulkApproveAttractions'])->name('attractions.bulk-approve');
     Route::get('/attractions/{attraction}/edit', [GeographicAdminController::class, 'edit'])->name('attractions.edit');
     Route::put('/attractions/{attraction}', [GeographicAdminController::class, 'update'])->name('attractions.update');
+    Route::post('/attractions/{attraction}/status', [GeographicGovernanceController::class, 'updateAttractionStatus'])->name('attractions.status');
+    Route::post('/attractions/{attraction}/split', [GeographicGovernanceController::class, 'splitAttraction'])->name('attractions.split');
+    Route::post('/attractions/{attraction}/aliases', [GeographicGovernanceController::class, 'storeAlias'])->name('attractions.aliases.store');
+    Route::delete('/attractions/{attraction}/aliases/{alias}', [GeographicGovernanceController::class, 'destroyAlias'])->name('attractions.aliases.destroy');
+    Route::post('/attractions/{attraction}/media', [GeographicGovernanceController::class, 'storeMedia'])->name('attractions.media.store');
+    Route::delete('/attractions/{attraction}/media/{media}', [GeographicGovernanceController::class, 'destroyMedia'])->name('attractions.media.destroy');
 });

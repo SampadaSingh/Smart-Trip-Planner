@@ -4,9 +4,13 @@ namespace Tests\Feature;
 
 use App\Jobs\GenerateItinerary;
 use App\Models\GenerationRun;
+use App\Models\InterestTag;
+use App\Models\TransportMode;
 use App\Models\Trip;
 use App\Services\Planning\ItineraryGenerationRuns;
 use App\Services\Planning\ItineraryGenerator;
+use App\Services\Planning\ItineraryInput;
+use Database\Seeders\RoadTransportModeSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
@@ -17,6 +21,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\ItineraryFixture;
+use Tests\Support\PlanningCatalogFixture;
 use Tests\TestCase;
 
 class ItineraryGenerationTest extends TestCase
@@ -55,7 +60,7 @@ class ItineraryGenerationTest extends TestCase
         $this->assertDatabaseHas('itinerary_route_segments', ['itinerary_version_id' => $version->id, 'routing_provider' => 'osrm', 'routing_profile' => 'driving']);
         $this->assertDatabaseHas('expense_estimates', ['category' => 'entrance_fee', 'quantity' => 2, 'unit_cost' => 100, 'total_cost' => 200]);
         $this->get(route('traveler.itineraries.run', [$trip, $job]))->assertOk()->assertSee('Itinerary proposal')
-            ->assertSee('Fixture Museum (synthetic)')->assertSee('Day 1')->assertSee('Road route')->assertSee('Omitted places')->assertSee('Planning assumptions');
+            ->assertSee('Fixture Museum (synthetic)')->assertSee('Day 1')->assertSee('Travel legs')->assertSee('Omitted places')->assertSee('Planning assumptions');
         $this->activate($trip, $version->id)->assertRedirect();
         $this->activate($trip, $version->id)->assertRedirect();
         $this->get(route('traveler.itineraries.show', [$trip, $version->id]))->assertOk()->assertSee('Active itinerary')->assertDontSee('Activate itinerary');
@@ -97,6 +102,13 @@ class ItineraryGenerationTest extends TestCase
         $version = $this->versionAfterWork($run);
         $this->assertDatabaseHas('expense_estimates', ['itinerary_version_id' => $version->id, 'total_cost' => 60]);
         $this->assertDatabaseCount('itinerary_days', 2);
+        $stop = DB::table('itinerary_stops')->where('stop_type', 'attraction')->first();
+        DB::table('itinerary_stops')->where('id', $stop->id)->update(['status' => 'completed']);
+        $this->get(route('traveler.itineraries.show', [$trip, $version->id]))
+            ->assertSee('Day 1')->assertSee('Day 2')->assertSee('Dec 11, 2026')
+            ->assertSee('Visited')->assertSee('Explore Attractions')
+            ->assertSee('Road geometry was not saved')->assertSee('data-itinerary-panel="map"', false)
+            ->assertSee('--day-color: #8054b3', false);
     }
 
     public function test_provider_retries_are_bounded_and_manual_retry_can_succeed(): void
@@ -112,7 +124,7 @@ class ItineraryGenerationTest extends TestCase
         Cache::flush();
         Http::swap(new Factory);
         Http::preventStrayRequests();
-        Http::fake([self::MATRIX => Http::sequence()->pushStatus(503)->pushStatus(503)->pushStatus(503)->push(ItineraryFixture::matrix(2))]);
+        Http::fake([self::MATRIX => Http::sequence()->pushStatus(503)->pushStatus(503)->pushStatus(503)->push(ItineraryFixture::matrix(4))]);
         $run = $this->requestRun($trip);
         $this->work();
         $this->assertSame('queued', $run->fresh()->status);
@@ -240,6 +252,278 @@ class ItineraryGenerationTest extends TestCase
         $service->complete($abandoned, ['status' => 'failed', 'diagnostics' => []]);
         $this->assertSame($replacement->attempt_token, $run->fresh()->attempt_token);
         $this->assertSame('running', $run->fresh()->status);
+    }
+
+    public function test_initial_generation_discovers_reviewed_attractions_without_manual_stops_and_captures_preferences(): void
+    {
+        $catalog = ItineraryFixture::catalog();
+        $this->actingAs(ItineraryFixture::traveler());
+        $trip = $this->createTrip($catalog, ['budget_amount' => '2000.00', 'travel_pace' => 'relaxed',
+            'interests' => [['tag_id' => $catalog['places'][0]->tags->first()->id, 'weight' => '0.8']]]);
+        $this->matrix();
+
+        $run = $this->requestRun($trip);
+        $version = $this->versionAfterWork($run);
+
+        $this->assertSame([], $trip->attractions()->pluck('attractions.id')->all());
+        $input = $run->input_snapshot;
+        $this->assertCount(3, $input['attractions']);
+        $this->assertSame(200000, $input['budget_minor']);
+        $this->assertSame(2, $input['travelers']);
+        $this->assertSame('relaxed', $input['pace']);
+        $this->assertSame('driving', $input['mode']['profile']);
+        $this->assertEquals(0.8, array_values($input['interests'])[0]);
+        $this->assertSame('08:00', $input['days']['2026-12-10']['start']);
+        $this->assertSame('16:00', $input['days']['2026-12-10']['end']);
+        $this->assertSame('27.6900000', $input['points']['start']['latitude']);
+        $this->get(route('traveler.itineraries.show', [$trip, $version->id]))->assertSee('Day 1')->assertSee('Fixture Museum (synthetic)');
+        $this->assertLessThanOrEqual(2000, (float) $version->total_estimated_cost);
+        $this->assertLessThanOrEqual(3, DB::table('itinerary_stops')->where('stop_type', 'attraction')->count());
+    }
+
+    public function test_reference_constraints_report_unresolved_start_missing_catalog_and_large_taxi_party_without_fabricating_a_plan(): void
+    {
+        $catalog = ItineraryFixture::catalog();
+        $this->actingAs(ItineraryFixture::traveler());
+        $trip = $this->createTrip($catalog, ['start_date' => '2026-12-09', 'end_date' => '2026-12-11',
+            'traveler_count' => 5, 'budget_amount' => '30000.00', 'start_latitude' => null, 'start_longitude' => null]);
+        $this->post(route('traveler.itineraries.store', $trip), $this->submission($trip, (string) Str::uuid()))
+            ->assertSessionHasErrors('generation');
+        $this->assertDatabaseCount('generation_runs', 0);
+        // Change only this isolated fixture, never the saved reference trip.
+        $trip->update(['start_latitude' => '27.69', 'start_longitude' => '85.29']);
+        $this->matrix();
+        $run = $this->requestRun($trip);
+        $this->work();
+        $this->assertSame('infeasible', $run->fresh()->status);
+        $this->get(route('traveler.itineraries.run', [$trip, $run]))->assertSee('no usable reviewed fare')->assertSee('at most four travelers');
+        foreach ($catalog['places'] as $place) {
+            $place->update(['hours_status' => 'unknown']);
+        }
+        $missing = $this->requestRun($trip);
+        $this->work();
+        $this->get(route('traveler.itineraries.run', [$trip, $missing]))->assertSee('No suitable reviewed attraction')->assertSee('structured hours');
+        $this->assertDatabaseCount('itinerary_versions', 0);
+    }
+
+    public function test_changing_interests_changes_the_automatic_attraction_ranking(): void
+    {
+        $catalog = ItineraryFixture::catalog();
+        $this->actingAs(ItineraryFixture::traveler());
+        $culture = $catalog['places'][0]->tags->first()->id;
+        $nature = InterestTag::create(['name' => 'Fixture nature', 'slug' => 'fixture-nature', 'is_active' => true]);
+        $catalog['places'][1]->tags()->sync([$nature->id => ['weight' => 1]]);
+        $cultureTrip = $this->createTrip($catalog, ['budget_amount' => '2000', 'interests' => [['tag_id' => $culture, 'weight' => 1]]]);
+        $natureTrip = $this->createTrip($catalog, ['budget_amount' => '2000', 'interests' => [['tag_id' => $nature->id, 'weight' => 1]]]);
+        $inputs = app(ItineraryInput::class);
+        $generator = app(ItineraryGenerator::class);
+
+        $cultureInput = $inputs->capture($cultureTrip);
+        $natureInput = $inputs->capture($natureTrip);
+
+        $this->assertSame('place-'.$catalog['places'][0]->id, $generator->rankCandidates($cultureInput['attractions'], $cultureInput)['ranked'][0]['id']);
+        $this->assertSame('place-'.$catalog['places'][1]->id, $generator->rankCandidates($natureInput['attractions'], $natureInput)['ranked'][0]['id']);
+        Http::assertNothingSent();
+    }
+
+    public function test_explore_add_and_manual_edit_create_inactive_proposals_until_explicit_activation(): void
+    {
+        [$trip] = $this->draft(['budget_amount' => '2000.00']);
+        $this->matrix();
+        $active = $this->versionAfterWork($this->requestRun($trip));
+        $this->activate($trip, $active->id)->assertRedirect();
+        $added = PlanningCatalogFixture::attraction('fixture-added');
+        $head = GenerationRun::where('trip_id', $trip->id)->max('id');
+        $date = '2026-12-10';
+        $this->get(route('geographic.explore', ['trip_id' => $trip->id]))->assertOk()->assertSee('Add to date');
+        $this->travel(1)->seconds();
+        $this->post(route('traveler.itineraries.add', [$trip, $active->id]), [
+            'input_revision' => $trip->input_revision, 'generation_head' => $head,
+            'attraction_id' => $added->id, 'date' => $date,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $proposal = DB::table('itinerary_versions')->where('trip_id', $trip->id)->latest('id')->first();
+        $this->assertSame('draft', $proposal->status);
+        $this->assertSame('manual_edit', $proposal->version_reason);
+        $this->assertDatabaseHas('itinerary_versions', ['id' => $active->id, 'status' => 'active']);
+        $this->get(route('traveler.itineraries.show', [$trip, $proposal->id]))->assertOk()
+            ->assertSee('Edit this itinerary')->assertSee('Optimize this day')->assertSee('Move '.$added->name.' up');
+        $orders = $this->orders($proposal);
+        $this->assertContains('place-'.$added->id, $orders[$date]);
+        $orders[$date] = array_reverse($orders[$date]);
+        $this->travel(1)->seconds();
+        $this->postJson(route('traveler.itineraries.edit', [$trip, $proposal->id]), [
+            'input_revision' => $trip->input_revision, 'generation_head' => GenerationRun::where('trip_id', $trip->id)->max('id'),
+            'orders' => $orders, 'removed' => [], 'locks' => [],
+        ])->assertOk()->assertJsonStructure(['url', 'version_id']);
+        $edited = DB::table('itinerary_versions')->where('trip_id', $trip->id)->latest('id')->first();
+        $this->assertSame($orders, $this->orders($edited));
+        $this->assertDatabaseHas('itinerary_versions', ['id' => $active->id, 'status' => 'active']);
+        $this->activate($trip, $edited->id, $active->id)->assertRedirect();
+        $this->get(route('traveler.itineraries.show', [$trip, $edited->id]))->assertOk()->assertSee('Active itinerary');
+        $this->assertSame('active', DB::table('itinerary_versions')->find($edited->id)->status);
+    }
+
+    public function test_edit_rejects_stale_head_locked_time_and_mandatory_removal_without_partial_proposals(): void
+    {
+        [$trip, $catalog] = $this->draft(['budget_amount' => '2000.00']);
+        $this->matrix();
+        $version = $this->versionAfterWork($this->requestRun($trip));
+        $orders = $this->orders($version);
+        $head = GenerationRun::where('trip_id', $trip->id)->max('id');
+        $base = ['input_revision' => $trip->input_revision, 'generation_head' => $head,
+            'orders' => $orders, 'removed' => [], 'locks' => []];
+        $museum = 'place-'.$catalog['places'][0]->id;
+        $this->travel(1)->seconds();
+        $this->postJson(route('traveler.itineraries.edit', [$trip, $version->id]),
+            array_replace($base, ['locks' => [$museum => '08:00']]))->assertUnprocessable()->assertJsonValidationErrors('edits');
+        $withoutMandatory = $orders;
+        $withoutMandatory['2026-12-10'] = array_values(array_diff($withoutMandatory['2026-12-10'], [$museum]));
+        $this->postJson(route('traveler.itineraries.edit', [$trip, $version->id]),
+            array_replace($base, ['orders' => $withoutMandatory, 'removed' => [$museum]]))->assertUnprocessable()->assertJsonValidationErrors('edits');
+        $this->postJson(route('traveler.itineraries.edit', [$trip, $version->id]),
+            array_replace($base, ['generation_head' => $head + 1]))->assertConflict();
+        $this->assertDatabaseCount('itinerary_versions', 1);
+        $this->assertDatabaseCount('generation_runs', 1);
+    }
+
+    public function test_optimizing_day_preserves_visits_and_a_budget_violation_saves_nothing(): void
+    {
+        [$trip] = $this->draft();
+        $this->matrix();
+        $version = $this->versionAfterWork($this->requestRun($trip));
+        $orders = $this->orders($version);
+        $head = GenerationRun::where('trip_id', $trip->id)->max('id');
+        $this->travel(1)->seconds();
+        $this->postJson(route('traveler.itineraries.edit', [$trip, $version->id]), [
+            'input_revision' => $trip->input_revision, 'generation_head' => $head, 'orders' => $orders,
+            'removed' => [], 'locks' => [], 'optimize_date' => '2026-12-10',
+        ])->assertOk();
+        $optimized = DB::table('itinerary_versions')->where('trip_id', $trip->id)->latest('id')->first();
+        $this->assertEqualsCanonicalizing($orders['2026-12-10'], $this->orders($optimized)['2026-12-10']);
+        $expensive = PlanningCatalogFixture::attraction('fixture-expensive');
+        $expensive->update(['entrance_fee' => '900.00']);
+        $this->travel(1)->seconds();
+        $this->post(route('traveler.itineraries.add', [$trip, $optimized->id]), [
+            'input_revision' => $trip->input_revision, 'generation_head' => GenerationRun::where('trip_id', $trip->id)->max('id'),
+            'attraction_id' => $expensive->id, 'date' => '2026-12-10',
+        ])->assertSessionHasErrors('edits');
+        $this->assertDatabaseCount('itinerary_versions', 2);
+    }
+
+    public function test_keyboard_equivalent_edit_can_move_across_days_remove_optional_and_lock_time(): void
+    {
+        [$trip, $catalog] = $this->draft(['end_date' => '2026-12-11', 'budget_amount' => '2000.00']);
+        $this->matrix();
+        $version = $this->versionAfterWork($this->requestRun($trip));
+        $orders = $this->orders($version);
+        $museum = 'place-'.$catalog['places'][0]->id;
+        $garden = 'place-'.$catalog['places'][1]->id;
+        $this->assertContains($museum, array_merge(...array_values($orders)));
+        $this->assertContains($garden, array_merge(...array_values($orders)));
+        foreach ($orders as &$ids) {
+            $ids = array_values(array_diff($ids, [$museum, $garden]));
+        }
+        unset($ids);
+        $orders['2026-12-11'][] = $museum;
+        $this->travel(1)->seconds();
+        $this->postJson(route('traveler.itineraries.edit', [$trip, $version->id]), [
+            'input_revision' => $trip->input_revision, 'generation_head' => GenerationRun::where('trip_id', $trip->id)->max('id'),
+            'orders' => $orders, 'removed' => [$garden], 'locks' => [$museum => '10:00'],
+        ])->assertOk();
+        $edited = DB::table('itinerary_versions')->where('trip_id', $trip->id)->latest('id')->first();
+        $this->assertSame($orders, $this->orders($edited));
+        $summary = json_decode($edited->algorithm_summary_json, true);
+        $this->assertSame('10:00', $summary['locks'][$museum]);
+        $this->assertDatabaseMissing('itinerary_stops', ['itinerary_day_id' => DB::table('itinerary_days')->where('itinerary_version_id', $edited->id)->first()->id,
+            'attraction_id' => $catalog['places'][1]->id]);
+        $trip->increment('input_revision');
+        $this->postJson(route('traveler.itineraries.edit', [$trip, $edited->id]), [
+            'input_revision' => $trip->input_revision - 1, 'generation_head' => GenerationRun::where('trip_id', $trip->id)->max('id'),
+            'orders' => $orders, 'removed' => [], 'locks' => [],
+        ])->assertConflict();
+        $this->assertDatabaseCount('itinerary_versions', 2);
+    }
+
+    public function test_changing_visit_duration_and_day_start_reschedules_a_new_proposal(): void
+    {
+        [$trip] = $this->draft(['budget_amount' => '2000.00']);
+        $this->matrix();
+        $version = $this->versionAfterWork($this->requestRun($trip));
+        $date = '2026-12-10';
+        $orders = $this->orders($version);
+        $first = $orders[$date][0];
+        $source = json_decode($version->algorithm_summary_json, true);
+        $visit = collect($source['timeline'][$date])->first(fn ($event) => $event['type'] === 'visit' && $event['id'] === $first);
+        $minutes = intdiv($visit['end'] - $visit['start'], 60) + 15;
+
+        $this->travel(1)->seconds();
+        $this->postJson(route('traveler.itineraries.edit', [$trip, $version->id]), [
+            'input_revision' => $trip->input_revision, 'generation_head' => GenerationRun::where('trip_id', $trip->id)->max('id'),
+            'orders' => $orders, 'removed' => [], 'locks' => [],
+            'durations' => [$first => $minutes], 'day_starts' => [$date => '08:10'],
+        ])->assertOk();
+        $edited = DB::table('itinerary_versions')->where('trip_id', $trip->id)->latest('id')->first();
+        $this->assertSame('draft', $edited->status);
+        $this->assertSame('08:10', DB::table('itinerary_days')->where('itinerary_version_id', $edited->id)->value('start_time'));
+        $summary = json_decode($edited->algorithm_summary_json, true);
+        $this->assertSame($minutes, $summary['visit_durations'][$first]);
+        $newVisit = collect($summary['timeline'][$date])->first(fn ($event) => $event['type'] === 'visit' && $event['id'] === $first);
+        $this->assertSame($minutes * 60, $newVisit['end'] - $newVisit['start']);
+        $this->assertSame($orders, $this->orders($edited));
+        $this->assertDatabaseHas('itinerary_versions', ['id' => $version->id, 'status' => 'draft']);
+    }
+
+    public function test_walking_proposal_uses_labelled_estimates_without_osrm_geometry(): void
+    {
+        [$trip] = $this->draft(['budget_amount' => '2000.00']);
+        $this->seed(RoadTransportModeSeeder::class);
+        $walking = TransportMode::where('mode_code', 'walking')->firstOrFail();
+        $trip->transportModes()->sync([$walking->id]);
+        $trip->increment('input_revision');
+        $trip->refresh();
+
+        $run = $this->requestRun($trip);
+        $this->work();
+        $version = $this->version($run);
+        $this->assertSame('draft', $version->status);
+        $this->assertDatabaseHas('itinerary_route_segments', ['itinerary_version_id' => $version->id,
+            'route_status' => 'estimated', 'routing_provider' => 'distance_estimate', 'routing_profile' => 'walking']);
+        $this->assertSame(0, DB::table('expense_estimates')->where('itinerary_version_id', $version->id)
+            ->whereIn('category', ['local_transport', 'intercity_transport'])->sum('total_cost'));
+        $this->get(route('traveler.itineraries.show', [$trip, $version->id]))->assertOk()
+            ->assertSee('No verified route')->assertSee('Travel estimate')->assertSee('Visit minutes');
+        Http::assertNothingSent();
+    }
+
+    public function test_manual_edit_rolls_back_run_version_and_children_if_proposal_write_fails(): void
+    {
+        [$trip] = $this->draft();
+        $this->matrix();
+        $version = $this->versionAfterWork($this->requestRun($trip));
+        $before = collect(['generation_runs', 'itinerary_versions', 'itinerary_days', 'itinerary_stops',
+            'itinerary_route_segments', 'expense_estimates', 'algorithm_runs'])
+            ->mapWithKeys(fn ($table) => [$table => DB::table($table)->count()])->all();
+        $this->travel(1)->seconds();
+        DB::unprepared("CREATE TEMP TRIGGER break_manual_proposal BEFORE INSERT ON algorithm_runs BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END");
+        try {
+            $this->postJson(route('traveler.itineraries.edit', [$trip, $version->id]), [
+                'input_revision' => $trip->input_revision, 'generation_head' => GenerationRun::where('trip_id', $trip->id)->max('id'),
+                'orders' => $this->orders($version), 'removed' => [], 'locks' => [],
+            ])->assertServerError();
+        } finally {
+            DB::unprepared('DROP TRIGGER break_manual_proposal');
+        }
+        foreach ($before as $table => $count) {
+            $this->assertSame($count, DB::table($table)->count(), $table);
+        }
+    }
+
+    private function orders(object $version): array
+    {
+        $summary = json_decode($version->algorithm_summary_json, true);
+
+        return collect($summary['timeline'])->map(fn ($events) => array_values(array_map(
+            fn ($event) => $event['id'], array_filter($events, fn ($event) => $event['type'] === 'visit'))))->all();
     }
 
     private function draft(array $overrides = []): array

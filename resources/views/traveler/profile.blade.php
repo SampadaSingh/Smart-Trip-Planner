@@ -108,7 +108,7 @@
                     <select id="default_transport_mode_id" name="default_transport_mode_id">
                         <option value="">No default transport</option>
                         @foreach ($transportModes as $mode)
-                            <option value="{{ $mode->id }}" @selected(is_scalar(old('default_transport_mode_id', $preferences?->default_transport_mode_id)) && (string) old('default_transport_mode_id', $preferences?->default_transport_mode_id) === (string) $mode->id)>{{ $mode->name }}</option>
+                            <option value="{{ $mode->id }}" @selected(is_scalar(old('default_transport_mode_id', $preferences?->default_transport_mode_id)) && (string) old('default_transport_mode_id', $preferences?->default_transport_mode_id) === (string) $mode->id)>{{ $mode->name }}{{ $mode->has_reviewed_rate ? '' : ' (fare review needed)' }}</option>
                         @endforeach
                     </select>
                     @if ($transportModes->isEmpty())

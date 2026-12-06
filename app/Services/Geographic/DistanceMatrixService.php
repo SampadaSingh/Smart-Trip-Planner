@@ -2,7 +2,9 @@
 
 namespace App\Services\Geographic;
 
-class DistanceMatrixService
+use App\Contracts\Geographic\DistanceMatrixProviderInterface;
+
+class DistanceMatrixService implements DistanceMatrixProviderInterface
 {
     // OSRM table distances are meters, durations seconds, null means unreachable.
     // https://project-osrm.org/docs/v5.24.0/api/#table-service

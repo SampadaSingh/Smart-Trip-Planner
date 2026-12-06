@@ -8,14 +8,22 @@ return [
     'retries' => 1,
     'retry_delay_ms' => 1000,
     'max_response_bytes' => 8 * 1024 * 1024,
+    'drivers' => [
+        'geocoder' => env('GEOGRAPHIC_GEOCODER', 'nominatim'),
+        'router' => env('GEOGRAPHIC_ROUTER', 'osrm'),
+        'renderer' => env('MAP_RENDERER', 'leaflet'),
+    ],
     'providers' => [
         'overpass' => ['url' => env('OVERPASS_URL', 'https://overpass-api.de/api/interpreter'), 'ttl' => 3600, 'interval' => 1],
         'nominatim' => ['url' => env('NOMINATIM_URL', 'https://nominatim.openstreetmap.org'), 'ttl' => 86400, 'interval' => 1],
+        'maptiler_geocoding' => ['url' => env('MAPTILER_API_URL', 'https://api.maptiler.com'), 'ttl' => 86400, 'interval' => 0.1],
         'osrm' => ['url' => env('OSRM_URL', 'https://router.project-osrm.org'), 'ttl' => 3600, 'interval' => 1],
     ],
     'tiles' => [
+        'renderer' => env('MAP_RENDERER', 'leaflet'),
         'provider' => env('MAP_TILE_PROVIDER', 'maptiler'),
         'api_key' => env('MAPTILER_API_KEY'),
+        'style_url' => env('MAPLIBRE_STYLE_URL', 'https://api.maptiler.com/maps/streets-v4/style.json'),
         'url' => env('MAP_TILE_URL', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
         'attribution' => '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         'max_zoom' => 19,

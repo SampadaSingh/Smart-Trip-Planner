@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Traveler;
 
 use App\Http\Controllers\Controller;
+use App\Models\Attraction;
 use App\Models\GenerationRun;
 use App\Models\Trip;
+use App\Services\Geographic\GeographicCatalogService;
 use App\Services\Planning\ItineraryGenerationRuns;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -62,6 +64,49 @@ class ItineraryController extends Controller
         return redirect()->route('traveler.itineraries.show', [$trip, $version])->with('status', 'Itinerary activated.');
     }
 
+    public function edit(Request $request, Trip $trip, int $version, ItineraryGenerationRuns $runs)
+    {
+        Gate::authorize('update', $trip);
+        $data = $request->validate([
+            'input_revision' => ['required', 'integer', 'min:1'],
+            'generation_head' => ['present', 'nullable', 'integer', 'min:1'],
+            'orders' => ['required', 'array', 'min:1', 'max:14'],
+            'orders.*' => ['present', 'array', 'max:12'],
+            'orders.*.*' => ['required', 'string', 'regex:/^place-[1-9][0-9]*$/'],
+            'removed' => ['sometimes', 'array', 'max:60'],
+            'removed.*' => ['string', 'regex:/^place-[1-9][0-9]*$/'],
+            'locks' => ['sometimes', 'array', 'max:60'],
+            'locks.*' => ['nullable', 'date_format:H:i'],
+            'durations' => ['sometimes', 'array', 'max:60'],
+            'durations.*' => ['required', 'integer', 'between:1,2880'],
+            'day_starts' => ['sometimes', 'array', 'max:14'],
+            'day_starts.*' => ['required', 'date_format:H:i'],
+            'optimize_date' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        $proposal = $runs->edit($request->user(), $trip, $version, (int) $data['input_revision'],
+            isset($data['generation_head']) ? (int) $data['generation_head'] : null,
+            $data['orders'], $data['removed'] ?? [], $data['locks'] ?? [], $data['optimize_date'] ?? null,
+            null, null, $data['durations'] ?? [], $data['day_starts'] ?? []);
+
+        return response()->json(['url' => route('traveler.itineraries.show', [$trip, $proposal]), 'version_id' => $proposal]);
+    }
+
+    public function add(Request $request, Trip $trip, int $version, ItineraryGenerationRuns $runs)
+    {
+        Gate::authorize('update', $trip);
+        $data = $request->validate([
+            'input_revision' => ['required', 'integer', 'min:1'],
+            'generation_head' => ['present', 'nullable', 'integer', 'min:1'],
+            'attraction_id' => ['required', 'integer', 'min:1'],
+            'date' => ['required', 'date_format:Y-m-d'],
+        ]);
+        $proposal = $runs->edit($request->user(), $trip, $version, (int) $data['input_revision'],
+            isset($data['generation_head']) ? (int) $data['generation_head'] : null,
+            null, [], [], null, (int) $data['attraction_id'], $data['date']);
+
+        return redirect()->route('traveler.itineraries.show', [$trip, $proposal])->with('status', 'Attraction added to a new proposal. Activate it when ready.');
+    }
+
     private function page(Trip $trip, ?GenerationRun $run, ?object $version)
     {
         $active = $this->versionQuery($trip)->where('status', 'active')->value('id');
@@ -85,9 +130,14 @@ class ItineraryController extends Controller
             return $local?->format($local->toDateString() === $date ? 'H:i' : 'M j, H:i') ?? '—';
         };
         $describe = fn (array $issue) => $this->describe($issue, $run?->input_snapshot ?? []);
+        $attractions = Attraction::with(['category', 'destination'])->whereIn('id', $stops->flatten(1)->pluck('attraction_id')->filter())->get()->keyBy('id');
+        $destinationIds = $trip->destinations()->pluck('destinations.id')->push($trip->destination_id)->filter();
+        $explore = $version === null ? collect() : app(GeographicCatalogService::class)->query([])
+            ->whereIn('destination_id', $destinationIds)->orderByDesc('quality_score')->orderBy('id')->limit(100)->get();
+        $presentation = $version === null ? [] : json_decode($version->algorithm_summary_json ?? '{}', true);
 
         return view('traveler.trips.itinerary', compact('trip', 'run', 'version', 'active', 'latest',
-            'days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'describe'));
+            'days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'describe', 'attractions', 'explore', 'presentation'));
     }
 
     private function versionQuery(Trip $trip)
@@ -105,7 +155,7 @@ class ItineraryController extends Controller
             'optional_budget' => 'The visit was left out by the admission-budget selection.',
             'reserve_exceeds_budget' => 'Mandatory admission and the minimum priced travel reserve exceed the budget.',
             'unknown_cost' => isset($issue['from'])
-                ? 'This road leg has no usable reviewed fare for the itinerary date and party.'
+                ? 'This road leg has no usable reviewed fare for the itinerary date and party. Per-vehicle estimates currently support at most four travelers; larger parties need a reviewed supported fare.'
                 : 'A required cost could not be established.',
             'required_destination' => 'The itinerary could not cover this destination.',
             'opening_window' => 'The visit did not fit a reviewed opening interval.',
@@ -115,7 +165,7 @@ class ItineraryController extends Controller
             'budget_exceeded' => 'The planned admissions and road fares exceed the budget.',
             'schedule_repair' => 'The visit was dropped to fit the route, hours, or budget.',
             'visit_outside_day' => 'The visit did not fit the daily planning window.',
-            'travel_outside_day' => 'The road travel did not fit the daily planning window.',
+            'travel_outside_day' => 'The travel did not fit the daily planning window.',
             'day_capacity' => 'The route or visits do not fit the available time.',
             'no_compatible_day' => 'No compatible day had room for this visit.',
             'required_visit_missing' => 'A mandatory visit could not be scheduled.',

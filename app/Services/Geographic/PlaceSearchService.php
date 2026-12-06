@@ -11,13 +11,34 @@ class PlaceSearchService
 {
     private const SUMMARY = ['id', 'osm_type', 'osm_id', 'name', 'name_en', 'names', 'place_category_id', 'subcategory', 'latitude', 'longitude', 'coordinate_source', 'city', 'country_code', 'last_synced_at'];
 
+    public function __construct(private ?PlaceNameNormalizer $normalizer = null)
+    {
+        $this->normalizer ??= new PlaceNameNormalizer;
+    }
+
     public function query(array $filters, bool $prefix = false): Builder
     {
-        $query = Place::query()->select(self::SUMMARY)->with('category:id,slug,name');
+        $query = Place::query()
+            ->select(self::SUMMARY)
+            ->with('category:id,slug,name');
+
+        $placeColumns = array_flip($query->getConnection()->getSchemaBuilder()->getColumnListing('places'));
+        if (isset($placeColumns['merged_into_place_id'])) {
+            $query->whereNull('merged_into_place_id');
+        }
+
         if ($term = $filters['q'] ?? null) {
             $pattern = ($prefix ? '' : '%').addcslashes($term, '%_\\').'%';
-            $query->where(function (Builder $query) use ($pattern) {
-                $query->where('name', 'like', $pattern)->orWhere('name_en', 'like', $pattern)->orWhere('name_ne', 'like', $pattern);
+            $normRaw = $this->normalizer->normalize($term);
+            $norm = $normRaw !== '' ? ($prefix ? '' : '%').addcslashes($normRaw, '%_\\').'%' : null;
+            $hasNormalized = isset($placeColumns['normalized_name']);
+            $query->where(function (Builder $query) use ($pattern, $norm, $hasNormalized): void {
+                $query->where('name', 'like', $pattern)
+                    ->orWhere('name_en', 'like', $pattern)
+                    ->orWhere('name_ne', 'like', $pattern);
+                if ($norm !== null && $hasNormalized) {
+                    $query->orWhere('normalized_name', 'like', $norm);
+                }
             });
         }
         $query->when($filters['category'] ?? null, fn (Builder $q, $slug) => $q->whereHas('category', fn ($category) => $category->where('slug', $slug)))
@@ -60,14 +81,12 @@ class PlaceSearchService
         $query = $this->query($filters);
         $this->bounds($query, $south, $west, $north, $east);
         if (DB::getDriverName() === 'mysql') {
-            // SQL exact distance ranking avoids a PHP candidate ceiling hiding nearer results.
             $distance = '6371000 * ACOS(LEAST(1, GREATEST(-1, SIN(RADIANS(?)) * SIN(RADIANS(latitude)) + COS(RADIANS(?)) * COS(RADIANS(latitude)) * COS(RADIANS(longitude - ?)))))';
             $query->selectRaw($distance.' AS distance_meters', [$lat, $lat, $lng])->whereRaw($distance.' <= ?', [$lat, $lat, $lng, $radius])->reorder()->orderBy('distance_meters')->orderBy('id');
             $places = $query->simplePaginate($filters['per_page'] ?? 25);
 
             return ['data' => $places->getCollection()->map(fn ($place) => $this->serialize($place, $filters['locale'] ?? null)), 'meta' => ['current_page' => $places->currentPage(), 'has_more' => $places->hasMorePages()], 'distance_type' => 'great_circle', 'attribution' => '© OpenStreetMap contributors, ODbL'];
         }
-        // SQLite fixture tests use the same native PHP distance routine as existing geographic code.
         $candidates = $query->orderBy('id')->limit(2001)->get();
         $places = $candidates->take(2000)->map(function ($place) use ($lat, $lng) {
             $place->distance_meters = Haversine::meters($lat, $lng, $place->latitude, $place->longitude);

@@ -15,7 +15,7 @@ use DateTimeZone;
 
 final class ItineraryGenerator
 {
-    public const REVISION = 'reviewed-road-v1';
+    public const REVISION = 'transport-estimates-v3';
 
     public function __construct(
         private ItineraryRoadFares $fares,
@@ -29,13 +29,22 @@ final class ItineraryGenerator
     public function generate(array $input): array
     {
         $diagnostics = ['reasons' => [], 'omissions' => [], 'assumptions' => [
-            'The whole-party budget caps reviewed admission fees and road fares. Meals, lodging, permits, and personal spending are outside this estimate.',
-            'Road fares use the effective rate for each itinerary day. Cross-destination legs and user-entered endpoints use a global rate. Per-vehicle fares assume one vehicle for up to four travelers. Confirm capacity and prices before booking.',
-            'Routes use directed road distances and times. Traffic, parking, walking at attractions, and road geometry are outside this estimate.',
+            'The whole-party budget caps reviewed admission fees and transport estimates. Meals, lodging, permits, and personal spending are outside this estimate.',
+            'Transport estimates use the effective regional rate for each itinerary day. Cross-destination legs and user-entered endpoints use a global rate. Vehicle prices cover one vehicle up to the configured capacity; confirm actual capacity and prices before travel.',
+            ($input['mode']['profile'] ?? null) === null
+                ? 'Travel distance is straight-line distance multiplied by the configured mode factor; time uses its configured average speed. No path, transit service, traffic or route geometry is verified.'
+                : 'Driving routes use directed OSRM road distances and times. Traffic, parking and walking at attractions are outside this estimate.',
             'Overnight routing points use destination coordinates. Arrange lodging independently. Flexible budgets still use the entered amount as a cap.',
             'The generator searches within fixed limits. A different set of places, dates, or route endpoints may produce a feasible plan.',
         ]];
-        $candidates = $visits = [];
+        $visits = [];
+        foreach ($input['catalog_summary'] ?? [] as $destination => $summary) {
+            $hasCandidate = collect($input['attractions'])->contains(fn ($place) => ! $place['issues'] && $place['destination'] === $destination);
+            if (! $hasCandidate) {
+                $diagnostics['reasons'][] = ['code' => 'catalog_evidence', 'destination' => $destination,
+                    'message' => 'No suitable reviewed attraction is available in the bounded destination catalog. '.implode(' ', $summary['missing'])];
+            }
+        }
         foreach ($input['attractions'] as $id => $place) {
             $mandatory = $place['priority'] === 'must_visit';
             if ($place['issues']) {
@@ -47,7 +56,6 @@ final class ItineraryGenerator
             }
             $visits[$id] = array_intersect_key($place, array_flip(['destination', 'seconds', 'cost_minor', 'hours']))
                 + ['location' => $id, 'mandatory' => $mandatory];
-            $candidates[$id] = $this->scoreInput($place, $input, $mandatory);
         }
         if ($diagnostics['reasons'] || ! $visits) {
             $diagnostics['reasons'] = $diagnostics['reasons'] ?: [['code' => 'no_eligible_places']];
@@ -73,7 +81,7 @@ final class ItineraryGenerator
             return ['status' => 'infeasible', 'diagnostics' => $diagnostics];
         }
         $diagnostics['provider'] = $matrix->source;
-        $diagnostics['scoring'] = $ranking = $this->scorer->rank($candidates, $input['interests']);
+        $diagnostics['scoring'] = $ranking = $this->rankCandidates($input['attractions'], $input);
         if ($ranking['status'] !== 'ranked') {
             $diagnostics['reasons'][] = ['code' => $ranking['reason']];
 
@@ -225,6 +233,18 @@ final class ItineraryGenerator
         }
 
         return ['interests' => $place['interests'], 'factors' => $factors];
+    }
+
+    public function rankCandidates(array $places, array $input): array
+    {
+        $candidates = [];
+        foreach ($places as $id => $place) {
+            if (! $place['issues']) {
+                $candidates[$id] = $this->scoreInput($place, $input, $place['priority'] === 'must_visit');
+            }
+        }
+
+        return $this->scorer->rank($candidates, $input['interests']);
     }
 
     private function minimumInboundFare(string $target, array $matrixEvidence): int

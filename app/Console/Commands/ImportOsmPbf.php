@@ -15,6 +15,7 @@ class ImportOsmPbf extends Command
         {--file= : Read an existing local .osm.pbf instead of downloading}
         {--refresh : Download a fresh regional snapshot}
         {--dry-run : Extract and validate without writing catalog or import history}
+        {--mark-stale : Mark provider records absent from this complete regional snapshot as stale}
         {--resume= : Continue an unfinished run against its exact cached source}
         {--check : Check local prerequisites only; no network or catalog writes}';
 
@@ -55,7 +56,7 @@ class ImportOsmPbf extends Command
             } else {
                 $manifest = $source->prepare($region, $this->option('file'), (bool) $this->option('refresh'), config('geographic.categories'));
             }
-            $result = $imports->import($manifest, (bool) $this->option('dry-run'), $this->option('resume') ? (int) $this->option('resume') : null);
+            $result = $imports->import($manifest, (bool) $this->option('dry-run'), $this->option('resume') ? (int) $this->option('resume') : null, (bool) $this->option('mark-stale'));
             $this->line(json_encode($result, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
             if ($result['status'] === 'partial') {
                 $this->warn('Completed with skipped records. Inspect counters and extract_counts; no missing records were invented.');

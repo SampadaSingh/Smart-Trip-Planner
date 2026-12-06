@@ -6,7 +6,6 @@ use App\Models\Attraction;
 use App\Models\AttractionCategory;
 use App\Models\Destination;
 use App\Models\InterestTag;
-use App\Models\TransportMode;
 use App\Services\Geographic\GeographicCatalogService;
 use App\Services\Planning\PlanningReadinessService;
 use Illuminate\Database\Seeder;
@@ -19,8 +18,6 @@ class KathmanduPlanningSeeder extends Seeder
 
     private const GARDEN_CONTACT = 'https://gardenofdreams.org.np/contact/';
 
-    private const TAXI_NOTICE = 'https://molet.bagamati.gov.np/content/60/notification-regarding-fare-determination-adjustment-of-public-vehicles/';
-
     public function run(PlanningReadinessService $readiness, GeographicCatalogService $catalog): void
     {
         $created = DB::transaction(function () use ($readiness) {
@@ -32,7 +29,7 @@ class KathmanduPlanningSeeder extends Seeder
             }
             $category = AttractionCategory::firstOrCreate(['slug' => 'parks-and-gardens'], ['name' => 'Parks and gardens', 'is_active' => true]);
             $interest = InterestTag::firstOrCreate(['slug' => 'garden-design'], ['name' => 'Gardens and landscape design', 'is_active' => true]);
-            $this->seedTransport();
+            $this->call(RoadTransportModeSeeder::class);
 
             $existing = Attraction::where('slug', 'garden-of-dreams-kathmandu')
                 ->orWhere(fn ($query) => $query->where('osm_type', 'way')->where('osm_id', 85650618))
@@ -78,25 +75,6 @@ class KathmanduPlanningSeeder extends Seeder
         }, 3);
         if ($created) {
             $catalog->invalidate();
-        }
-    }
-
-    private function seedTransport(): void
-    {
-        $mode = TransportMode::firstOrCreate(['mode_code' => 'kathmandu-day-taxi'], [
-            'name' => 'Kathmandu daytime metered taxi',
-            'description' => 'Planning estimate for daytime petroleum taxis within Kathmandu Valley. Street-meter increments, waits and night rates can change the actual fare.',
-            'routing_profile' => 'driving', 'is_active' => true,
-        ]);
-        $mode = TransportMode::whereKey($mode->id)->lockForUpdate()->firstOrFail();
-        if ($mode->isSupported() && $mode->rates()->whereNull('destination_id')->doesntExist()) {
-            // Mode-specific default lets traveler-entered local start/end coordinates be priced.
-            $mode->rates()->create([
-                'rate_method' => 'base_plus_per_km', 'base_fare' => '58.00', 'rate_per_km' => '60.00',
-                'currency' => 'NPR', 'fare_basis' => 'per_vehicle', 'effective_from' => '2026-04-11',
-                'verified_at' => self::REVIEWED_ON, 'is_active' => true,
-                'source_notes' => 'Kathmandu Valley daytime petrol taxi estimate. Bagmati Gazette section 2 lists NPR 58 + NPR 12 per 200 m. Uses linear NPR 60/km. Waiting and night rates excluded. '.self::TAXI_NOTICE,
-            ]);
         }
     }
 }

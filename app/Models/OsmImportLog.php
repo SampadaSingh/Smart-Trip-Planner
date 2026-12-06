@@ -10,6 +10,15 @@ class OsmImportLog extends Model
 
     protected function casts(): array
     {
-        return ['statistics' => 'array', 'samples' => 'array', 'started_at' => 'datetime', 'heartbeat_at' => 'datetime', 'finished_at' => 'datetime'];
+        return [
+            'statistics' => 'array',
+            'samples' => 'array',
+            'error_report' => 'array',
+            'duration_ms' => 'integer',
+            'is_dry_run' => 'boolean',
+            'started_at' => 'datetime',
+            'heartbeat_at' => 'datetime',
+            'finished_at' => 'datetime',
+        ];
     }
 }

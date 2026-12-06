@@ -36,8 +36,8 @@ class ReferenceCatalogService
                 if ($effectiveTo !== null && $effectiveTo < $data['effective_from']) {
                     throw ValidationException::withMessages(['effective_to' => 'The effective end must be on or after the effective start.']);
                 }
-                if ($data['is_active'] && ! $mode->isSupported()) {
-                    throw ValidationException::withMessages(['transport_mode_id' => 'Select an active transport mode supported by the configured provider.']);
+                if ($data['is_active'] && ! $mode->is_active) {
+                    throw ValidationException::withMessages(['transport_mode_id' => 'Select an active transport mode or deactivate this price.']);
                 }
                 if ($data['is_active']) {
                     $overlap = TransportRate::where('transport_mode_id', $mode->id)->where('destination_id', $destinationId)->where('is_active', true)

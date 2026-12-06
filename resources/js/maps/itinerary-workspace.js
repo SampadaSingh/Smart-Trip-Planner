@@ -1,0 +1,140 @@
+import { routeCoordinates } from './route-renderer.js';
+import { createItineraryRoadLoader } from './itinerary-roads.js';
+import { initializeItineraryEditor } from './itinerary-editor.js';
+
+export function visibleRoadGeometry(route) {
+    if (route.status !== 'available' || route.provider !== 'osrm' || !Number.isFinite(Number(route.distance)) || route.distance === null || Number(route.distance) < 0 || Number(route.distance) > 1000) return null;
+    try { return routeCoordinates(route.geometry); } catch { return null; }
+}
+
+export function initializeItineraryWorkspace(L, manager) {
+    const root = manager.element.closest('[data-itinerary-workspace]');
+    initializeItineraryEditor(root);
+    const { map, config } = manager;
+    const owner = new AbortController();
+    const loadRoad = createItineraryRoadLoader(config.routeUrl, owner.signal);
+    const layer = L.featureGroup().addTo(map);
+    const markers = new Map();
+    let context = config.itinerary.days[0]?.id;
+    let observer;
+    let render = 0;
+    const select = (id, scroll = false) => {
+        root.querySelectorAll('[data-itinerary-card]').forEach(card => {
+            const active = card.dataset.itineraryCard === id;
+            card.classList.toggle('is-selected', active);
+            card.querySelector('button').setAttribute('aria-pressed', String(active));
+            if (active && scroll) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+        markers.forEach((marker, key) => marker.getElement()?.classList.toggle('is-selected', key === id));
+        const marker = markers.get(id);
+        if (marker) { marker.openPopup(); map.panTo(marker.getLatLng()); }
+        else manager.notify('This stop has no recorded map coordinates. Its schedule remains available in the list.');
+    };
+    const fit = () => {
+        const bounds = layer.getBounds();
+        if (bounds.isValid()) {
+            map.fitBounds(bounds, { padding: [35, 35], maxZoom: 14 });
+            return;
+        }
+        const fallback = config.itinerary.fallbackPoints?.filter(point => point.every(value => value != null && value !== '' && Number.isFinite(Number(value))));
+        if (fallback?.length) map.fitBounds(fallback, { padding: [35, 35], maxZoom: 12 });
+    };
+    const show = id => {
+        if (context === id && render > 0) { fit(); return; }
+        const currentRender = ++render;
+        context = id;
+        observer?.disconnect();
+        layer.clearLayers(); markers.clear();
+        root.querySelectorAll('[data-itinerary-day]').forEach(panel => { panel.hidden = panel.dataset.itineraryDay !== id; });
+        root.querySelectorAll('[data-itinerary-context]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.itineraryContext === id)));
+        const exploring = id === 'explore';
+        const day = config.itinerary.days.find(day => day.id === id);
+        const color = exploring ? '#b66b22' : day?.color;
+        for (const stop of exploring ? config.itinerary.explore : day?.stops || []) {
+            if (stop.latitude == null || stop.longitude == null) continue;
+            const point = [Number(stop.latitude), Number(stop.longitude)];
+            if (!point.every(Number.isFinite) || Math.abs(point[0]) > 90 || Math.abs(point[1]) > 180) continue;
+            const label = document.createElement('span'); label.textContent = `${stop.number}. ${stop.name}${stop.visited ? ' · Visited' : ''}`;
+            const icon = L.divIcon({ className: `itinerary-pin ${exploring ? 'is-explore' : ''} ${stop.visited ? 'is-visited' : ''}`, html: `<span style="background:${color}">${stop.number}</span>`, iconSize: [34, 34], iconAnchor: [17, 17] });
+            const marker = L.marker(point, { icon, title: label.textContent }).bindPopup(label).addTo(layer);
+            marker.on('click', () => select(stop.id, true)); markers.set(stop.id, marker);
+        }
+        let withheld = 0;
+        let estimated = 0;
+        for (const route of day?.routes || []) {
+            const coordinates = visibleRoadGeometry(route);
+            if (coordinates) L.polyline(coordinates, { color, weight: 5 }).addTo(layer);
+            else if (route.status === 'estimated') estimated++;
+            else withheld++;
+        }
+        // Resolve only consecutive saved legs, sequentially, sharing cached results across day switches.
+        if (config.routeUrl && !exploring) (async () => {
+            let available = (day?.routes || []).filter(route => visibleRoadGeometry(route)).length;
+            let unavailable = 0;
+            for (const route of day?.routes || []) {
+                if (owner.signal.aborted || currentRender !== render) return;
+                if (visibleRoadGeometry(route)) continue;
+                const status = root.querySelector(`[data-road-status="${route.id}"]`);
+                if (route.status === 'estimated') {
+                    if (status) status.textContent = route.notes || 'Distance and time estimate only. No verified path geometry.';
+                    continue;
+                }
+                if (status) status.textContent = 'Loading current OSRM road preview…';
+                try {
+                    const result = await loadRoad(route);
+                    if (owner.signal.aborted || currentRender !== render) return;
+                    L.polyline(routeCoordinates(result.geometry), { color, weight: 5 }).addTo(layer);
+                    available++;
+                    if (status) status.textContent = `Current road preview: ${(result.distance_meters / 1000).toFixed(1)} km · ${Math.round(result.duration_seconds / 60)} min. Saved schedule and estimates are unchanged.`;
+                } catch (error) {
+                    unavailable++;
+                    if (currentRender === render && status && !owner.signal.aborted) status.textContent = `No route line: ${error.message}`;
+                }
+            }
+            if (currentRender === render && !owner.signal.aborted) manager.notify(`${available} supported road preview(s) shown. ${estimated ? `${estimated} travel leg(s) are estimates without route lines.` : ''} ${unavailable ? `${unavailable} leg(s) unavailable.` : 'Select a stop to inspect it.'}`);
+        })();
+        manager.notify(estimated || withheld ? `${estimated} travel estimate(s) have no route lines. ${withheld} road leg(s) need a route preview or review.` : 'Select a numbered marker or a card to explore.');
+        fit();
+        if (exploring && typeof IntersectionObserver !== 'undefined') {
+            observer = new IntersectionObserver(entries => {
+                const entry = entries.filter(entry => entry.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+                if (entry && context === 'explore') select(entry.target.dataset.itineraryCard);
+            }, { root: window.matchMedia('(min-width: 900px)').matches ? root.querySelector('.itinerary-sidebar') : null, threshold: 0.65 });
+            root.querySelectorAll('[data-itinerary-day="explore"] [data-itinerary-card]').forEach(card => observer.observe(card));
+        }
+    };
+    const isCompact = () => window.matchMedia('(max-width: 899px)').matches;
+    function showMobilePanel(panel) {
+        root.dataset.mobilePanel = panel;
+        root.querySelectorAll('[data-itinerary-panel]').forEach(control =>
+            control.setAttribute('aria-pressed', String(control.dataset.itineraryPanel === panel)));
+    }
+
+    root.addEventListener('click', event => {
+        const sectionLink = event.target.closest?.('.trip-plan-rail a');
+        const button = event.target.closest?.('button');
+        if (!button) {
+            if (sectionLink && isCompact()) showMobilePanel('day');
+            return;
+        }
+        if (button.dataset.itineraryContext) {
+            show(button.dataset.itineraryContext);
+            if (isCompact()) showMobilePanel('day');
+        }
+        if (button.dataset.itinerarySelect) {
+            if (root.classList?.contains('trip-plan-workspace') && isCompact()) {
+                showMobilePanel('map');
+                map.invalidateSize();
+                root.querySelector('[data-itinerary-panel="map"]')?.focus({ preventScroll: true });
+            }
+            select(button.dataset.itinerarySelect);
+        }
+        if (button.dataset.itineraryPanel) {
+            showMobilePanel(button.dataset.itineraryPanel);
+            requestAnimationFrame(() => { map.invalidateSize(); fit(); });
+        }
+    }, { signal: owner.signal });
+    manager.fit = fit;
+    show(context);
+    return { destroy() { ++render; owner.abort(); observer?.disconnect(); layer.remove(); } };
+}

@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { visibleRoadGeometry, initializeItineraryWorkspace } from '../../resources/js/maps/itinerary-workspace.js';
+
+const route = { status: 'available', provider: 'osrm', distance: 12, geometry: { type: 'LineString', coordinates: [[83.98, 28.2], [83.99, 28.3]] } };
+
+test('saved OSRM road geometry retains coordinate order for Leaflet', () => {
+    assert.deepEqual(visibleRoadGeometry(route), [[28.2, 83.98], [28.3, 83.99]]);
+});
+
+test('unavailable, unsupported, invalid and missing routes never produce substitute lines', () => {
+    for (const change of [{ status: 'unavailable' }, { status: 'estimated' }, { provider: 'other' }, { geometry: null }, { distance: null }, { distance: -1 }, { geometry: { type: 'LineString', coordinates: [[999, 28], [83, 28]] } }]) {
+        assert.equal(visibleRoadGeometry({ ...route, ...change }), null);
+    }
+});
+
+test('reported Lo Manthang to Jomsom 1524 km case is withheld without changing saved evidence', () => {
+    const reference = { ...route, distance: 1524 };
+    assert.equal(visibleRoadGeometry(reference), null);
+    assert.equal(reference.distance, 1524);
+    assert.equal(reference.geometry, route.geometry);
+});
+
+test('day changes, card and marker selection, exploration focus and mobile controls share one map', () => {
+    const original = { document: globalThis.document, window: globalThis.window, IntersectionObserver: globalThis.IntersectionObserver, requestAnimationFrame: globalThis.requestAnimationFrame };
+    const node = (dataset = {}) => ({ dataset, attributes: {}, classes: new Set(), classList: { toggle(key, on) { on ? this.owner.classes.add(key) : this.owner.classes.delete(key); } }, setAttribute(key, value) { this.attributes[key] = value; }, scrollIntoView() { this.scrolled = true; } });
+    const cards = ['s1', 's2', 'e1'].map(id => { const card = node({ itineraryCard: id }); card.classList.owner = card; card.button = node(); card.querySelector = () => card.button; return card; });
+    const tabs = ['1', '2', 'explore'].map(id => node({ itineraryContext: id }));
+    const panels = ['1', '2', 'explore'].map(id => node({ itineraryDay: id }));
+    const controls = ['day', 'map'].map(id => node({ itineraryPanel: id }));
+    let click, intersection;
+    const root = { dataset: {}, addEventListener: (name, callback) => { click = callback; }, querySelector: () => ({}), querySelectorAll: selector => selector.includes('data-itinerary-day="explore"') ? [cards[2]] : selector === '[data-itinerary-card]' ? cards : selector === '[data-itinerary-day]' ? panels : selector === '[data-itinerary-context]' ? tabs : controls };
+    const created = [], lines = [];
+    const layer = { addTo() { return this; }, clearLayers() {}, getBounds: () => ({ isValid: () => true }), remove() {} };
+    const L = { featureGroup: () => layer, divIcon: options => options, polyline(points, options) { lines.push(options); return { addTo() {} }; }, marker(point, options) {
+        const element = node(); element.classList.owner = element;
+        const marker = { options, element, bindPopup() { return this; }, addTo() { return this; }, on(name, callback) { this.click = callback; }, getElement: () => element, openPopup() { this.open = true; }, getLatLng: () => point };
+        created.push(marker); return marker;
+    } };
+    const manager = { element: { closest: () => root }, config: { itinerary: { days: [
+        { id: '1', color: '#167c68', stops: [{ id: 's1', number: 1, name: 'First', latitude: 28, longitude: 84, visited: true }], routes: [route] },
+        { id: '2', color: '#8054b3', stops: [{ id: 's2', number: 1, name: 'Second', latitude: 29, longitude: 84 }], routes: [] },
+    ], explore: [{ id: 'e1', number: 1, name: 'Explore', latitude: 28, longitude: 84 }] } }, map: { fitBounds() {}, panTo() {}, invalidateSize() { this.invalidated = true; } }, notify() {} };
+    try {
+        globalThis.document = { createElement: () => ({}) };
+        globalThis.window = { matchMedia: () => ({ matches: true }) };
+        globalThis.IntersectionObserver = class { constructor(callback) { intersection = callback; } observe() {} disconnect() {} };
+        globalThis.requestAnimationFrame = callback => callback();
+        const workspace = initializeItineraryWorkspace(L, manager);
+        assert.match(created[0].options.icon.className, /is-visited/);
+        assert.equal(lines[0].color, '#167c68');
+        const press = button => click({ target: { closest: () => button } });
+        press(node({ itinerarySelect: 's1' }));
+        assert.equal(cards[0].button.attributes['aria-pressed'], 'true');
+        assert.equal(created[0].element.classes.has('is-selected'), true);
+        press(tabs[1]);
+        assert.equal(panels[0].hidden, true); assert.equal(panels[1].hidden, false);
+        assert.match(created[1].options.icon.html, /#8054b3/);
+        assert.match(created[1].options.icon.html, />1<\/span>/);
+        created[1].click(); assert.equal(cards[1].scrolled, true);
+        press(tabs[2]); assert.match(created[2].options.icon.className, /is-explore/);
+        intersection([{ isIntersecting: true, intersectionRatio: 1, target: cards[2] }]);
+        assert.equal(cards[2].button.attributes['aria-pressed'], 'true');
+        press(controls[1]); assert.equal(root.dataset.mobilePanel, 'map'); assert.equal(manager.map.invalidated, true);
+        press(tabs[0]); assert.equal(root.dataset.mobilePanel, 'day'); assert.equal(controls[0].attributes['aria-pressed'], 'true');
+        press(controls[0]); assert.equal(root.dataset.mobilePanel, 'day');
+        workspace.destroy();
+    } finally { Object.assign(globalThis, original); }
+});

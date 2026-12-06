@@ -12,6 +12,42 @@ class ScheduleOptimizerTest extends TestCase
 {
     private const DATE = '2026-12-07';
 
+    public function test_sequential_arrivals_follow_prior_departure_travel_and_edited_visit_duration(): void
+    {
+        $date = self::DATE;
+        $hours = ['timezone' => 'Asia/Kathmandu', 'dates' => [$date => [[$this->at('07:00'), $this->at('12:00')]]]];
+        $visit = fn (string $location, int $minutes) => [
+            'location' => $location, 'destination' => 'local', 'seconds' => $minutes * 60,
+            'cost_minor' => 0, 'mandatory' => true, 'hours' => $hours,
+        ];
+        $constraints = ['timezone' => 'Asia/Kathmandu', 'budget_minor' => 0,
+            'days' => [$date => ['start' => '07:00', 'end' => '12:00', 'origin' => 'a']],
+            'visits' => ['a' => $visit('a', 30), 'b' => $visit('b', 45), 'c' => $visit('c', 60)]];
+        $matrix = new DirectedTravelMatrix([
+            'a' => ['b' => ['seconds' => 3600, 'meters' => 10000, 'cost_minor' => 0],
+                'c' => ['seconds' => 1800, 'meters' => 5000, 'cost_minor' => 0]],
+            'b' => ['c' => ['seconds' => 900, 'meters' => 2500, 'cost_minor' => 0]],
+            'c' => ['b' => ['seconds' => 900, 'meters' => 2500, 'cost_minor' => 0]],
+        ]);
+        $scheduler = new ScheduleOptimizer(maxRepairs: 0);
+        $first = $scheduler->optimize($constraints, [$date => ['a', 'b', 'c']], $matrix);
+        $this->assertSame('feasible', $first['status']);
+        $visits = array_values(array_filter($first['timeline'][$date], fn ($event) => $event['type'] === 'visit'));
+        $this->assertSame([$this->at('07:00'), $this->at('08:30'), $this->at('09:30')], array_column($visits, 'start'));
+        $this->assertSame([$this->at('07:30'), $this->at('09:15'), $this->at('10:30')], array_column($visits, 'end'));
+
+        $constraints['visits']['a']['seconds'] = 3600;
+        $edited = $scheduler->optimize($constraints, [$date => ['a', 'b', 'c']], $matrix);
+        $visits = array_values(array_filter($edited['timeline'][$date], fn ($event) => $event['type'] === 'visit'));
+        $this->assertSame([$this->at('07:00'), $this->at('09:00'), $this->at('10:00')], array_column($visits, 'start'));
+        $reordered = $scheduler->optimize($constraints, [$date => ['a', 'c', 'b']], $matrix);
+        $this->assertSame(['a', 'c', 'b'], array_column(array_filter($reordered['timeline'][$date], fn ($event) => $event['type'] === 'visit'), 'id'));
+        $this->assertSame('feasible', $reordered['status']);
+        $constraints['days'][$date]['end'] = '09:00';
+        $late = $scheduler->optimize($constraints, [$date => ['a', 'b', 'c']], $matrix);
+        $this->assertSame('infeasible', $late['status']);
+    }
+
     public function test_wait_break_travel_endpoint_and_complete_party_cost_use_the_dated_windows(): void
     {
         [$constraints, $matrix] = $this->fixture();

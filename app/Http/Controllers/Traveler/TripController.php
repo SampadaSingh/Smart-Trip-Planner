@@ -30,7 +30,7 @@ class TripController extends Controller
         Gate::authorize('create', Trip::class);
         $defaults = $request->user()->preferences;
         $trip = new Trip(['timezone' => 'Asia/Kathmandu', 'trip_type' => 'city', 'traveler_count' => 1,
-            'budget_currency' => $request->user()->preferred_currency, 'budget_flexibility' => 'flexible',
+            'budget_currency' => 'NPR', 'budget_flexibility' => 'flexible',
             'travel_pace' => $defaults?->default_travel_pace ?? 'balanced', 'route_type' => 'open',
             'daily_start_time' => '08:00', 'daily_end_time' => '18:00']);
 
@@ -45,7 +45,8 @@ class TripController extends Controller
     {
         $trip = $service->create($request->user(), $request->validated());
 
-        return redirect()->route('traveler.trips.show', $trip)->with('status', 'Trip draft created. Account defaults were copied into this trip.');
+        return redirect()->route('traveler.trips.show', $trip)->with('status',
+            $request->boolean('guided_create') ? 'Trip created. Review it, then generate your itinerary.' : 'Trip draft created. Account defaults were copied into this trip.');
     }
 
     public function show(Request $request, Trip $trip, TripDraftService $service)
@@ -58,11 +59,42 @@ class TripController extends Controller
         }
 
         $itineraryStorageReady = Schema::hasTable('generation_runs');
+        $days = DB::table('trip_day_availabilities')->where('trip_id', $trip->id)->orderBy('date')->get();
 
-        return view('traveler.trips.show', compact('trip', 'selection', 'itineraryStorageReady') + [
+        $setupIssues = [];
+        if ($trip->destinations->isEmpty() && $trip->primaryDestination === null) {
+            $setupIssues[] = 'Choose a destination.';
+        }
+        if ($trip->start_latitude === null || $trip->start_longitude === null) {
+            $setupIssues[] = 'Search and select a starting location.';
+        }
+        if ($trip->route_type !== 'return_to_start' && filled($trip->end_location_text)
+            && ($trip->end_latitude === null || $trip->end_longitude === null)) {
+            $setupIssues[] = 'Search and select the named end location, or leave it blank.';
+        }
+        if ($trip->budget_amount === null) {
+            $setupIssues[] = 'Enter a total trip budget.';
+        }
+        $planningMode = $trip->transportModes->firstWhere('id', $trip->primary_transport_mode_id)
+            ?? ($trip->transportModes->count() === 1 ? $trip->transportModes->first() : null);
+        if (! $planningMode?->isSupported()) {
+            $setupIssues[] = 'Choose a supported transport mode for itinerary planning.';
+        }
+        if (! in_array($trip->trip_type, ['city', 'intercity'], true)) {
+            $setupIssues[] = 'Choose a city or intercity trip for road itinerary generation.';
+        }
+        if ($trip->start_date->diffInDays($trip->end_date) >= 14) {
+            $setupIssues[] = 'Shorten the trip to 14 calendar days or fewer for generation.';
+        }
+        $planningDays = (int) $trip->start_date->diffInDays($trip->end_date) + 1 - $days->where('is_rest_day', true)->count();
+        if ($planningDays < max(1, $trip->destinations->count())) {
+            $setupIssues[] = 'Allow at least one planning day per destination.';
+        }
+
+        return view('traveler.trips.show', compact('trip', 'selection', 'itineraryStorageReady', 'setupIssues') + [
             'generation' => $itineraryStorageReady ? GenerationRun::where('trip_id', $trip->id)->latest('id')->first(['id', 'input_revision', 'status']) : null,
             'activeItinerary' => $itineraryStorageReady ? DB::table('itinerary_versions')->where('trip_id', $trip->id)->where('status', 'active')->first(['id', 'version_number']) : null,
-            'days' => DB::table('trip_day_availabilities')->where('trip_id', $trip->id)->orderBy('date')->get(),
+            'days' => $days,
             'preference' => DB::table('trip_preferences')->where('trip_id', $trip->id)->first(),
         ]);
     }
@@ -86,7 +118,7 @@ class TripController extends Controller
             'trip' => $trip, 'days' => $days,
             'destinations' => Destination::where('is_active', true)->orderBy('name')->get(),
             'interests' => InterestTag::where('is_active', true)->orderBy('name')->get(),
-            'modes' => TransportMode::supported()->orderBy('name')->get(),
+            'modes' => TransportMode::supported()->withExists(['rates as has_reviewed_rate' => fn ($query) => $query->where('is_active', true)->whereNotNull('verified_at')])->orderBy('name')->get(),
             'selectedDestinations' => $trip->exists ? ($trip->destinations->modelKeys() ?: array_filter([$trip->destination_id])) : [],
         ];
     }

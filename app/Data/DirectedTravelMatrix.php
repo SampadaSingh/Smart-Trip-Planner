@@ -42,8 +42,7 @@ final class DirectedTravelMatrix
         }
         $leg = $this->legs[$from][$to] ?? null;
         if ($leg !== null && $date !== null && isset($leg['dated_fares'])) {
-            $leg['cost_minor'] = $leg['dated_fares'][$date]['cost_minor'] ?? null;
-            $leg['rate_id'] = $leg['dated_fares'][$date]['rate_id'] ?? null;
+            $leg = array_replace($leg, $leg['dated_fares'][$date] ?? ['cost_minor' => null, 'rate_id' => null]);
         }
 
         return $leg;

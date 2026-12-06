@@ -16,7 +16,7 @@ class Trip extends Model
     protected $fillable = [
         'user_id',
         'destination_id', 'daily_start_time', 'daily_end_time', 'traveler_count',
-        'budget_flexibility', 'travel_pace',
+        'budget_flexibility', 'travel_pace', 'traveler_type', 'primary_transport_mode_id',
         'title',
         'trip_type',
         'start_date',

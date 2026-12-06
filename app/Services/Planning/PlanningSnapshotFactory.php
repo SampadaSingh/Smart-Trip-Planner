@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Planning;
 
+use App\Algorithms\Haversine;
 use App\Data\DirectedTravelMatrix;
 use App\Models\Attraction;
 use App\Services\Geographic\DistanceMatrixService;
@@ -47,6 +48,46 @@ final class PlanningSnapshotFactory
         }
 
         return new DirectedTravelMatrix($legs, array_intersect_key($result, array_flip(['provider', 'profile', 'distance_type', 'retrieved_at'])));
+    }
+
+    /** Approximate distance and time only; no path, road access or service availability is asserted. */
+    public function estimatedMatrix(array $points, array $mode): DirectedTravelMatrix
+    {
+        $speed = (float) ($mode['estimated_speed_kph'] ?? 0);
+        $factor = (float) ($mode['distance_factor'] ?? 0);
+        if ($speed < 1 || $speed > 120 || $factor < 1 || $factor > 3
+            || count($points) > (int) config('geographic.max_matrix_points', 20)) {
+            throw new InvalidArgumentException('Transport distance estimate configuration is invalid.');
+        }
+        $legs = [];
+        foreach ($points as $from => $origin) {
+            foreach ($points as $to => $target) {
+                if ($from === $to) {
+                    continue;
+                }
+                if (! isset($origin['latitude'], $origin['longitude'], $target['latitude'], $target['longitude'])) {
+                    $legs[$from][$to] = null;
+
+                    continue;
+                }
+                try {
+                    $straight = Haversine::meters((float) $origin['latitude'], (float) $origin['longitude'],
+                        (float) $target['latitude'], (float) $target['longitude']);
+                } catch (InvalidArgumentException) {
+                    $legs[$from][$to] = null;
+
+                    continue;
+                }
+                $meters = (int) ceil($straight * $factor);
+                $legs[$from][$to] = $meters > 1_000_000 ? null : [
+                    'seconds' => (int) ceil($meters * 3.6 / $speed), 'meters' => $meters, 'cost_minor' => null,
+                ];
+            }
+        }
+
+        return new DirectedTravelMatrix($legs, ['provider' => 'distance_estimate',
+            'profile' => $mode['code'], 'distance_type' => 'estimated', 'retrieved_at' => now()->toIso8601String(),
+            'assumption' => "Straight-line distance multiplied by {$factor}; {$speed} km/h average. No route geometry or service availability."]);
     }
 
     /**

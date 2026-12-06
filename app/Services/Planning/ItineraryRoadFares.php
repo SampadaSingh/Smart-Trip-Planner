@@ -2,16 +2,19 @@
 
 namespace App\Services\Planning;
 
+use App\Algorithms\Haversine;
 use App\Data\DirectedTravelMatrix;
 use App\Services\Geographic\GeographicException;
 
 final class ItineraryRoadFares
 {
-    public function __construct(private PlanningSnapshotFactory $factory) {}
+    public function __construct(private PlanningSnapshotFactory $factory, private TransportCostEstimator $costs, private OfficialBusFareMatcher $official) {}
 
     public function matrix(array $input, array $points, array $days): array
     {
-        $road = $this->factory->roadMatrix($points, $input['mode']['profile']);
+        $road = ($input['mode']['profile'] ?? null) !== null
+            ? $this->factory->roadMatrix($points, $input['mode']['profile'])
+            : $this->factory->estimatedMatrix($points, $input['mode']);
         $rates = array_column($input['rates'], null, 'id');
         $byDay = [];
         foreach ($days as $date => $day) {
@@ -37,14 +40,55 @@ final class ItineraryRoadFares
                     throw new GeographicException('The road matrix returned a leg outside the supported distance or time range.');
                 }
                 $scope = $origin['destination'] === $target['destination'] ? $origin['destination'] : null;
+                if (($input['mode']['code'] ?? null) === 'public-bus' && $scope === null) {
+                    $candidate = $origin['destination'] ?? $target['destination'];
+                    $unassigned = $origin['destination'] === null ? $origin : $target;
+                    $center = $input['destinations'][$candidate] ?? null;
+                    if ($candidate !== null && ($origin['destination'] === null || $target['destination'] === null)
+                        && isset($center['latitude'], $center['longitude'], $unassigned['latitude'], $unassigned['longitude'])
+                        && Haversine::kilometers((float) $unassigned['latitude'], (float) $unassigned['longitude'],
+                            (float) $center['latitude'], (float) $center['longitude']) <= (float) config('travel.local_bus_estimate_radius_km')) {
+                        $scope = $candidate;
+                    }
+                }
+                $intercityBaseLeg = $scope === null
+                    && $origin['destination'] !== null && $target['destination'] !== null
+                    && $from === $origin['destination'] && $to === $target['destination'];
                 $leg['dated_fares'] = [];
                 foreach ($days as $date => $day) {
-                    $matches = $byDay[$date][$scope ?? 'global'] ?? $byDay[$date]['global'] ?? [];
+                    if (($input['mode']['code'] ?? null) === 'public-bus' && $intercityBaseLeg
+                        && ($road->source['distance_type'] ?? null) === 'road') {
+                        $originName = $input['destinations'][$origin['destination']]['label'] ?? null;
+                        $targetName = $input['destinations'][$target['destination']]['label'] ?? null;
+                        $official = $originName && $targetName ? $this->official->match(
+                            $input['official_bus_fares'] ?? [], $originName, $targetName, $date, $input['bus_category'] ?? 'normal'
+                        ) : null;
+                        if ($official !== null && abs($leg['meters'] / 1000 - (float) $official['distance_km']) / (float) $official['distance_km'] <= 0.20) {
+                            $officialEstimate = $this->costs->estimate([
+                                'currency' => 'NPR', 'source' => $official['source_notice_url'] ?? $official['source_url'], 'basis' => 'per_person',
+                                'method' => 'fixed', 'base' => $official['selected_amount'], 'per_km' => null,
+                                'minimum' => null, 'cost_kind' => 'passenger_fare', 'is_estimate' => false,
+                            ], $leg['meters'], $input['travelers'], $input['currency']);
+                            if ($officialEstimate !== null) {
+                                $leg['dated_fares'][$date] = $officialEstimate + [
+                                    'rate_id' => null, 'official_route_fare_id' => $official['id'],
+                                    'fare_category' => $official['selected_category'],
+                                    'source_url' => $official['source_notice_url'] ?? $official['source_url'],
+                                ];
+
+                                continue;
+                            }
+                        }
+                    }
+                    $bus = ($input['mode']['code'] ?? null) === 'public-bus';
+                    $matches = $bus
+                        ? ($scope !== null ? ($byDay[$date][$scope] ?? []) : ($intercityBaseLeg ? ($byDay[$date]['global'] ?? []) : []))
+                        : ($byDay[$date][$scope ?? 'global'] ?? $byDay[$date]['global'] ?? []);
                     if (count($matches) === 1) {
                         $rate = $matches[0];
-                        $fare = $this->fare($rate, $leg['meters'], $input);
-                        if ($fare !== null) {
-                            $leg['dated_fares'][$date] = ['cost_minor' => $fare, 'rate_id' => $rate['id']];
+                        $estimate = $this->costs->estimate($rate, $leg['meters'], $input['travelers'], $input['currency']);
+                        if ($estimate !== null) {
+                            $leg['dated_fares'][$date] = $estimate + ['rate_id' => $rate['id']];
                         }
                     }
                 }
@@ -53,27 +97,5 @@ final class ItineraryRoadFares
         }
 
         return [new DirectedTravelMatrix($legs, $road->source), $legs];
-    }
-
-    private function fare(array $rate, float $meters, array $input): ?int
-    {
-        if ($rate['currency'] !== $input['currency'] || blank($rate['source'])
-            || ! in_array($rate['basis'], ['per_person', 'per_vehicle'], true)
-            || ($rate['basis'] === 'per_vehicle' && $input['travelers'] > 4)) {
-            return null;
-        }
-        $base = $this->factory->partyCost($rate['base'], $rate['currency'], $input['currency'], 1);
-        $perKm = $this->factory->partyCost($rate['per_km'], $rate['currency'], $input['currency'], 1);
-        $minimum = $this->factory->partyCost($rate['minimum'], $rate['currency'], $input['currency'], 1);
-        $byDistance = $perKm === null ? null : (int) ceil($perKm * $meters / 1000);
-        $amount = match ($rate['method']) {
-            'fixed' => $base,
-            'per_person' => $rate['basis'] === 'per_person' ? $base : null,
-            'per_km' => $byDistance,
-            'base_plus_per_km' => $base === null || $byDistance === null ? null : $base + $byDistance,
-            default => null,
-        };
-
-        return $amount === null ? null : max($amount, $minimum ?? 0) * ($rate['basis'] === 'per_person' ? $input['travelers'] : 1);
     }
 }

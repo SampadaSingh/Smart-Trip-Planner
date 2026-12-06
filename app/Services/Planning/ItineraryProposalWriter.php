@@ -27,17 +27,18 @@ final class ItineraryProposalWriter
         }
         $version = DB::table('itinerary_versions')->insertGetId([
             'trip_id' => $run->trip_id, 'version_number' => $number,
-            'version_reason' => $number === 1 ? 'initial' : 'regenerated', 'status' => 'draft',
+            'version_reason' => $proposal['version_reason'] ?? ($number === 1 ? 'initial' : 'regenerated'), 'status' => 'draft',
             'total_estimated_cost' => $this->money($proposal['validation']['total_cost_minor']),
             'currency' => $input['currency'], 'total_travel_minutes' => (int) ceil($seconds / 60),
             'total_distance_km' => round($meters / 1000, 2), 'created_by_user_id' => $run->requested_by_user_id,
-            'feasibility_summary' => 'Validated against the saved trip inputs, reviewed hours, directed road travel and priced budget scope.',
+            'feasibility_summary' => 'Validated against saved trip inputs, reviewed hours, mode-specific travel evidence and the priced budget scope.',
             'algorithm_summary_json' => json_encode([
                 'generation_run_id' => $run->id, 'input_revision' => $run->input_revision,
                 'algorithm_version' => $run->algorithm_version, 'provider' => $matrix->source,
                 'matrix' => $proposal['matrix_evidence'], 'points' => $proposal['points'],
                 'days' => $proposal['days'], 'timeline' => $proposal['timeline'],
-                'validation' => $proposal['validation'],
+                'validation' => $proposal['validation'], 'locks' => $proposal['locks'] ?? [],
+                'visit_durations' => $proposal['visit_durations'] ?? [],
             ], JSON_THROW_ON_ERROR),
         ]);
         $dayNumber = $sum = 0;
@@ -51,7 +52,7 @@ final class ItineraryProposalWriter
             DB::table('algorithm_runs')->insert([
                 'trip_id' => $run->trip_id, 'itinerary_version_id' => $version, 'algorithm_name' => $name,
                 'input_summary_json' => json_encode(['generation_run_id' => $run->id, 'revision' => $run->algorithm_version], JSON_THROW_ON_ERROR),
-                'output_summary_json' => json_encode($proposal['diagnostics'][$key], JSON_THROW_ON_ERROR), 'status' => 'success',
+                'output_summary_json' => json_encode($proposal['diagnostics'][$key] ?? [], JSON_THROW_ON_ERROR), 'status' => 'success',
             ]);
         }
 
@@ -90,6 +91,7 @@ final class ItineraryProposalWriter
                 'attraction_id' => DB::table('attractions')->where('id', $place['id'])->value('id'),
                 'estimated_cost' => $this->money($place['cost_minor']),
                 'is_optional' => $place['priority'] !== 'must_visit',
+                'status' => $proposal['visit_statuses'][$event['id']] ?? 'planned',
             ]);
             if ($pending !== null) {
                 $cost += $this->leg($version, $dayId, $date, $previous, $stopId, $pending, $proposal, $rates, $input);
@@ -123,7 +125,14 @@ final class ItineraryProposalWriter
     {
         $matrix = $proposal['matrix'];
         $leg = $matrix->leg($event['from'], $event['to'], $date);
-        $rate = $rates[$leg['rate_id']];
+        $officialId = $leg['official_route_fare_id'] ?? null;
+        $rate = $officialId === null ? $rates[$leg['rate_id']] : [
+            'basis' => 'per_person', 'cost_kind' => 'passenger_fare', 'is_estimate' => false,
+            'source' => $leg['source_url'].' ('.$leg['fare_category'].'; DoTM route #'.$officialId.')',
+        ];
+        $ruleType = $officialId === null ? 'transport_rate' : 'official_bus_route';
+        $ruleId = $officialId ?? $leg['rate_id'];
+        $evidenceType = $officialId !== null ? 'official' : (($rate['is_estimate'] ?? false) ? 'estimated' : 'published');
         $a = $proposal['points'][$event['from']];
         $b = $proposal['points'][$event['to']];
         $category = $a['destination'] !== null && $b['destination'] !== null && $a['destination'] !== $b['destination']
@@ -132,9 +141,13 @@ final class ItineraryProposalWriter
         $distance = round($leg['meters'] / 1000, 3);
         DB::table('itinerary_route_segments')->insert([
             'itinerary_version_id' => $version, 'from_stop_id' => $from, 'to_stop_id' => $to,
-            'segment_type' => 'road_vehicle', 'route_status' => 'available', 'duration_minutes' => $minutes,
+            'segment_type' => $input['mode']['code'] === 'walking' ? 'urban_walk' : 'road_vehicle',
+            'route_status' => $matrix->source['distance_type'] === 'road' ? 'available' : 'estimated', 'duration_minutes' => $minutes,
             'distance_km' => $distance, 'estimated_cost' => $this->money($leg['cost_minor']),
             'routing_provider' => $matrix->source['provider'], 'routing_profile' => $matrix->source['profile'],
+            'pricing_basis' => $rate['basis'],
+            'notes' => $matrix->source['distance_type'] === 'road' ? null : $matrix->source['assumption'],
+            'pricing_rule_type' => $ruleType, 'pricing_rule_id' => $ruleId, 'price_evidence_type' => $evidenceType,
             'retrieved_at' => gmdate('Y-m-d H:i:s', strtotime($matrix->source['retrieved_at'])),
         ]);
         DB::table('itinerary_stops')->where('id', $to)->update([
@@ -142,18 +155,24 @@ final class ItineraryProposalWriter
             'transport_mode_id' => DB::table('transport_modes')->where('id', $input['mode']['id'])->value('id'),
         ]);
         $quantity = $rate['basis'] === 'per_person' ? $input['travelers'] : 1;
-        $this->estimate($version, $day, $category, $a['label'].' → '.$b['label'], $quantity, $leg['cost_minor'], $input['currency'], $rate['source'], $rate['basis'] === 'per_vehicle');
+        $kind = $officialId !== null ? 'Official '.$leg['fare_category'].' bus fare: '
+            : (($rate['cost_kind'] ?? 'passenger_fare') === 'operating' ? 'Operating cost estimate: ' : 'Transport estimate: ');
+        $this->estimate($version, $day, $category, $kind.$a['label'].' → '.$b['label'], $quantity, $leg['cost_minor'], $input['currency'], $rate['source'],
+            ($rate['is_estimate'] ?? false) || $rate['basis'] === 'per_vehicle',
+            ['type' => $ruleType, 'id' => $ruleId, 'evidence' => $evidenceType]);
 
         return $leg['cost_minor'];
     }
 
-    private function estimate(int $version, int $day, string $category, string $label, int $quantity, int $minor, string $currency, string $source, bool $assumed = false): void
+    private function estimate(int $version, int $day, string $category, string $label, int $quantity, int $minor, string $currency, string $source, bool $assumed = false, ?array $pricing = null): void
     {
         DB::table('expense_estimates')->insert([
             'itinerary_version_id' => $version, 'itinerary_day_id' => $day, 'category' => $category,
             'description' => mb_substr($label, 0, 255), 'quantity' => $quantity,
             'unit_cost' => $this->money(intdiv($minor, $quantity)), 'total_cost' => $this->money($minor),
             'currency' => $currency, 'estimate_source' => mb_substr($source, 0, 180), 'is_assumption' => $assumed,
+            'pricing_rule_type' => $pricing['type'] ?? null, 'pricing_rule_id' => $pricing['id'] ?? null,
+            'price_evidence_type' => $pricing['evidence'] ?? null,
         ]);
     }
 
