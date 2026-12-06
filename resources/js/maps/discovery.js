@@ -1,5 +1,6 @@
 import { LatestRequest, queryUrl, textElement } from './location-search.js';
 import { placeKey, displayPlace, routePoint } from './place-record.js';
+import { setPickerValue } from '../destination-picker.js';
 
 export function markerPlacesWithSelection(rows, selected, limit = 250) {
     const bounded = rows.slice(0, Math.max(1, limit));
@@ -194,7 +195,7 @@ export function initializeDiscovery(root, manager) {
         suggestions.replaceChildren();
         for (const destination of result.destinations || []) {
             const item = textElement('li', ''); const button = textElement('button', `${destination.name} · Destination`, 'quiet-button'); button.type = 'button';
-            on(button, 'click', () => { search.elements.destination_id.value = destination.id; search.elements.q.value = ''; searchPlaces(); }); item.append(button); suggestions.append(item);
+            on(button, 'click', () => { const picker = search.querySelector('[data-destination-picker]'); if (picker) setPickerValue(picker, destination.id, destination.name); else if (search.elements.destination_id) search.elements.destination_id.value = destination.id; search.elements.q.value = ''; searchPlaces(); }); item.append(button); suggestions.append(item);
         }
         for (const place of (result.data || []).slice(0, 5).map(displayPlace)) {
             const item = textElement('li', ''); const link = textElement('a', place.name, 'quiet-button'); link.href = place.url; item.append(link); suggestions.append(item);

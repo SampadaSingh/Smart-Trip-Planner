@@ -69,7 +69,6 @@ class GeographicController extends Controller
             'places' => $places,
             'sourceCatalog' => $sourceCatalog,
             'initialPlaces' => $places->getCollection()->map(fn ($place) => $sourceCatalog ? $sources->serialize($place) : $catalog->serialize($place))->values()->all(),
-            'destinations' => Destination::where('is_active', true)->orderBy('name')->get(),
             'categories' => $sourceCatalog ? PlaceCategory::orderBy('name')->get() : AttractionCategory::where('is_active', true)->orderBy('name')->get(),
         ]);
     }
@@ -97,12 +96,14 @@ class GeographicController extends Controller
     {
         $places = $catalog->searchPaginated($request->validated(), config('geographic.page_size', 25));
         $term = $request->filled('q') ? $request->string('q')->toString() : null;
-        $destinations = Destination::where('is_active', true)
+        // Only suggest destinations for typed text: the catalog holds thousands of towns and villages.
+        $destinations = $term === null ? collect() : Destination::where('is_active', true)
             ->when($term, function ($query) use ($term, $normalizer): void {
                 $like = '%'.addcslashes($term, '%_\\').'%';
                 $norm = '%'.addcslashes($normalizer->normalize($term), '%_\\').'%';
                 $query->where(fn ($q) => $q->where('name', 'like', $like)->orWhere('canonical_name', 'like', $like)->orWhere('normalized_name', 'like', $norm));
             })
+            ->orderByRaw("CASE destination_type WHEN 'city' THEN 0 WHEN 'town' THEN 1 WHEN 'village' THEN 3 ELSE 2 END")
             ->orderBy('name')->limit(10)->get(['id', 'name', 'latitude', 'longitude']);
 
         return response()->json(['data' => $places->getCollection()->map(fn (Attraction $place) => $catalog->serialize($place)), 'destinations' => $destinations, 'meta' => ['current_page' => $places->currentPage(), 'last_page' => $places->lastPage(), 'total' => $places->total()]]);

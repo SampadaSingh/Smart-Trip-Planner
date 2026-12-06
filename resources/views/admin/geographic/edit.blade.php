@@ -55,7 +55,7 @@
                     @error($field)<p class="field-error">{{ $message }}</p>@enderror
                 </div>
             @endforeach
-            <div class="form-field"><label for="place-destination">Destination</label><select id="place-destination" name="destination_id" required>@foreach($destinations as $destination)<option value="{{ $destination->id }}" @selected((string)old('destination_id',$place->destination_id)===(string)$destination->id)>{{ $destination->name }}</option>@endforeach</select></div>
+            <div class="form-field"><label for="place-destination">Destination</label><x-destination-picker id="place-destination" name="destination_id" :value="old('destination_id', $place->destination_id)" required include-inactive /></div>
             <div class="form-field"><label for="place-category">Category</label><select id="place-category" name="category_id"><option value="">Uncategorized</option>@foreach($categories as $category)<option value="{{ $category->id }}" @selected((string)old('category_id',$place->category_id)===(string)$category->id)>{{ $category->name }}</option>@endforeach</select></div>
             <div class="form-field"><label for="place-indoor-outdoor">Setting</label><select id="place-indoor-outdoor" name="indoor_outdoor">@foreach(['unknown'=>'Unknown','indoor'=>'Indoor','outdoor'=>'Outdoor','mixed'=>'Mixed'] as $val=>$lbl)<option value="{{ $val }}" @selected(old('indoor_outdoor',$place->indoor_outdoor ?? 'unknown')===$val)>{{ $lbl }}</option>@endforeach</select></div>
             @foreach(['child_suitability'=>'Child suitability','elderly_suitability'=>'Elderly suitability','mobility_suitability'=>'Mobility suitability'] as $sField=>$sLabel)

@@ -92,13 +92,14 @@ final class ItineraryProposalWriter
                 'estimated_cost' => $this->money($place['cost_minor']),
                 'is_optional' => $place['priority'] !== 'must_visit',
                 'status' => $proposal['visit_statuses'][$event['id']] ?? 'planned',
+                'notes' => ! empty($place['provisional']) ? mb_substr(implode(' ', $place['warnings'] ?? []), 0, 2000) : null,
             ]);
             if ($pending !== null) {
                 $cost += $this->leg($version, $dayId, $date, $previous, $stopId, $pending, $proposal, $rates, $input);
                 $pending = null;
             }
             $quantity = $place['fee_basis'] === 'per_person' ? $input['travelers'] : 1;
-            $this->estimate($version, $dayId, 'entrance_fee', $place['label'], $quantity, $place['cost_minor'], $input['currency'], $place['fee_source']);
+            $this->estimate($version, $dayId, 'entrance_fee', $place['label'], $quantity, $place['cost_minor'], $input['currency'], (string) $place['fee_source'], ! empty($place['provisional']));
             $cost += $place['cost_minor'];
             $previous = $stopId;
         }

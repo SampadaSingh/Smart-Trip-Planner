@@ -3,6 +3,7 @@
 namespace App\Services\Planning;
 
 use App\Models\Attraction;
+use App\Models\Destination;
 use App\Models\TransportRate;
 use App\Models\TransportRouteFare;
 use App\Models\Trip;
@@ -15,10 +16,14 @@ final class ItineraryInput
 {
     public const MAX_DAYS = 14;
 
+    /** Selected village destinations ('region-{id}' => true) for the trip being captured. */
+    private array $villages = [];
+
     public function __construct(private PlanningSnapshotFactory $factory, private PlanningReadinessService $readiness) {}
 
     public function capture(Trip $trip, array $includeAttractionIds = []): array
     {
+        $this->villages = [];
         [$trip, $overrides, $preference, $rates, $officialFares] = DB::transaction(function () use ($trip) {
             $trip = $trip->fresh(['destinations', 'primaryDestination', 'interests', 'transportModes',
                 'attractions.destination', 'attractions.category', 'attractions.tags',
@@ -91,6 +96,8 @@ final class ItineraryInput
         $destinations = $trip->destinations->isNotEmpty() ? $trip->destinations : collect([$trip->primaryDestination])->filter();
         $this->require($destinations->isNotEmpty() && $destinations->every->is_active, 'Choose active trip destinations.');
         $this->require($destinations->count() <= $planningDays, 'Allow at least one planning day per destination.');
+        $this->villages = $destinations->filter(fn ($destination) => $destination->destination_type === 'village')
+            ->mapWithKeys(fn ($destination) => ['region-'.$destination->id => true])->all();
         $destinations = $destinations->mapWithKeys(fn ($destination) => ['region-'.$destination->id => [
             'label' => $destination->name, 'latitude' => $destination->latitude, 'longitude' => $destination->longitude,
         ]])->all();
@@ -131,12 +138,22 @@ final class ItineraryInput
         $quota = max(1, intdiv(max(0, 60 - count($attractions)), count($destinations)));
         foreach (array_keys($destinations) as $destination) {
             $pool = Attraction::with(['destination', 'category', 'tags', 'weeklyHours', 'dateExceptions'])
-                ->where('destination_id', substr($destination, 7))
+                // Catalog attractions are linked to cities and towns; a village draws on everything around it.
+                ->when(isset($this->villages[$destination]),
+                    fn ($query) => $this->withinRadius($query, $destinations[$destination]),
+                    // A town also covers remote attractions catalogued under the villages around it.
+                    fn ($query) => $query->whereIn('destination_id', Destination::where('parent_id', substr($destination, 7))
+                        ->where('destination_type', 'village')->pluck('id')->push((int) substr($destination, 7))))
                 ->where('is_active', true)
                 ->where('is_stale', false)
                 ->whereNull('merged_into_attraction_id')
-                ->whereIn('readiness_status', ['verified', 'published'])
-                ->whereNotIn('id', $choices->modelKeys())->orderByDesc('quality_score')->orderBy('id')->limit($quota)->get();
+                ->whereIn('readiness_status', $this->provisionalEnabled()
+                    ? array_merge(['verified', 'published'], $this->provisionalStates())
+                    : ['verified', 'published'])
+                ->whereNotIn('id', $choices->modelKeys())
+                // Reviewed attractions always fill the pool before provisional ones.
+                ->orderByRaw("CASE WHEN readiness_status IN ('verified', 'published') THEN 0 ELSE 1 END")
+                ->orderByDesc('quality_score')->orderBy('id')->limit($quota)->get();
             $catalogSummary[$destination] = ['inspected' => $pool->count(), 'ready' => 0, 'missing' => []];
             foreach ($pool as $place) {
                 $candidate = $this->attraction($place, $trip, $destinations, $from, $end->modify('+2 days'));
@@ -212,13 +229,17 @@ final class ItineraryInput
     private function attraction(Attraction $place, Trip $trip, array $destinations, DateTimeImmutable $from, DateTimeImmutable $until): array
     {
         $priority = $place->pivot?->preference_type ?? 'preferred';
-        $destination = 'region-'.$place->destination_id;
+        $destination = $this->region($place, $destinations);
+        $missing = [];
         $issues = match (true) {
             $priority === 'excluded' => ['Excluded in the trip settings.'],
             $place->pivot !== null && ! $place->pivot->is_selected => ['Saved as a preference only.'],
             ! isset($destinations[$destination]) => ['The attraction is outside the selected trip destinations.'],
-            default => array_column($this->readiness->check($place)['missing'], 'message'),
+            default => array_column($missing = $this->readiness->check($place)['missing'], 'message'),
         };
+        if ($issues && $missing && $this->canUseProvisionally($place, $missing)) {
+            return $this->provisionalAttraction($place, $trip, $destination, $priority, $from, $until, $missing);
+        }
         if (! $issues && (int) $place->estimated_visit_minutes > 2880) {
             $issues[] = 'The reviewed visit duration exceeds the scheduler limit of 48 hours.';
         }
@@ -237,6 +258,7 @@ final class ItineraryInput
         return [
             'id' => $place->id, 'label' => $place->name, 'destination' => $destination, 'priority' => $priority,
             'stop_order' => $place->pivot?->stop_order, 'issues' => $issues,
+            'provisional' => false, 'warnings' => [],
             'point' => $issues ? null : $this->point($place->name, $place->latitude, $place->longitude, $destination),
             'cost_minor' => $cost, 'fee' => $place->entrance_fee, 'fee_basis' => $place->fee_basis,
             'fee_currency' => $place->fee_currency, 'fee_source' => $place->fee_source_notes,
@@ -253,6 +275,195 @@ final class ItineraryInput
                 'duration' => $place->duration_source_notes, 'accessibility' => $place->accessibility_notes,
             ],
         ];
+    }
+
+    /**
+     * The trip destination an attraction belongs to: its own destination when selected, otherwise a
+     * selected village within the village radius (attractions are catalogued under nearby towns).
+     */
+    private function region(Attraction $place, array $destinations): string
+    {
+        $own = 'region-'.$place->destination_id;
+        if (isset($destinations[$own])) {
+            return $own;
+        }
+        $parent = $place->destination?->destination_type === 'village' ? 'region-'.$place->destination->parent_id : null;
+        if ($parent !== null && isset($destinations[$parent]) && ! isset($this->villages[$parent])) {
+            return $parent;
+        }
+        if (! $this->villages) {
+            return $own;
+        }
+        $best = null;
+        $bestKm = $this->villageRadiusKm();
+        foreach (array_keys($this->villages) as $key) {
+            $km = $this->km((float) $destinations[$key]['latitude'], (float) $destinations[$key]['longitude'], (float) $place->latitude, (float) $place->longitude);
+            if ($km <= $bestKm) {
+                [$best, $bestKm] = [$key, $km];
+            }
+        }
+
+        return $best ?? $own;
+    }
+
+    private function withinRadius($query, array $destination)
+    {
+        $lat = (float) $destination['latitude'];
+        $lng = (float) $destination['longitude'];
+        $radius = $this->villageRadiusKm();
+        $dLat = $radius / 111.0;
+        $dLng = $radius / (111.0 * max(0.1, cos(deg2rad($lat))));
+        // Bounding box first (indexed), then the exact circle.
+        $ids = Attraction::query()->whereBetween('latitude', [$lat - $dLat, $lat + $dLat])
+            ->whereBetween('longitude', [$lng - $dLng, $lng + $dLng])
+            ->get(['id', 'latitude', 'longitude'])
+            ->filter(fn ($a) => $this->km($lat, $lng, (float) $a->latitude, (float) $a->longitude) <= $radius)
+            ->modelKeys();
+
+        return $query->whereIn('id', $ids);
+    }
+
+    private function villageRadiusKm(): float
+    {
+        return (float) config('travel.village_attraction_radius_km', 15);
+    }
+
+    private function km(float $lat1, float $lng1, float $lat2, float $lng2): float
+    {
+        $dLat = deg2rad($lat2 - $lat1);
+        $dLng = deg2rad($lng2 - $lng1);
+        $a = sin($dLat / 2) ** 2 + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($dLng / 2) ** 2;
+
+        return 6371 * 2 * atan2(sqrt($a), sqrt(1 - $a));
+    }
+
+    private function provisionalEnabled(): bool
+    {
+        return (bool) config('travel.provisional_attractions.enabled', false);
+    }
+
+    private function provisionalStates(): array
+    {
+        return array_values(array_diff((array) config('travel.provisional_attractions.readiness_states', []), ['verified', 'published']));
+    }
+
+    /**
+     * An unreviewed attraction may be scheduled with stated assumptions only when its identity and
+     * location are trustworthy: active, in an active trip destination, inside Nepal, with coordinates,
+     * and not stale, merged, rejected or archived.
+     */
+    private function canUseProvisionally(Attraction $place, array $missing): bool
+    {
+        if (! $this->provisionalEnabled()) {
+            return false;
+        }
+        $codes = array_column($missing, 'code');
+        $readinessOk = in_array($place->readiness_status, ['verified', 'published'], true)
+            || in_array($place->readiness_status, $this->provisionalStates(), true);
+
+        return ! array_intersect($codes, ['destination', 'nepal_boundary'])
+            && $readinessOk
+            && ! $place->is_stale
+            && $place->merged_into_attraction_id === null
+            && is_numeric($place->latitude) && is_numeric($place->longitude)
+            && ((int) $place->estimated_visit_minutes) <= 2880
+            && $place->tags->filter->is_active->count() <= 256;
+    }
+
+    private function provisionalAttraction(Attraction $place, Trip $trip, string $destination, string $priority,
+        DateTimeImmutable $from, DateTimeImmutable $until, array $missing): array
+    {
+        $codes = array_column($missing, 'code');
+        $warnings = ['Provisional: this attraction has not been reviewed by an administrator.'];
+
+        $minutes = (int) $place->estimated_visit_minutes;
+        if ($minutes <= 0) {
+            $minutes = $this->defaultVisitMinutes($place);
+            $warnings[] = "Visit length of {$minutes} minutes is a typical estimate for this kind of place.";
+        }
+
+        $cost = null;
+        if ($place->entrance_fee !== null && (float) $place->entrance_fee >= 0) {
+            $cost = $this->factory->partyCost($place->entrance_fee, $place->fee_currency, $trip->budget_currency,
+                $place->fee_basis === 'per_group' ? 1 : $trip->traveler_count);
+        }
+        $feeKnown = $cost !== null;
+        if (! $feeKnown) {
+            $cost = 0;
+            $warnings[] = 'Entry fee is unknown and is not included in the budget.';
+        } elseif (array_intersect($codes, ['fee', 'fee_basis'])) {
+            $warnings[] = 'Entry fee has not been verified.';
+        }
+
+        $hours = in_array('hours', $codes, true) ? null : $this->factory->openingHours($place, $from, $until);
+        if ($hours === null) {
+            $hours = $this->assumedHours($from, $until);
+            $assumed = config('travel.provisional_attractions.assumed_hours');
+            $warnings[] = "Opening hours are unknown; assumed {$assumed['opens']}–{$assumed['closes']}. Check before visiting.";
+        }
+
+        $interests = $place->tags->filter(fn ($tag) => $tag->is_active && $tag->pivot->weight !== null
+            && (float) $tag->pivot->weight > 0 && (float) $tag->pivot->weight <= 1)
+            ->sortBy('id')->mapWithKeys(fn ($tag) => ['tag-'.$tag->id => (float) $tag->pivot->weight])->all();
+        $quality = $place->quality_score === null ? null
+            : round((float) $place->quality_score * (float) config('travel.provisional_attractions.quality_factor', 0.6), 2);
+
+        return [
+            'id' => $place->id, 'label' => $place->name, 'destination' => $destination, 'priority' => $priority,
+            'stop_order' => $place->pivot?->stop_order, 'issues' => [],
+            'provisional' => true, 'warnings' => $warnings,
+            'point' => $this->point($place->name, $place->latitude, $place->longitude, $destination),
+            'cost_minor' => $cost, 'fee' => $feeKnown ? $place->entrance_fee : null,
+            'fee_basis' => $feeKnown ? ($place->fee_basis === 'per_group' ? 'per_group' : 'per_person') : 'per_group',
+            'fee_currency' => $place->fee_currency,
+            'fee_source' => $feeKnown && filled($place->fee_source_notes) ? $place->fee_source_notes
+                : ($feeKnown ? 'Unverified catalog value' : 'Unknown entry fee (provisional attraction)'),
+            'hours' => $hours,
+            'seconds' => $minutes * 60,
+            'environment' => $place->indoor_outdoor, 'quality' => $quality,
+            'interests' => $interests,
+            'evidence' => [
+                'source' => $place->source_name, 'source_url' => $place->source_url,
+                'verified' => null, 'coordinates' => $place->coordinate_notes,
+                'coordinate_source' => $place->coordinate_source, 'coordinates_verified' => $place->coordinates_verified_at?->toDateString(),
+                'hours' => $place->hours_source_notes, 'hours_verified' => $place->hours_verified_at?->toDateString(),
+                'duration' => $place->duration_source_notes, 'accessibility' => $place->accessibility_notes,
+                'provisional' => true, 'missing' => $codes,
+            ],
+        ];
+    }
+
+    private function defaultVisitMinutes(Attraction $place): int
+    {
+        $name = mb_strtolower((string) $place->category?->name.' '.$place->place_type.' '.$place->subcategory);
+        foreach ((array) config('travel.provisional_attractions.visit_minutes_by_category', []) as $keyword => $minutes) {
+            if ($keyword !== '' && str_contains($name, mb_strtolower($keyword))) {
+                return max(1, min(2880, (int) $minutes));
+            }
+        }
+
+        return max(1, min(2880, (int) config('travel.provisional_attractions.default_visit_minutes', 90)));
+    }
+
+    /**
+     * Daily assumed opening window in the same structure as PlanningSnapshotFactory::openingHours().
+     */
+    private function assumedHours(DateTimeImmutable $from, DateTimeImmutable $until): array
+    {
+        $assumed = config('travel.provisional_attractions.assumed_hours');
+        $zone = new DateTimeZone(in_array($assumed['timezone'] ?? '', timezone_identifiers_list(), true) ? $assumed['timezone'] : 'Asia/Kathmandu');
+        $date = new DateTimeImmutable($from->setTimezone($zone)->format('Y-m-d'), $zone);
+        $last = (new DateTimeImmutable('@'.($until->getTimestamp() - 1)))->setTimezone($zone)->format('Y-m-d');
+        $dates = [];
+        while ($date->format('Y-m-d') <= $last) {
+            $day = $date->format('Y-m-d');
+            $opens = new DateTimeImmutable($day.' '.$assumed['opens'], $zone);
+            $closes = new DateTimeImmutable($day.' '.$assumed['closes'], $zone);
+            $dates[$day] = $closes > $opens ? [[$opens->getTimestamp(), $closes->getTimestamp()]] : [];
+            $date = $date->modify('+1 day');
+        }
+
+        return ['timezone' => $zone->getName(), 'dates' => $dates];
     }
 
     private function point(string $label, string $latitude, string $longitude, ?string $destination = null): array

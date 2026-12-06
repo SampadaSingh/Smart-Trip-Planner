@@ -19,7 +19,7 @@
     </header>
     <form method="GET" action="{{ route('geographic.explore') }}" class="geographic-search" data-place-search>
         <div class="form-field"><label for="place-query">Destination or place name</label><input id="place-query" name="q" value="{{ request('q') }}" maxlength="120" placeholder="Search the local catalog" autocomplete="off" aria-controls="local-suggestions"><ul id="local-suggestions" data-suggestions class="local-suggestions" aria-label="Local search suggestions" hidden></ul></div>
-        <div class="form-field"><label for="destination-filter">Destination</label><select id="destination-filter" name="destination_id"><option value="">All destinations</option>@foreach($destinations as $destination)<option value="{{ $destination->id }}" @selected((string)request('destination_id') === (string)$destination->id)>{{ $destination->name }}</option>@endforeach</select></div>
+        <div class="form-field"><label for="destination-filter">Destination</label><x-destination-picker id="destination-filter" name="destination_id" :value="request('destination_id')" empty-label="All destinations" /></div>
         <div class="form-field"><label for="category-filter">Category</label><select id="category-filter" name="category_id"><option value="">All categories</option>@foreach($categories as $category)<option value="{{ $category->id }}" @selected((string)request('category_id') === (string)$category->id)>{{ $category->name }}</option>@endforeach</select></div>
         <button class="button button-primary" type="submit">Search places</button>
     </form>

@@ -1,6 +1,5 @@
 @php
     $selectedDestination = old('destination_ids.0');
-    $destinationName = $destinations->firstWhere('id', (int) $selectedDestination)?->name ?? '';
     $selectedTagIds = old('interest_tag_ids', array_keys($selectedInterests));
     $selectedModeIds = array_map('strval', old('transport_mode_ids', $selectedModes));
     $transportLabels = ['public-bus' => 'Bus', 'kathmandu-day-taxi' => 'Taxi', 'private-car' => 'Private car', 'motorcycle-scooter' => 'Bike / scooter', 'bicycle' => 'Bicycle', 'walking' => 'Walking'];
@@ -32,9 +31,9 @@
                 <div><p class="text-xs font-semibold uppercase tracking-widest text-sky">Step 01 / 03</p><h2 id="step-places-title" class="mt-1 text-2xl font-semibold text-brand-deep">Where are you going?</h2><p class="mt-2 text-sm text-muted">Search a destination and choose real locations for the route. Coordinates stay behind the scenes.</p></div>
                 <div class="form-field">
                     <label for="destination_search">Destination <span class="text-error" aria-label="required">*</span></label>
-                    <input id="destination_search" type="text" list="destination-options" data-destination-search value="{{ $destinationName }}" placeholder="Search Kathmandu, Pokhara…" autocomplete="off" required aria-describedby="destination-help" @if($errors->has('destination_ids')) aria-invalid="true" @endif>
-                    <datalist id="destination-options">@foreach($destinations as $destination)<option value="{{ $destination->name }}" data-id="{{ $destination->id }}"></option>@endforeach</datalist>
-                    <input type="hidden" name="destination_ids[]" data-destination-id value="{{ $selectedDestination }}">
+                    <x-destination-picker id="destination_search" name="destination_ids[]" :value="$selectedDestination" required data-destination-search
+                        describedby="destination-help" :invalid="$errors->has('destination_ids')"
+                        placeholder="Search Kathmandu, Pokhara, Ghandruk…" />
                     <p id="destination-help" class="text-xs text-muted">Choose a destination from the search suggestions.</p>
                     @error('destination_ids')<p class="text-sm text-error">{{ $message }}</p>@enderror
                 </div>

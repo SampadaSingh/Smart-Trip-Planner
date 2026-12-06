@@ -1,6 +1,3 @@
-@php
-    $allDestinations = $destinations ?? collect();
-@endphp
 <div class="profile-form-grid">
     @foreach(['name' => 'Destination name', 'canonical_name' => 'Canonical / official name', 'country_code' => 'Country code', 'province' => 'Province', 'district' => 'District', 'municipality' => 'Municipality', 'latitude' => 'Latitude', 'longitude' => 'Longitude', 'official_website' => 'Official website', 'authority_reference' => 'NTB / local authority ref', 'wikidata_id' => 'Wikidata ID (e.g. Q3037)', 'geonames_id' => 'GeoNames ID', 'verification_source' => 'Verification source', 'source_url' => 'Source URL', 'source_license' => 'Source license'] as $field => $label)
         <div class="form-field">
@@ -18,14 +15,7 @@
     </div>
     <div class="form-field">
         <label for="{{ $prefix }}-parent">Parent destination</label>
-        <select id="{{ $prefix }}-parent" name="parent_id">
-            <option value="">Top-level / none</option>
-            @foreach($allDestinations as $parentOption)
-                @if(!$destination || $parentOption->id !== $destination->id)
-                    <option value="{{ $parentOption->id }}" @selected((int) ($destination?->parent_id ?? 0) === $parentOption->id)>{{ $parentOption->name }} ({{ ucfirst(str_replace('_', ' ', $parentOption->destination_type)) }})</option>
-                @endif
-            @endforeach
-        </select>
+        <x-destination-picker id="{{ $prefix }}-parent" name="parent_id" :value="$destination?->parent_id" empty-label="Top-level / none" include-inactive :exclude="$destination?->id" />
     </div>
     <div class="form-field">
         <label for="{{ $prefix }}-status">Lifecycle state</label>

@@ -6,8 +6,8 @@ export function initializeGuidedTrip(root = document) {
     const back = form.querySelector('[data-trip-back]');
     const next = form.querySelector('[data-trip-next]');
     const submit = form.querySelector('[data-trip-submit]');
-    const destination = form.querySelector('[data-destination-search]');
-    const destinationId = form.querySelector('[data-destination-id]');
+    const destination = form.querySelector('[data-destination-search] [data-picker-text]');
+    const destinationId = form.querySelector('[data-destination-search] [data-picker-value]');
     const dates = [form.querySelector('[name="start_date"]'), form.querySelector('[name="end_date"]')];
     const restEnabled = form.querySelector('[data-rest-enabled]');
     const restSection = form.querySelector('[data-rest-section]');
@@ -67,9 +67,7 @@ export function initializeGuidedTrip(root = document) {
         return true;
     };
     const updateDestination = () => {
-        const match = [...form.querySelectorAll('#destination-options option')].find(option => option.value === destination.value);
-        destinationId.value = match?.dataset.id || '';
-        form.querySelector('[data-summary-destination]').textContent = match?.value || 'Choose a destination';
+        form.querySelector('[data-summary-destination]').textContent = destinationId.value ? destination.value : 'Choose a destination';
         destination.setCustomValidity('');
     };
     const updateDates = () => {
@@ -114,7 +112,7 @@ export function initializeGuidedTrip(root = document) {
         if (selected.size && !radios.some(radio => radio.checked)) radios.find(radio => !radio.disabled).checked = true;
     };
 
-    destination.addEventListener('input', updateDestination);
+    destinationId.addEventListener('change', updateDestination);
     dates.forEach(date => date.addEventListener('change', updateDates));
     restEnabled.addEventListener('change', updateRest);
     restDates.addEventListener('change', updateRest);

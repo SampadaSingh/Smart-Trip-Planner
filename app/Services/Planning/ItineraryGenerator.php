@@ -45,6 +45,9 @@ final class ItineraryGenerator
                     'message' => 'No suitable reviewed attraction is available in the bounded destination catalog. '.implode(' ', $summary['missing'])];
             }
         }
+        if (collect($input['attractions'])->contains(fn ($place) => ! $place['issues'] && ! empty($place['provisional']))) {
+            $diagnostics['assumptions'][] = 'Some attractions are provisional: they are not yet reviewed, so visit length, opening hours or entry fees may be typical estimates. Each affected stop says what was assumed.';
+        }
         foreach ($input['attractions'] as $id => $place) {
             $mandatory = $place['priority'] === 'must_visit';
             if ($place['issues']) {

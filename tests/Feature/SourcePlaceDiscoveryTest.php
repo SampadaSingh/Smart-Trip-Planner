@@ -105,7 +105,7 @@ class SourcePlaceDiscoveryTest extends TestCase
             $this->post(route('admin.geographic.categories.store'), ['name' => 'Parks', 'slug' => 'parks'])->assertForbidden();
         }
         $this->actingAs($this->admin())->get($index)->assertOk()->assertSee('Mountain Museum');
-        $this->get($show)->assertOk()->assertSee('Choose a destination')->assertSee('Choose an attraction category');
+        $this->get($show)->assertOk()->assertSee('name="destination_id" value="" data-picker-value', false)->assertSee('Choose an attraction category');
         $this->assertDatabaseCount('attractions', 0);
     }
 

@@ -22,7 +22,7 @@
         $mapConfig = [
             'tiles' => config('geographic.tiles'),
             'itinerary' => [
-                'days' => [['id' => 'trip', 'color' => '#167c68', 'stops' => $mapStops->values()]],
+                'days' => [['id' => 'trip', 'kind' => 'choices', 'color' => '#167c68', 'stops' => $mapStops->values()]],
                 'explore' => [],
                 'fallbackPoints' => $destinations->map(fn ($destination) => [$destination->latitude, $destination->longitude])->values(),
             ],
@@ -33,15 +33,15 @@
         <div>
             <a class="text-link" href="{{ route('traveler.trips.index') }}">My trips</a>
             <h1>{{ $trip->title }}</h1>
-            <p>{{ $destinations->pluck('name')->join(' → ') ?: 'Choose a destination' }}</p>
+            <p>{{ $trip->start_date->format('M j') }} – {{ $trip->end_date->format('M j, Y') }} · {{ $destinations->pluck('name')->join(' → ') ?: 'Choose a destination' }}</p>
         </div>
         <div class="trip-overview-actions">
             @can('update', $trip)
                 <a class="button button-outline button-small" href="{{ route('traveler.trips.edit', $trip) }}">Edit trip</a>
-                <a class="button button-primary button-small" href="{{ $exploreUrl }}">Explore places</a>
+                <a class="button {{ $activeItinerary ? 'button-outline' : 'button-primary' }} button-small" href="{{ $exploreUrl }}">Explore places</a>
             @endcan
             @if($activeItinerary)
-                <a class="button button-outline button-small" href="{{ route('traveler.itineraries.show', [$trip, $activeItinerary->id]) }}">Open active itinerary</a>
+                <a class="button button-primary button-small" href="{{ route('traveler.itineraries.show', [$trip, $activeItinerary->id]) }}">Open active itinerary</a>
             @endif
         </div>
     </header>
@@ -77,11 +77,9 @@
             <section id="trip-choices" class="trip-plan-section">
                 <div class="trip-plan-section-title">
                     <h2>Places to visit</h2>
-                    <span>{{ $mapStops->count() }} selected</span>
+                    <span class="trip-plan-kind">Saved choices · not scheduled</span>
                 </div>
-                @if($selection['stops'])
-                    <p class="field-hint">The map shows your saved stop order. Save your changes to update it.</p>
-                @endif
+                <p class="field-hint">{{ $mapStops->count() }} selected {{ Str::plural('stop', $mapStops->count()) }}. Outlined map pins follow the saved order; select a number to find it on the map. Times, travel and costs appear only after an itinerary is generated.</p>
                 <form method="POST" action="{{ route('traveler.trips.stops', $trip) }}" data-trip-editor class="mt-3">
                     @csrf
                     @method('PUT')
@@ -201,8 +199,9 @@
         </div>
 
         <div class="itinerary-map">
-            <div class="itinerary-map-header"><strong>Trip map</strong><span>Numbered pins follow the saved stop order</span></div>
+            <div class="itinerary-map-header"><strong>Saved choices map</strong><span>Outlined pins = saved order, not a schedule</span></div>
             <x-maps.interactive-map :config="$mapConfig" />
+            <p class="field-hint itinerary-map-note">No route lines are drawn for saved choices. Stops without coordinates stay in the list only.</p>
         </div>
     </div>
 @endsection

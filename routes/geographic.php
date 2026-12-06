@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\CatalogReferenceController;
 use App\Http\Controllers\Admin\GeographicAdminController;
 use App\Http\Controllers\Admin\GeographicGovernanceController;
 use App\Http\Controllers\Admin\SourcePlaceReviewController;
+use App\Http\Controllers\DestinationLookupController;
 use App\Http\Controllers\GeographicController;
 use App\Http\Controllers\OsmPlaceController;
 use Illuminate\Support\Facades\Route;
@@ -17,6 +18,7 @@ Route::prefix('api/osm/places')->name('api.osm.places.')->middleware('throttle:6
     Route::get('/{place}', [OsmPlaceController::class, 'show'])->whereNumber('place')->name('show');
 });
 
+Route::get('/api/destinations/lookup', DestinationLookupController::class)->name('api.destinations.lookup')->middleware('throttle:120,1');
 Route::get('/explore', [GeographicController::class, 'explore'])->name('geographic.explore')->middleware('throttle:60,1');
 Route::get('/source-places/{place}', [OsmPlaceController::class, 'page'])->whereNumber('place')->name('geographic.sources.show')->middleware('throttle:60,1');
 Route::get('/places/{attraction}', [GeographicController::class, 'show'])->name('geographic.places.show')->middleware('throttle:60,1');

@@ -19,10 +19,20 @@
                 default => 'Itinerary generation',
             } }}</h1>
             @if($version)
-                <p>Version {{ $version->version_number }} · {{ $timezone }}</p>
+                <p>{{ $trip->start_date?->format('M j') }} – {{ $trip->end_date?->format('M j, Y') }} · Version {{ $version->version_number }} · {{ $timezone }}</p>
             @endif
         </div>
-        <div class="flex flex-wrap items-center gap-4">
+        <div class="trip-overview-actions">
+            @can('update', $trip)
+                @if($version?->status === 'draft' && $run?->status === 'succeeded' && ! $stale)
+                    <form method="POST" action="{{ route('traveler.itineraries.activate', [$trip, $version->id]) }}">
+                        @csrf
+                        <input type="hidden" name="input_revision" value="{{ $trip->input_revision }}">
+                        <input type="hidden" name="expected_active" value="{{ $active }}">
+                        <button class="button button-primary button-small" type="submit">Activate itinerary</button>
+                    </form>
+                @endif
+            @endcan
             <a class="text-link" href="{{ route('traveler.trips.show', $trip) }}">Back to trip</a>
             @if($active && (int) $version?->id !== (int) $active)
                 <a class="text-link" href="{{ route('traveler.itineraries.show', [$trip, $active]) }}">Open active itinerary</a>
@@ -74,6 +84,7 @@
         </section>
     @endif
     @if($version)
+        @include('traveler.trips.itinerary-workspace')
         <section class="dashboard-section itinerary-estimate" id="itinerary-estimate">
             <h2>Trip estimate</h2>
             <p class="mt-2 text-lg font-semibold">{{ $version->currency }} {{ number_format((float) $version->total_estimated_cost, 2) }}</p>
@@ -87,18 +98,7 @@
                 </dl>
                 </details>
             @endif
-            @can('update', $trip)
-                @if($version->status === 'draft' && $run?->status === 'succeeded' && ! $stale)
-                    <form class="mt-4" method="POST" action="{{ route('traveler.itineraries.activate', [$trip, $version->id]) }}">
-                        @csrf
-                        <input type="hidden" name="input_revision" value="{{ $trip->input_revision }}">
-                        <input type="hidden" name="expected_active" value="{{ $active }}">
-                        <button class="button button-primary" type="submit">Activate itinerary</button>
-                    </form>
-                @endif
-            @endcan
         </section>
-        @include('traveler.trips.itinerary-workspace')
         @if($estimates->isNotEmpty())
             <details class="dashboard-section mt-6">
                 <summary class="cursor-pointer font-semibold">Itemized costs and sources</summary>

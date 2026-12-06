@@ -183,6 +183,8 @@ class TripDraftWorkflowTest extends TestCase
         $this->get(route('traveler.trips.show', $trip))->assertOk()
             ->assertSee('Trip setup is complete.')
             ->assertSee('Generate itinerary')
+            ->assertSee('Saved choices · not scheduled')->assertSee('Saved choices map')
+            ->assertSee('&quot;kind&quot;:&quot;choices&quot;', false)
             ->assertDontSee('27.7172453');
     }
 

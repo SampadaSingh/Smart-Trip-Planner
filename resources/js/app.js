@@ -4,8 +4,10 @@ import { initializeNavigation } from './navigation';
 import { initializePlannerWorkspace } from './planner-workspace';
 import { initializeTripLocations } from './trip-locations.js';
 import { initializeGuidedTrip } from './guided-trip.js';
+import { initializeDestinationPickers } from './destination-picker.js';
 
 initializeNavigation();
+initializeDestinationPickers();
 initializeTripEditors();
 initializeTripLocations();
 initializeGuidedTrip();

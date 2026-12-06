@@ -55,7 +55,11 @@ class GeographicAdminController extends Controller
         return view('admin.geographic.index', [
             'readinessById' => $places->getCollection()->mapWithKeys(fn ($place) => [$place->id => $readiness->check($place)]),
             'places' => $places,
-            'destinations' => Destination::with('parent')->orderBy('name')->get(),
+            // Thousands of OSM towns and villages: search and page instead of rendering every edit form.
+            'destinations' => Destination::with('parent')
+                ->when($request->filled('destination_q'), fn ($query) => $query->where('name', 'like', '%'.addcslashes((string) $request->input('destination_q'), '%_\\').'%'))
+                ->orderByRaw("CASE destination_type WHEN 'city' THEN 0 WHEN 'town' THEN 1 WHEN 'village' THEN 3 ELSE 2 END")
+                ->orderBy('name')->paginate(20, ['*'], 'destinations_page')->withQueryString(),
             'runs' => OsmImportRun::latest('id')->paginate(15, ['*'], 'imports_page')->withQueryString(),
             'categories' => config('geographic.categories', []),
             'governanceStats' => [
@@ -145,7 +149,6 @@ class GeographicAdminController extends Controller
             'exceptionRows' => $exceptions,
             'interestTags' => InterestTag::orderBy('name')->get(),
             'place' => $attraction,
-            'destinations' => Destination::orderBy('name')->get(),
             'categories' => AttractionCategory::orderBy('name')->get(),
         ]);
     }

@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Traveler;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Traveler\TripDraftRequest;
 use App\Http\Requests\Traveler\TripStopsRequest;
-use App\Models\Destination;
 use App\Models\GenerationRun;
 use App\Models\InterestTag;
 use App\Models\TransportMode;
@@ -116,7 +115,6 @@ class TripController extends Controller
 
         return [
             'trip' => $trip, 'days' => $days,
-            'destinations' => Destination::where('is_active', true)->orderBy('name')->get(),
             'interests' => InterestTag::where('is_active', true)->orderBy('name')->get(),
             'modes' => TransportMode::supported()->withExists(['rates as has_reviewed_rate' => fn ($query) => $query->where('is_active', true)->whereNotNull('verified_at')])->orderBy('name')->get(),
             'selectedDestinations' => $trip->exists ? ($trip->destinations->modelKeys() ?: array_filter([$trip->destination_id])) : [],

@@ -18,7 +18,7 @@
 .planner-breadcrumb strong { font-weight: 600; }
 .planner-live-label { font-size: 11px; color: #7b8882; gap: 7px; }
 .planner-live-label > span { width: 5px; height: 5px; border-radius: 50%; background: #70a58d; }
-.planner-account-button { color: #105b4d; background: #edf5f0; padding: 9px 12px; border-radius: 8px; font-size: 11px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.planner-account-button { color: #105b4d; background: #edf5f0; padding: 9px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .planner-account-button .planner-icon { width: 15px; height: 15px; }
 .planner-view-switch { display: none; }
 .planner-view-switch .planner-map-tab { display: none; }
@@ -168,7 +168,7 @@
     .planner-breadcrumb a { display: none; }
     .planner-breadcrumb > span { display: none; }
     .planner-breadcrumb::before { content: ''; width: 8px; height: 8px; background: #167c68; border-radius: 3px; }
-    .planner-account-button { font-size: 10px; padding: 8px 10px; }
+    .planner-account-button { font-size: 12px; padding: 8px 10px; }
     .planner-live-label { display: none; }
     .planner-view-switch { display: grid; grid-template-columns: repeat(3,1fr); grid-column: 1; grid-row: 2; border-bottom: 1px solid var(--planner-line); }
     .planner-view-switch button { display: flex; }
@@ -281,3 +281,29 @@
     .planner-place-copy h2 { font-size: 15px; }
     .planner-place-copy p, .planner-place-copy button { font-size: 12px; }
 }
+
+/* Readability floor shared with the trip and itinerary workspaces: no text below 12px, touch targets of 36px or more. */
+.planner-shell .planner-category-chips button { font-size: 12px; min-height: 36px; padding: 6px 11px; }
+.planner-shell .planner-result-badge, .planner-shell .planner-preview-badge { font-size: 11.5px; padding: 3px 7px; }
+.planner-shell .planner-search-status, .planner-shell .planner-discovery-note, .planner-shell .planner-route-footnote,
+.planner-shell .route-summary, .planner-shell .planner-nearby-options p, .planner-shell .planner-selected-place p,
+.planner-shell .planner-location-tools .field-hint, .planner-shell .planner-location-tools .text-link { font-size: 12px; line-height: 1.6; }
+.planner-shell .planner-place-copy .eyebrow, .planner-shell .planner-place-copy small, .planner-shell .planner-place-copy p { font-size: 12px; }
+.planner-shell .planner-place-copy figcaption { font-size: 11px; }
+.planner-shell .planner-place-copy button { font-size: 12.5px; min-height: 36px; }
+.planner-shell .planner-selected-place .text-link, .planner-shell .planner-selected-place .eyebrow { font-size: 12px; }
+.planner-shell .planner-route-stops li button { font-size: 12px; min-height: 36px; }
+.planner-shell .planner-route-stops li .route-drag-handle { min-width: 36px; min-height: 36px; }
+.planner-shell .planner-clear-button { font-size: 12px; min-height: 36px; }
+.planner-shell .planner-map-search > button, .planner-shell .planner-map-search summary { font-size: 12px; min-height: 40px; }
+.planner-shell .planner-view-switch button { font-size: 12.5px; min-height: 44px; }
+.planner-shell .planner-view-switch button [data-route-count] { font-size: 11px; padding: 1px 5px; }
+.planner-map-stage .map-toolbar .quiet-button { font-size: 12px; min-height: 36px; }
+.planner-map-stage .map-notice { font-size: 11.5px; }
+.planner-map-stage .map-attribution { font-size: 11px; }
+.planner-trip-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 8px 0 0; font-size: 12.5px; color: #5f7267; }
+.planner-trip-summary strong { color: #105b4d; font-weight: 650; }
+@media (max-width: 760px) { .planner-account-button { font-size: 12px; min-height: 36px; } }
+.planner-shell .planner-place-copy select { min-height: 36px; padding: 4px 8px; font-size: 13px; border: 1px solid #dfe7e2; border-radius: 6px; }
+.planner-shell .planner-trip-actions a, .planner-trip-summary a { display: inline-flex; align-items: center; min-height: 36px; }
+.planner-shell #nearby-radius { min-height: 36px; }
