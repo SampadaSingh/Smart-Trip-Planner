@@ -29,6 +29,7 @@ class MapCatalogPlaces extends Command
     protected $signature = 'catalog:map-places
         {--with-villages : Also turn named OSM villages into destinations (thousands of entries)}
         {--max-km=50 : Skip attractions farther than this from every destination}
+        {--cleanup : Archive duplicate and non-sightseeing imported attractions and re-score imported names}
         {--dry-run : Report counts without writing anything}';
 
     protected $description = 'Create destinations and provisional attractions from every suitable imported OSM place';
@@ -107,12 +108,29 @@ class MapCatalogPlaces extends Command
     /** Names that mark farms, fisheries or utilities that OSM tags as natural features. */
     private const NON_SIGHT_NAME = '/\b(fish|machha|machhapalan|farming|agricultur\w*|multipurpose|multiprupose|irrigation|canal|kulo|wetland|plan|drinking|tank|treatment)\b/i';
 
+    /** Organisations, clubs and offices that OSM sometimes tags as attractions or places of worship. */
+    private const ORGANISATION_NAME = '/\b(developers?|fellowship|mandali|mandhali|association|samiti|sangh|club|foundation|organi[sz]ation|ngo|society|committee|corner|enterprises?|consult\w*|udhyog|udyog|uthan|utthan|kendra|cent(er|re)|institute|academy|cooperative|sahakari)\b|उत्थान|समिति|संघ|केन्द्र/iu';
+
+    /** Words that make a name a real sight even when it also contains an organisation word ("Tharu Museum and Information Foundation"). */
+    private const SIGHT_WORD = '/\b(mandir|mandira|temple|than|thaan|monastery|gumba|gompa|bihar|vihar|stupa|chaitya|museum|planetarium|heritage|base ?camp|park|garden|meditation|vipassana|buddhist|durbar|palace|fort|lake|tal|cave|view ?point)\b/i';
+
+    /** Common deity names: "Shiva Mandir" exists in every town, so such names rank below distinctive ones. */
+    private const COMMON_TEMPLE_NAME = '/^(shree |shri |sri )?(shiva?|mahadev|ganesh|hanuman|krishna|radha ?krishna|ram|ram janaki|durga|nawa ?durga|nava ?durga|kali|kalika|saraswati|laxmi|lakshmi|laxmi narayan|bhagwati|bhagawati|devi|ban ?devi|pashupati|vishnu|narayan|bhimsen|bhairab|bhairav|sai|buddha|gaurishankar|gaurishanker)( panchayan| panchyam)? (mandir|madir|temple|than|thaan|mandira)$/i';
+
     private array $destinations = [];
 
     public function handle(PlaceNameNormalizer $names, NepalBoundaryValidator $boundary, GeographicCatalogService $catalog): int
     {
         $dryRun = (bool) $this->option('dry-run');
         $maxKm = max(1.0, (float) $this->option('max-km'));
+        if ($this->option('cleanup')) {
+            $this->cleanup($names, $dryRun);
+            if (! $dryRun) {
+                $catalog->invalidate();
+            }
+
+            return self::SUCCESS;
+        }
 
         $this->info('Step 1/2: destinations from OSM cities and towns'.($this->option('with-villages') ? ' and villages' : ''));
         $createdDestinations = $this->mapDestinations($names, $boundary, $dryRun);
@@ -133,12 +151,17 @@ class MapCatalogPlaces extends Command
         $stats = ['created' => 0, 'already_linked' => 0, 'unnamed_or_generic' => 0, 'not_a_sight' => 0, 'too_far' => 0, 'outside_nepal' => 0];
         $byCategory = [];
         $seenNames = [];
+        // Places already imported under another destination (e.g. before villages existed).
+        $nearbyNames = [];
+        foreach (Attraction::whereNotNull('normalized_name')->get(['normalized_name', 'latitude', 'longitude']) as $existing) {
+            $nearbyNames[$existing->normalized_name][] = [(float) $existing->latitude, (float) $existing->longitude];
+        }
         $now = now();
 
         Place::query()->whereIn('place_category_id', $categoryIds->keys())
             ->whereNull('merged_into_place_id')->where('is_stale', false)
             ->orderBy('id')
-            ->chunkById(2000, function ($chunk) use (&$stats, &$byCategory, &$seenNames, &$taken, $categoryIds, $categories, $tags, $names, $boundary, $maxKm, $dryRun, $now) {
+            ->chunkById(2000, function ($chunk) use (&$stats, &$byCategory, &$seenNames, &$taken, &$nearbyNames, $categoryIds, $categories, $tags, $names, $boundary, $maxKm, $dryRun, $now) {
                 $rows = [];
                 $tagRows = [];
                 foreach ($chunk as $place) {
@@ -179,6 +202,13 @@ class MapCatalogPlaces extends Command
 
                         continue;
                     }
+                    $normalized = $names->normalizeForComparison($label);
+                    if (collect($nearbyNames[$normalized] ?? [])->contains(fn ($c) => $this->km($c[0], $c[1], (float) $place->latitude, (float) $place->longitude) < 1.5)) {
+                        $stats['unnamed_or_generic']++;
+
+                        continue;
+                    }
+                    $nearbyNames[$normalized][] = [(float) $place->latitude, (float) $place->longitude];
                     $seenNames[$nameKey] = true;
                     $taken[$key] = true;
                     [$categorySlug, $minutes, $environment, $weights] = $rule;
@@ -230,7 +260,8 @@ class MapCatalogPlaces extends Command
                         'readiness_status' => 'imported',
                         'is_active' => true,
                         'is_stale' => false,
-                        'quality_score' => $this->quality($place, $osm),
+                        'quality_score' => $this->quality($place->osm_type, $osm, $wikidata, (bool) ($place->name_en || isset($osm['name:en']) || isset($osm['int_name'])),
+                            (bool) $place->website, filled($place->description), $label),
                         'confidence_score' => $wikidata ? 0.8 : 0.5,
                         'created_at' => $now,
                         'updated_at' => $now,
@@ -403,7 +434,7 @@ class MapCatalogPlaces extends Command
         $osm = $place->osm_tags ?? [];
         $name = (string) ($place->name_en ?: $place->name);
         $wiki = isset($osm['wikidata']) || isset($osm['wikipedia']) || filled($place->wikidata_id);
-        if (preg_match(self::NON_SIGHT_NAME, $name)) {
+        if (preg_match(self::NON_SIGHT_NAME, $name) || $this->isOrganisation($name.' '.$place->name)) {
             return false;
         }
 
@@ -417,17 +448,92 @@ class MapCatalogPlaces extends Command
     }
 
     /** 0–55, kept below reviewed attractions (typically 60+) so they always rank first. */
-    private function quality(Place $place, array $osm): float
+    private function quality(string $osmType, array $osm, ?string $wikidata, bool $english, bool $website, bool $description, string $label): float
     {
         $score = 25;
-        $score += (isset($osm['wikidata']) || isset($osm['wikipedia']) || $place->wikidata_id) ? 15 : 0;
+        $score += (isset($osm['wikidata']) || isset($osm['wikipedia']) || $wikidata) ? 15 : 0;
         $score += (isset($osm['heritage']) || ($osm['tourism'] ?? null) === 'attraction') ? 5 : 0;
-        $score += in_array($place->osm_type, ['way', 'relation'], true) ? 4 : 0;
-        $score += ($place->name_en || isset($osm['name:en']) || isset($osm['int_name'])) ? 3 : 0;
-        $score += $place->website ? 2 : 0;
-        $score += filled($place->description) ? 1 : 0;
+        $score += in_array($osmType, ['way', 'relation'], true) ? 4 : 0;
+        $score += $english ? 3 : 0;
+        $score += $website ? 2 : 0;
+        $score += $description ? 1 : 0;
+        // Untidy or generic names are usually minor local spots; keep them behind distinctive places.
+        $latin = preg_match('/[A-Za-z]/', $label) === 1;
+        $score -= $latin && $label === mb_strtolower($label) ? 10 : 0;
+        $score -= str_contains($label, ',') ? 6 : 0;
+        $score -= ! $latin ? 6 : 0;
+        $score -= preg_match(self::COMMON_TEMPLE_NAME, trim((string) preg_replace('/\s*\(.*\)\s*/u', ' ', $label))) ? 8 : 0;
 
-        return (float) min(55, $score);
+        return (float) max(5, min(55, $score));
+    }
+
+    private function isOrganisation(string $text): bool
+    {
+        return preg_match(self::ORGANISATION_NAME, $text) === 1 && preg_match(self::SIGHT_WORD, $text) !== 1;
+    }
+
+    private function cleanup(PlaceNameNormalizer $names, bool $dryRun): void
+    {
+        // Undo earlier automatic archiving that the current rules no longer support.
+        foreach (Attraction::where('stale_reason', 'Automatic cleanup: not a sightseeing place.')->get(['id', 'name', 'local_name']) as $attraction) {
+            if (! $this->isOrganisation($attraction->name.' '.$attraction->local_name) && ! preg_match(self::NON_SIGHT_NAME, $attraction->name) && ! $dryRun) {
+                DB::table('attractions')->where('id', $attraction->id)->update(['readiness_status' => 'imported', 'is_active' => true, 'stale_reason' => null, 'updated_at' => now()]);
+            }
+        }
+
+        $imported = fn () => Attraction::query()->where('source_provider', 'osm')->where('readiness_status', 'imported')
+            ->whereNull('merged_into_attraction_id');
+        $archived = $merged = $rescored = 0;
+
+        // 1. Organisations, offices and farms that slipped in as attractions.
+        foreach ($imported()->get(['id', 'name', 'local_name']) as $attraction) {
+            if ($this->isOrganisation($attraction->name.' '.$attraction->local_name) || preg_match(self::NON_SIGHT_NAME, $attraction->name)) {
+                $archived++;
+                if (! $dryRun) {
+                    DB::table('attractions')->where('id', $attraction->id)->update(['readiness_status' => 'archived', 'is_active' => false,
+                        'stale_reason' => 'Automatic cleanup: not a sightseeing place.', 'updated_at' => now()]);
+                }
+            }
+        }
+
+        // 2. The same place imported twice (same name within 1.5 km): keep the reviewed or best one.
+        $groups = Attraction::query()->where('is_active', true)->whereNull('merged_into_attraction_id')->whereNotNull('normalized_name')
+            ->get(['id', 'normalized_name', 'latitude', 'longitude', 'readiness_status', 'quality_score', 'source_provider'])
+            ->groupBy('normalized_name')->filter(fn ($group) => $group->count() > 1);
+        foreach ($groups as $group) {
+            $group = $group->sortBy(fn ($a) => [in_array($a->readiness_status, ['verified', 'published'], true) ? 0 : 1, -(float) $a->quality_score, $a->id])->values();
+            $kept = [];
+            foreach ($group as $attraction) {
+                $twin = collect($kept)->first(fn ($k) => $this->km((float) $k->latitude, (float) $k->longitude, (float) $attraction->latitude, (float) $attraction->longitude) < 1.5);
+                if ($twin === null || $attraction->readiness_status !== 'imported' || $attraction->source_provider !== 'osm') {
+                    $kept[] = $attraction;
+
+                    continue;
+                }
+                $merged++;
+                if (! $dryRun) {
+                    DB::table('attractions')->where('id', $attraction->id)->update(['merged_into_attraction_id' => $twin->id,
+                        'readiness_status' => 'archived', 'is_active' => false, 'stale_reason' => 'Automatic cleanup: duplicate of #'.$twin->id.'.', 'updated_at' => now()]);
+                }
+            }
+        }
+
+        // 3. Re-score imported names with the current rules.
+        foreach ($imported()->where('is_active', true)->get(['id', 'name', 'osm_type', 'osm_tags', 'wikidata_id', 'website', 'description', 'quality_score']) as $attraction) {
+            $osm = $attraction->osm_tags ?? [];
+            $score = $this->quality((string) $attraction->osm_type, $osm, $attraction->wikidata_id,
+                isset($osm['name:en']) || isset($osm['int_name']) || preg_match('/[A-Za-z]/', (string) ($osm['name'] ?? '')) === 1,
+                filled($attraction->website), filled($attraction->description), (string) $attraction->name);
+            if (abs($score - (float) $attraction->quality_score) > 0.001) {
+                $rescored++;
+                if (! $dryRun) {
+                    DB::table('attractions')->where('id', $attraction->id)->update(['quality_score' => $score]);
+                }
+            }
+        }
+
+        $this->table(['Cleanup', 'Attractions'], [['archived (not a sight)', $archived], ['merged duplicates', $merged], ['re-scored', $rescored]]);
+        $this->info($dryRun ? 'Dry run: nothing was written.' : 'Cleanup complete.');
     }
 
     private function nearest(float $lat, float $lng): array

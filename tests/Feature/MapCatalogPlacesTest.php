@@ -69,4 +69,29 @@ class MapCatalogPlacesTest extends TestCase
         $this->assertSame(2, Destination::count());
         $this->assertSame(2, Attraction::count());
     }
+
+    public function test_cleanup_archives_organisations_merges_duplicates_and_ranks_generic_names_lower(): void
+    {
+        $town = Destination::forceCreate(['name' => 'Tansen', 'slug' => 'tansen', 'destination_type' => 'town',
+            'country_code' => 'NP', 'is_active' => true, 'latitude' => 27.8663, 'longitude' => 83.5469]);
+        $category = AttractionCategory::create(['name' => 'Temples', 'slug' => 'temples-and-religious-sites', 'is_active' => true]);
+        $make = fn (string $name, float $lat, int $osmId) => Attraction::forceCreate(['destination_id' => $town->id, 'category_id' => $category->id,
+            'name' => $name, 'slug' => 'a-'.$osmId, 'place_type' => 'attraction', 'latitude' => $lat, 'longitude' => 83.547,
+            'osm_type' => 'node', 'osm_id' => $osmId, 'source_provider' => 'osm', 'data_source' => 'osm',
+            'readiness_status' => 'imported', 'verification_status' => 'unverified', 'is_active' => true, 'quality_score' => 30]);
+        $make('Rotary Club', 27.866, 1);
+        $make('Tharu Museum and Information Foundation', 27.867, 2);
+        $first = $make('Amar Narayan Temple', 27.868, 3);
+        $twin = $make('Amar Narayan Temple', 27.869, 4);
+        $generic = $make('Shiva Mandir', 27.870, 5);
+        $distinct = $make('Bhagwati Temple Palpa Durbar', 27.871, 6);
+
+        $this->artisan('catalog:map-places', ['--cleanup' => true])->assertSuccessful();
+
+        $this->assertSame('archived', Attraction::where('name', 'Rotary Club')->value('readiness_status'));
+        $this->assertSame('imported', Attraction::where('osm_id', 2)->value('readiness_status'));
+        $this->assertSame($first->id, (int) $twin->fresh()->merged_into_attraction_id);
+        $this->assertNull($first->fresh()->merged_into_attraction_id);
+        $this->assertLessThan((float) $distinct->fresh()->quality_score, (float) $generic->fresh()->quality_score);
+    }
 }

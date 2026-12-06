@@ -31,7 +31,8 @@ return [
     // These are actual dataset profiles, not labels for unsupported transport modes.
     'osrm' => ['profiles' => ['driving']],
     'max_route_points' => 10,
-    'max_matrix_points' => 20,
+    // OSRM's public table service accepts up to 100 coordinates; the scheduler handles up to 60 visits.
+    'max_matrix_points' => (int) env('GEOGRAPHIC_MAX_MATRIX_POINTS', 60),
     'max_geometry_points' => 20000,
     'max_radius_meters' => 25000,
     'max_bbox_area' => 1,

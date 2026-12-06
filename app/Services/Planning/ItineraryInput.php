@@ -182,7 +182,29 @@ final class ItineraryInput
                 }
             }
         }
-        $chosen = array_slice(array_values(array_unique(array_merge($chosen, $ranked))), 0, $slots);
+        // Offer each destination about as many places as its days can hold (plus a small reserve for
+        // repairs). Sending far more lets the day grouping drop well-ranked places purely by geography.
+        $perDay = match ($trip->travel_pace) { 'relaxed' => 3, 'packed' => 8, default => 5 };
+        $available = array_keys(array_filter($days, fn ($day) => ! $day['rest']));
+        $regions = array_keys($destinations);
+        $capacity = array_fill_keys($regions, 0);
+        foreach ($available as $index => $date) {
+            $capacity[$regions[intdiv($index * count($regions), count($available))]] += $perDay;
+        }
+        foreach ($attractions as $place) {
+            if (! $place['issues'] && isset($capacity[$place['destination']])) {
+                $capacity[$place['destination']]--;
+            }
+        }
+        $taken = array_count_values(array_map(fn ($id) => $automatic[$id]['destination'], $chosen));
+        foreach ($ranked as $id) {
+            $region = $automatic[$id]['destination'];
+            if (! in_array($id, $chosen, true) && ($taken[$region] ?? 0) < (int) ceil(max(0, $capacity[$region] ?? 0) * 1.2) + 2) {
+                $chosen[] = $id;
+                $taken[$region] = ($taken[$region] ?? 0) + 1;
+            }
+        }
+        $chosen = array_slice(array_values(array_unique($chosen)), 0, $slots);
         foreach ($chosen as $id) {
             $attractions[$id] = $automatic[$id];
             $place = $automatic[$id];

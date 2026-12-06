@@ -7,6 +7,7 @@ use App\Models\Trip;
 use App\Services\Planning\ItineraryInput;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\ItineraryFixture;
+use Tests\Support\PlanningCatalogFixture;
 use Tests\TestCase;
 
 class VillageDestinationPlanningTest extends TestCase
@@ -71,6 +72,22 @@ class VillageDestinationPlanningTest extends TestCase
         $moved = collect($input['attractions'])->firstWhere('id', $catalog['places'][1]->id);
         $this->assertNotNull($moved);
         $this->assertSame('region-'.$catalog['destination']->id, $moved['destination']);
+    }
+
+    public function test_candidate_pool_is_sized_to_what_the_trip_days_can_hold(): void
+    {
+        $catalog = ItineraryFixture::catalog();
+        foreach (range(1, 12) as $i) {
+            PlanningCatalogFixture::attraction('fixture-extra-'.$i)->forceFill(['latitude' => 27.70 + $i / 1000, 'longitude' => 85.30])->save();
+        }
+        $this->actingAs(ItineraryFixture::traveler());
+        // One relaxed day holds three visits; the pool adds 20% plus two alternatives for repairs and budget.
+        $this->post(route('traveler.trips.store'), ItineraryFixture::draft($catalog, ['travel_pace' => 'relaxed', 'budget_amount' => '50000.00']))
+            ->assertSessionHasNoErrors();
+
+        $input = app(ItineraryInput::class)->capture(Trip::latest('id')->firstOrFail());
+
+        $this->assertCount(6, $input['attractions']);
     }
 
     public function test_lookup_finds_villages_with_their_nearest_town_and_hides_inactive_from_travelers(): void
