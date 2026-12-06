@@ -131,6 +131,10 @@
 .planner-selected-place.has-selection p { font-size: 12px; line-height: 1.55; margin: 0; }
 .planner-selected-place.has-selection .button { justify-self: start; }
 .planner-selected-place.has-selection .button:disabled { opacity: .65; cursor: default; }
+.planner-detail-description { line-height:1.6; white-space:pre-line; }
+.planner-detail-more { min-width:0; }
+.planner-detail-more summary { width:max-content; max-width:100%; color:#105b4d; font-size:12px; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+.planner-detail-more p { margin-top:8px; white-space:pre-line; }
 .planner-detail-photo { width: 100%; max-height: 160px; object-fit: cover; border-radius: 8px; }
 .planner-detail-close { position: absolute; top: 8px; right: 9px; width: 30px; height: 30px; border-radius: 6px; color: #52685b; font-size: 23px; line-height: 1; }
 .planner-detail-close:hover, .planner-detail-close:focus-visible { background: #eaf5ef; }

@@ -1,6 +1,12 @@
 # Development progress and next steps
 
-Last updated: **2026-12-04 (Asia/Kathmandu)**.
+Last updated: **2026-12-06 (Asia/Kathmandu)**.
+
+## Wanderlog reference frontend pass (2026-12-06)
+
+Reviewed the 19 screenshots and notes in the supplied `Wanderlog Inspo.docx`. The current itinerary now presents a compact trip rail, a day agenda with ordered visits and travel between them, and a large map beside the agenda on desktop. Summary figures, day colors, saved arrival/departure times, visit length, route evidence and budget details come from the existing itinerary records. On narrow screens, day/map controls and horizontally scrolling trip sections preserve access to the same content. The trip overview has a concise fact strip and section links. Long Explore place descriptions have a short preview and native expandable full text. Existing save, reorder, optimize, add-place, map selection and activation paths remain in use. The reference's booking, AI, reviews and collaboration controls were not copied into the product.
+
+Changed `resources/views/layouts/workspace.blade.php`, `resources/views/traveler/trips/{show,generation-panel,itinerary,itinerary-workspace}.blade.php`, `resources/css/{itinerary,planner}.css`, `resources/js/maps/{itinerary-workspace,discovery}.js` and focused JavaScript tests. No schema, pricing, routing or generation algorithm changed. Verification: `ItineraryGenerationTest` **20 passed / 428 assertions**, `TripDraftWorkflowTest` **34 passed / 305 assertions**, **18 focused JavaScript tests**, Blade view cache, Vite build and `git diff --check` passed. A temporary static visual fixture using the built CSS showed no page-level horizontal overflow at 320, 390, 768 or 1440 CSS px; it was not a live authenticated itinerary or map-provider test. An authenticated saved itinerary and live map provider were not inspected in this pass. Per-place end-time input, optimization before/after comparison and full expense tracking still need separate functional work.
 
 ## Explore and Saved Choices panel cleanup (2026-12-04)
 

@@ -1,6 +1,7 @@
 @extends('layouts.traveler')
 
 @section('title', $version ? 'Itinerary · '.$trip->title : 'Itinerary generation · '.$trip->title)
+@section('main_class', $version ? 'itinerary-main' : '')
 
 @section('content')
     @php
@@ -8,7 +9,7 @@
         $stale = $run && $run->input_revision !== $trip->input_revision;
         $categories = ['entrance_fee' => 'Admission', 'local_transport' => 'Local transport', 'intercity_transport' => 'Intercity transport'];
     @endphp
-    <section class="workspace-welcome">
+    <section class="workspace-welcome itinerary-page-header">
         <div>
             <p class="eyebrow">{{ $trip->title }}</p>
             <h1>{{ match($version?->status) {
@@ -31,6 +32,14 @@
             @endif
         </div>
     </section>
+    @if($version)
+        <div class="itinerary-overview-stats" aria-label="Itinerary summary">
+            <div><span>Estimated total</span><strong>{{ $version->currency }} {{ number_format((float) $version->total_estimated_cost, 2) }}</strong></div>
+            <div><span>Planning days</span><strong>{{ $days->count() }}</strong></div>
+            <div><span>Scheduled visits</span><strong>{{ $days->sum(fn ($day) => collect($stops->get($day->id, []))->where('stop_type', 'attraction')->count()) }}</strong></div>
+            <div><span>Travel time</span><strong>{{ $version->total_travel_minutes }} min</strong></div>
+        </div>
+    @endif
     @if(session('status'))
         <p class="notice notice-success" role="status">{{ session('status') }}</p>
     @endif
@@ -65,7 +74,7 @@
         </section>
     @endif
     @if($version)
-        <section class="dashboard-section itinerary-estimate">
+        <section class="dashboard-section itinerary-estimate" id="itinerary-estimate">
             <h2>Trip estimate</h2>
             <p class="mt-2 text-lg font-semibold">{{ $version->currency }} {{ number_format((float) $version->total_estimated_cost, 2) }}</p>
             <p class="mt-2">{{ $version->total_distance_km }} km {{ ($run?->input_snapshot['mode']['profile'] ?? null) === null ? 'estimated' : 'by road' }} · {{ $version->total_travel_minutes }} min travel</p>

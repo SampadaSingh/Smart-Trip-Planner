@@ -62,6 +62,7 @@ test('day changes, card and marker selection, exploration focus and mobile contr
         intersection([{ isIntersecting: true, intersectionRatio: 1, target: cards[2] }]);
         assert.equal(cards[2].button.attributes['aria-pressed'], 'true');
         press(controls[1]); assert.equal(root.dataset.mobilePanel, 'map'); assert.equal(manager.map.invalidated, true);
+        press(tabs[0]); assert.equal(root.dataset.mobilePanel, 'day'); assert.equal(controls[0].attributes['aria-pressed'], 'true');
         press(controls[0]); assert.equal(root.dataset.mobilePanel, 'day');
         workspace.destroy();
     } finally { Object.assign(globalThis, original); }

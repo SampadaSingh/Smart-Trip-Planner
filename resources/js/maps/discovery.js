@@ -42,6 +42,16 @@ export function initializeDiscovery(root, manager) {
     const filters = () => Object.fromEntries(new FormData(search));
     const error = (target, exception) => { target.textContent = exception.message || 'Unable to load this information. Try again.'; };
 
+    function clearSelection() {
+        if (!selected) return;
+        selected = null;
+        details.hidden = true;
+        details.classList?.remove?.('has-selection');
+        manager.markers.select(null, false);
+        manager.map.closePopup?.();
+        for (const card of list.querySelectorAll('[data-place-card]')) card.classList.remove('is-selected');
+    }
+
     function select(place, reveal = true, focus = false) {
         place = displayPlace(place);
         selected = place;
@@ -56,7 +66,16 @@ export function initializeDiscovery(root, manager) {
             const image = document.createElement('img'); image.src = place.image_url; image.alt = place.name; image.loading = 'lazy'; image.className = 'planner-detail-photo'; details.append(image);
         }
         if (place.description) {
-            details.append(textElement('p', place.description));
+            if (place.description.length > 260) {
+                const preview = place.description.slice(0, 260).replace(/\s+\S*$/, '') || place.description.slice(0, 260);
+                details.append(textElement('p', `${preview}…`, 'planner-detail-description'));
+                const full = document.createElement('details'); full.className = 'planner-detail-more';
+                const toggle = textElement('summary', 'Read full description');
+                full.append(toggle, textElement('p', place.description));
+                details.append(full);
+            } else {
+                details.append(textElement('p', place.description, 'planner-detail-description'));
+            }
         } else if (place.fact_summary) {
             details.append(textElement('p', `Fact summary: ${place.fact_summary}`, 'field-hint'));
         }
@@ -77,7 +96,7 @@ export function initializeDiscovery(root, manager) {
             on(add, 'click', async () => { if (await addRoutePoint(place)) { add.textContent = trip ? 'Added to trip' : 'Stop added'; add.disabled = true; } }); details.append(add);
         }
         const close = textElement('button', '×', 'planner-detail-close'); close.type = 'button'; close.setAttribute('aria-label', 'Close place details');
-        on(close, 'click', () => { details.hidden = true; details.classList?.remove?.('has-selection'); manager.markers.select(null, false); selected = null; });
+        on(close, 'click', clearSelection);
         details.append(close);
         if (focus) details.focus?.();
         for (const card of list.querySelectorAll('[data-place-card]')) if (card.dataset.placeCard === placeKey(place)) card.scrollIntoView({ block: 'nearest', behavior: 'auto' });
@@ -358,6 +377,8 @@ export function initializeDiscovery(root, manager) {
         }
     });
     on(root, 'map:select', (event) => select(event.detail.place, false, event.detail.focus));
+    const onMapClick = () => clearSelection();
+    manager.map.on('click', onMapClick);
     on(root.querySelector('[data-search-bounds]'), 'click', () => searchBounds());
     on(root.querySelector('[data-catalog-switch]'), 'change', () => search.submit());
     async function searchNearby(page = 1) {
@@ -420,5 +441,5 @@ export function initializeDiscovery(root, manager) {
 
     renderRouteStops();
     if (trip) routeStatus.textContent = 'Loaded saved trip stops. Changes save immediately.';
-    return { destroy() { destroyed = true; listeners.abort(); clearTimeout(boundsTimer); clearTimeout(suggestionTimer); manager.map.off('moveend', onMove); Object.values(streams).forEach((stream) => stream.destroy()); } };
+    return { destroy() { destroyed = true; listeners.abort(); clearTimeout(boundsTimer); clearTimeout(suggestionTimer); manager.map.off('click', onMapClick); manager.map.off('moveend', onMove); Object.values(streams).forEach((stream) => stream.destroy()); } };
 }

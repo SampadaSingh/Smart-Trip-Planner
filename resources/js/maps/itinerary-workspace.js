@@ -30,7 +30,15 @@ export function initializeItineraryWorkspace(L, manager) {
         if (marker) { marker.openPopup(); map.panTo(marker.getLatLng()); }
         else manager.notify('This stop has no recorded map coordinates. Its schedule remains available in the list.');
     };
-    const fit = () => { if (layer.getBounds().isValid()) map.fitBounds(layer.getBounds(), { padding: [35, 35], maxZoom: 14 }); };
+    const fit = () => {
+        const bounds = layer.getBounds();
+        if (bounds.isValid()) {
+            map.fitBounds(bounds, { padding: [35, 35], maxZoom: 14 });
+            return;
+        }
+        const fallback = config.itinerary.fallbackPoints?.filter(point => point.every(value => value != null && value !== '' && Number.isFinite(Number(value))));
+        if (fallback?.length) map.fitBounds(fallback, { padding: [35, 35], maxZoom: 12 });
+    };
     const show = id => {
         if (context === id && render > 0) { fit(); return; }
         const currentRender = ++render;
@@ -95,14 +103,34 @@ export function initializeItineraryWorkspace(L, manager) {
             root.querySelectorAll('[data-itinerary-day="explore"] [data-itinerary-card]').forEach(card => observer.observe(card));
         }
     };
+    const isCompact = () => window.matchMedia('(max-width: 899px)').matches;
+    function showMobilePanel(panel) {
+        root.dataset.mobilePanel = panel;
+        root.querySelectorAll('[data-itinerary-panel]').forEach(control =>
+            control.setAttribute('aria-pressed', String(control.dataset.itineraryPanel === panel)));
+    }
+
     root.addEventListener('click', event => {
+        const sectionLink = event.target.closest?.('.trip-plan-rail a');
         const button = event.target.closest?.('button');
-        if (!button) return;
-        if (button.dataset.itineraryContext) show(button.dataset.itineraryContext);
-        if (button.dataset.itinerarySelect) select(button.dataset.itinerarySelect);
+        if (!button) {
+            if (sectionLink && isCompact()) showMobilePanel('day');
+            return;
+        }
+        if (button.dataset.itineraryContext) {
+            show(button.dataset.itineraryContext);
+            if (isCompact()) showMobilePanel('day');
+        }
+        if (button.dataset.itinerarySelect) {
+            if (root.classList?.contains('trip-plan-workspace') && isCompact()) {
+                showMobilePanel('map');
+                map.invalidateSize();
+                root.querySelector('[data-itinerary-panel="map"]')?.focus({ preventScroll: true });
+            }
+            select(button.dataset.itinerarySelect);
+        }
         if (button.dataset.itineraryPanel) {
-            root.dataset.mobilePanel = button.dataset.itineraryPanel;
-            root.querySelectorAll('[data-itinerary-panel]').forEach(control => control.setAttribute('aria-pressed', String(control === button)));
+            showMobilePanel(button.dataset.itineraryPanel);
             requestAnimationFrame(() => { map.invalidateSize(); fit(); });
         }
     }, { signal: owner.signal });

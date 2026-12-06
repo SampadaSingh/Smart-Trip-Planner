@@ -1,4 +1,4 @@
-<section class="dashboard-section mt-6">
+<section class="dashboard-section mt-6" id="trip-itinerary">
     <h2>Itinerary</h2>
     @if(! $itineraryStorageReady)
         <p class="field-hint mt-2">Itinerary storage is unavailable in this environment.</p>

@@ -29,7 +29,7 @@
         </header>
         @yield('workspace_navigation')
     </div>
-    <main class="site-container workspace-main" id="main-content" tabindex="-1">
+    <main class="site-container workspace-main @yield('main_class')" id="main-content" tabindex="-1">
         @yield('content')
     </main>
     <x-footer />

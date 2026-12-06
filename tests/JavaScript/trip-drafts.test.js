@@ -21,17 +21,48 @@ function workspace(run) {
     const stop = (id, name) => ({ id, attraction_id: id, name, record_type: 'attraction', latitude: 27.7, longitude: 85.3, is_selected: true, preference_type: 'preferred', readiness: { ready: true } });
     const selected = [stop(1, 'Museum'), stop(2, 'Garden')];
     const requests = [];
-    const manager = { config: { places: [], routeUrl: '/preview', trip: { stopsUrl: '/trip/stops', selection: { input_revision: 4, stops: selected }, routeType: 'return_to_start', start: { latitude: 27.71, longitude: 85.31 } } }, markers: { select() {} }, route: { clear() {}, show() {} }, map: { on() {}, off() {} } };
+    const mapListeners = new Map();
+    const markerSelections = [];
+    const manager = { config: { places: [], routeUrl: '/preview', trip: { stopsUrl: '/trip/stops', selection: { input_revision: 4, stops: selected }, routeType: 'return_to_start', start: { latitude: 27.71, longitude: 85.31 } } }, markers: { select(id) { markerSelections.push(id); } }, route: { clear() {}, show() {} }, map: { on(name, callback) { mapListeners.set(name, callback); }, off(name) { mapListeners.delete(name); } } };
     globalThis.document = { createElement: () => new ElementDouble(), querySelector: () => ({ content: 'fixture-csrf' }) };
     globalThis.FormData = class { get() { return 'driving'; } };
     let respond = () => ({ ok: true, json: async () => ({ input_revision: 5, stops: [...selected].reverse() }) });
     globalThis.fetch = async (url, options) => { requests.push({ url, ...options, payload: JSON.parse(options.body) }); return respond(); };
     const discovery = initializeDiscovery(root, manager);
-    return Promise.resolve().then(() => run({ root, selectors, manager, requests, selected, respond: (callback) => { respond = callback; } })).finally(() => {
+    return Promise.resolve().then(() => run({ root, selectors, manager, mapListeners, markerSelections, requests, selected, respond: (callback) => { respond = callback; } })).finally(() => {
         discovery.destroy();
         for (const [key, value] of Object.entries(originals)) { if (value === undefined) delete globalThis[key]; else globalThis[key] = value; }
     });
 }
+
+test('a map background click dismisses place details and another marker opens its own details', () => workspace(async ({ root, selectors, mapListeners, markerSelections }) => {
+    const detail = selectors.get('[data-selected-detail]');
+    const first = { id: 10, record_type: 'attraction', name: 'First place', latitude: 27.7, longitude: 85.3 };
+    const second = { id: 11, record_type: 'attraction', name: 'Second place', latitude: 27.8, longitude: 85.4 };
+
+    root.listeners.get('map:select')({ detail: { place: first } });
+    assert.equal(detail.hidden, false);
+    assert.equal(detail.children[1].textContent, 'First place');
+
+    mapListeners.get('click')();
+    assert.equal(detail.hidden, true);
+    assert.equal(markerSelections.at(-1), null);
+
+    root.listeners.get('map:select')({ detail: { place: second } });
+    assert.equal(detail.hidden, false);
+    assert.equal(detail.children[1].textContent, 'Second place');
+}));
+
+test('long place descriptions offer a short preview and an expandable full description', () => workspace(async ({ root, selectors }) => {
+    const description = 'A reviewed description of the place and its setting. '.repeat(8);
+    root.listeners.get('map:select')({ detail: { place: { id: 12, record_type: 'attraction', name: 'Place', latitude: 27.7, longitude: 85.3, description } } });
+    const children = selectors.get('[data-selected-detail]').children;
+    const preview = children.find((child) => child.className === 'planner-detail-description');
+    const more = children.find((child) => child.className === 'planner-detail-more');
+    assert.ok(preview.textContent.length < description.length);
+    assert.equal(more.children[0].textContent, 'Read full description');
+    assert.equal(more.children[1].textContent, description);
+}));
 
 test('moving a persisted stop submits the expected revision and keeps boundary arrows disabled after saving', () => workspace(async ({ selectors, requests }) => {
     const list = selectors.get('[data-route-stops]');
