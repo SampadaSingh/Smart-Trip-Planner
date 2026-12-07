@@ -59,6 +59,24 @@ test('replacing and clearing route layers removes stale geometry and fits the su
     assert.deepEqual(removed, created); assert.equal(fitted.length, 2);
 });
 
+test('connected route renderer draws one road line for every attraction leg', () => {
+    const removed = []; const fitted = []; const created = [];
+    const map = { removeLayer: (layer) => removed.push(layer), fitBounds: (bounds) => fitted.push(bounds) };
+    const L = {
+        polyline: (points) => { const line = { points, addTo: () => line, getBounds: () => points }; created.push(line); return line; },
+        featureGroup: (layers) => ({ getBounds: () => layers.flatMap((layer) => layer.points) }),
+    };
+    const renderer = createRouteRenderer(L, map);
+    const segment = (from, to) => ({ geometry: { type: 'LineString', coordinates: [[from[1], from[0]], [to[1], to[0]]] } });
+    renderer.showSegments([segment([27.7, 85.3], [27.71, 85.31]), segment([27.71, 85.31], [27.72, 85.32])], [
+        { latitude: 27.7, longitude: 85.3 }, { latitude: 27.71, longitude: 85.31 }, { latitude: 27.72, longitude: 85.32 },
+    ]);
+    assert.equal(created.length, 2);
+    assert.equal(fitted.length, 1);
+    renderer.clear();
+    assert.equal(removed.length, 2);
+});
+
 test('a selected place stays in a truncated marker set without exceeding the marker budget', () => {
     const rows = Array.from({length:250},(_,id)=>({id,latitude:27.7,longitude:85.3}));
     const selected = {id:999,latitude:27.71,longitude:85.31};

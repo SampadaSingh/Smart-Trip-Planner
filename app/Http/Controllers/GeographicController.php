@@ -20,6 +20,8 @@ use App\Services\Geographic\GeographicCatalogService;
 use App\Services\Geographic\NearbyPlacesService;
 use App\Services\Geographic\PlaceNameNormalizer;
 use App\Services\Geographic\PlaceSearchService;
+use App\Services\Geographic\RouteOptimizationService;
+use App\Services\Geographic\RoutePreviewService;
 use App\Services\Geographic\RoutingService;
 use App\Services\Planning\OpeningHoursService;
 use App\Services\Planning\PlanningReadinessService;
@@ -148,6 +150,16 @@ class GeographicController extends Controller
     public function matrix(RoutingRequest $request, DistanceMatrixService $service): JsonResponse
     {
         return response()->json(['data' => $service->matrix($request->validated('points'), $request->validated('profile'))]);
+    }
+
+    public function segments(RoutingRequest $request, RoutePreviewService $service): JsonResponse
+    {
+        return response()->json(['data' => $service->segments($request->validated('points'), $request->validated('profile'))]);
+    }
+
+    public function optimizeRoute(RoutingRequest $request, RouteOptimizationService $service): JsonResponse
+    {
+        return response()->json(['data' => $service->optimize($request->validated('points'), $request->validated('profile'))]);
     }
 
     public function save(Attraction $attraction, Request $request)

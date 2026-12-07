@@ -13,6 +13,10 @@ class RoutingService implements RoutingProviderInterface
     /** $provider 'osrm_foot' uses the walking router; its path segment is still named 'driving'. */
     public function route(array $coordinates, string $profile = 'driving', string $provider = 'osrm'): array
     {
+        if ($profile === 'walking') {
+            $provider = 'osrm_foot';
+            $profile = 'driving';
+        }
         $coordinates = $this->coordinates($coordinates, (int) config('geographic.max_route_points', 10));
         $this->validateProfile($profile);
         if (! in_array($provider, ['osrm', 'osrm_foot'], true)) {
@@ -20,7 +24,7 @@ class RoutingService implements RoutingProviderInterface
         }
 
         $result = $this->client->request($provider, '/route/v1/'.rawurlencode($profile).'/'.$this->coordinatePath($coordinates), [
-            'overview' => 'full', 'geometries' => 'geojson', 'steps' => 'false', 'alternatives' => 'false',
+            'overview' => 'full', 'geometries' => 'geojson', 'steps' => 'true', 'alternatives' => 'false',
         ], function (array $data) use ($coordinates, $profile, $provider): array {
             $this->checkCode($data);
             $route = $data['routes'][0] ?? null;
@@ -44,7 +48,21 @@ class RoutingService implements RoutingProviderInterface
                 if (! is_array($leg) || ! $this->metric($leg['distance'] ?? null) || ! $this->metric($leg['duration'] ?? null)) {
                     throw new GeographicException('The route provider returned invalid route legs.');
                 }
-                $normalizedLegs[] = ['distance_meters' => (float) $leg['distance'], 'duration_seconds' => (float) $leg['duration']];
+                $legCoordinates = [];
+                foreach (($leg['steps'] ?? []) as $step) {
+                    $stepGeometry = $step['geometry'] ?? null;
+                    if (($stepGeometry['type'] ?? null) !== 'LineString' || ! is_array($stepGeometry['coordinates'] ?? null)) {
+                        continue;
+                    }
+                    foreach ($stepGeometry['coordinates'] as $coordinate) {
+                        $this->validateGeoJsonPoint($coordinate);
+                        if ($legCoordinates === [] || $legCoordinates[array_key_last($legCoordinates)] !== $coordinate) {
+                            $legCoordinates[] = $coordinate;
+                        }
+                    }
+                }
+                $normalizedLegs[] = ['distance_meters' => (float) $leg['distance'], 'duration_seconds' => (float) $leg['duration'],
+                    'geometry' => count($legCoordinates) >= 2 ? ['type' => 'LineString', 'coordinates' => $legCoordinates] : null];
             }
             $waypoints = $data['waypoints'] ?? null;
             if (! is_array($waypoints) || count($waypoints) !== count($coordinates)) {

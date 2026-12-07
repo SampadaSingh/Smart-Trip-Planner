@@ -20,6 +20,7 @@ export function initializeDiscovery(root, manager) {
     const details = root.querySelector('[data-selected-detail]');
     const suggestions = root.querySelector('[data-suggestions]');
     const routeStops = root.querySelector('[data-route-stops]');
+    const routeLegs = root.querySelector('[data-route-legs]');
     const routeStatus = root.querySelector('[data-route-status]');
     let places = new Map((manager.config.places || []).map((row) => { const place = displayPlace(row); return [placeKey(place), place]; }));
     let selected = null;
@@ -42,6 +43,43 @@ export function initializeDiscovery(root, manager) {
     const fitPlaces = () => { suppressBoundsUntil = Date.now() + 1000; clearTimeout(boundsTimer); manager.fit(); };
     const filters = () => Object.fromEntries(new FormData(search));
     const error = (target, exception) => { target.textContent = exception.message || 'Unable to load this information. Try again.'; };
+    const pointLabel = (point, index) => `${index + 1}. ${point.name}`;
+
+    function renderRouteLegs(segments = []) {
+        if (!routeLegs) return;
+        routeLegs.replaceChildren();
+        segments.forEach((segment, index) => {
+            const from = routePoints[index]; const to = routePoints[index + 1];
+            const item = textElement('li', `${pointLabel(from, index)} → ${pointLabel(to, index + 1)} · ${(segment.distance_meters / 1000).toFixed(2)} km · ${Math.max(1, Math.round(segment.duration_seconds / 60))} min`, 'route-leg-item');
+            routeLegs.append(item);
+        });
+    }
+
+    function routePayload(form) {
+        return { points: routePoints.map(({ latitude, longitude, id }) => ({ latitude, longitude, ...(id === undefined ? {} : { id }) })), profile: new FormData(form).get('profile') };
+    }
+
+    async function showConnectedRoute(form, prefix = 'Connected route') {
+        const previewPoints = [...routePoints];
+        const resolved = (point) => point?.latitude !== null && point?.longitude !== null && Number.isFinite(Number(point?.latitude)) && Number.isFinite(Number(point?.longitude));
+        if (previewPoints.length > (manager.config.maxRoutePoints || 10)) { routeStatus.textContent = 'The road preview supports at most 10 selected stops. Your saved stops are preserved.'; return false; }
+        if (previewPoints.some((point) => !resolved(point))) { routeStatus.textContent = 'Some stops have unresolved coordinates. Review the trip before previewing.'; return false; }
+        if (previewPoints.length < 2) { routeStatus.textContent = 'Add at least two stops to preview their road route.'; return false; }
+        routeStatus.textContent = 'Calculating each attraction-to-attraction road leg…';
+        manager.route.clear(); renderRouteLegs();
+        try {
+            const result = await streams.route.get(manager.config.routeSegmentsUrl || manager.config.routeUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }, body: JSON.stringify(routePayload(form)) });
+            if (!result) return false;
+            if (result.data.segments) {
+                manager.route.showSegments(result.data.segments, previewPoints);
+                renderRouteLegs(result.data.segments);
+            } else {
+                manager.route.show(result.data.geometry, previewPoints, result.data.waypoints);
+            }
+            routeStatus.textContent = `${prefix}: ${(result.data.distance_meters / 1000).toFixed(2)} km by road · approximately ${Math.round(result.data.duration_seconds / 60)} minutes. Each leg is connected and listed below.`;
+            return true;
+        } catch (exception) { error(routeStatus, exception); return false; }
+    }
 
     function clearSelection() {
         if (!selected) return;
@@ -225,6 +263,7 @@ export function initializeDiscovery(root, manager) {
             tripChoices = result.stops;
             routePoints = tripChoices.filter((stop) => stop.is_selected).map(routePoint);
             manager.route.clear(); streams.route.destroy(); renderRouteStops();
+            if (selected) select(selected, false);
             routeStatus.textContent = 'Attraction preferences saved. Open the trip and generate a new proposal to validate scheduling, road travel and costs.';
             return true;
         } catch (exception) {
@@ -425,18 +464,26 @@ export function initializeDiscovery(root, manager) {
         routePoints = []; streams.route.destroy(); manager.route.clear(); renderRouteStops(); routeStatus.textContent = 'Select an origin and destination to begin.'; });
     on(root.querySelector('[data-route-form]'), 'submit', async (event) => {
         event.preventDefault();
-        const previewPoints = [...routePoints];
-        const resolved = (point) => point?.latitude !== null && point?.longitude !== null && Number.isFinite(Number(point?.latitude)) && Number.isFinite(Number(point?.longitude));
-        if (previewPoints.length > (manager.config.maxRoutePoints || 10)) { routeStatus.textContent = 'The road preview supports at most 10 selected stops. Your saved stops are preserved.'; return; }
-        if (previewPoints.some((point) => !resolved(point))) { routeStatus.textContent = 'Some stops have unresolved coordinates. Review the trip before previewing.'; return; }
-        if (previewPoints.length < 2) { routeStatus.textContent = 'Add at least two stops to preview their road route.'; return; }
-        routeStatus.textContent = 'Calculating supported road route…';
-        manager.route.clear();
+        await showConnectedRoute(event.currentTarget);
+    });
+    on(root.querySelector('[data-route-optimize]'), 'click', async () => {
+        const form = root.querySelector('[data-route-form]');
+        if (!form || routePoints.length < 3) { routeStatus.textContent = 'Add an origin, destination and at least one attraction stop before optimizing.'; return; }
+        routeStatus.textContent = 'Finding a shorter and faster attraction order…';
         try {
-            const result = await streams.route.get(manager.config.routeUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }, body: JSON.stringify({ points: previewPoints.map(({ latitude, longitude, id }) => ({ latitude, longitude, ...(id === undefined ? {} : { id }) })), profile: new FormData(event.currentTarget).get('profile') }) });
+            const result = await streams.route.get(manager.config.routeOptimizeUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }, body: JSON.stringify(routePayload(form)) });
             if (!result) return;
-            manager.route.show(result.data.geometry, previewPoints, result.data.waypoints);
-            routeStatus.textContent = `Stops 1→${previewPoints.length}: ${(result.data.distance_meters / 1000).toFixed(2)} km by road · approximately ${Math.round(result.data.duration_seconds / 60)} minutes. Source: ${result.data.provider}, ${result.data.profile}. Retrieved ${result.data.retrieved_at}. No live traffic estimate.`;
+            const byId = new Map(routePoints.map((point, index) => [String(point.id ?? `point:${index}`), point]));
+            const ordered = result.data.order.map((id) => byId.get(String(id))).filter(Boolean);
+            if (ordered.length !== routePoints.length) throw new Error('The optimized route returned an incomplete attraction order.');
+            if (trip) {
+                const selectedById = new Map(tripChoices.filter((stop) => stop.is_selected).map((stop) => [String(placeKey(stop)), stop]));
+                await saveChoices([...ordered.map((point) => selectedById.get(String(point.id))).filter(Boolean), ...tripChoices.filter((stop) => !stop.is_selected)]);
+            } else {
+                routePoints = ordered;
+                renderRouteStops();
+            }
+            await showConnectedRoute(form, 'Route optimized');
         } catch (exception) { error(routeStatus, exception); }
     });
 

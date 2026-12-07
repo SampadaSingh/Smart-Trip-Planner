@@ -86,6 +86,23 @@ test('a stale save preserves the visible stops and blocks further writes until r
     assert.equal(requests.length, 1);
 }));
 
+test('removing a saved attraction makes its open Explore card available to add again', () => workspace(async ({ root, selectors, selected, respond, requests }) => {
+    const detail = selectors.get('[data-selected-detail]');
+    root.listeners.get('map:select')({ detail: { place: selected[0] } });
+    assert.equal(detail.children.find((child) => child.textContent === 'Added to trip').disabled, true);
+    respond(() => ({ ok: true, json: async () => ({ input_revision: 5, stops: [selected[1]] }) }));
+
+    await selectors.get('[data-route-stops]').children[0].children.find((child) => child.textContent === 'Remove').listeners.get('click')();
+
+    const add = detail.children.find((child) => child.textContent === 'Add stop to trip');
+    assert.equal(add.disabled, false);
+    assert.equal(detail.children.some((child) => child.textContent === 'Added to trip'), false);
+    respond(() => ({ ok: true, json: async () => ({ input_revision: 6, stops: selected }) }));
+    await add.listeners.get('click')();
+    assert.deepEqual(requests.at(-1).payload.stops.map((stop) => stop.attraction_id), [2, 1]);
+    assert.equal(detail.children.find((child) => child.textContent === 'Added to trip').disabled, true);
+}));
+
 test('road previews follow only numbered selected stops even for a return trip', () => workspace(async ({ selectors, requests, respond }) => {
     respond(() => ({ ok: true, json: async () => ({ data: { geometry: {}, distance_meters: 1000, duration_seconds: 600, provider: 'fixture', profile: 'driving', retrieved_at: 'fixture' } }) }));
     await selectors.get('[data-route-form]').listeners.get('submit')({ preventDefault() {}, currentTarget: {} });

@@ -36,6 +36,8 @@ Route::middleware(['auth', 'auth.session', 'role:traveler,admin', 'throttle:10,1
     Route::get('/api/geocode/reverse', [GeographicController::class, 'reverse'])->name('api.geocode.reverse');
     Route::post('/api/routes/calculate', [GeographicController::class, 'route'])->name('api.routes.calculate');
     Route::post('/api/routes/matrix', [GeographicController::class, 'matrix'])->name('api.routes.matrix');
+    Route::post('/api/routes/segments', [GeographicController::class, 'segments'])->name('api.routes.segments');
+    Route::post('/api/routes/optimize', [GeographicController::class, 'optimizeRoute'])->name('api.routes.optimize');
 });
 
 Route::middleware(['auth', 'auth.session', 'role:traveler'])->group(function () {
