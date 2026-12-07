@@ -39,6 +39,7 @@
             <p>{{ $trip->start_date->format('M j') }} – {{ $trip->end_date->format('M j, Y') }} · {{ $destinations->pluck('name')->join(' → ') ?: 'Choose a destination' }}</p>
         </div>
         <div class="trip-overview-actions">
+            <a class="button button-outline button-small" href="{{ route('traveler.expenses.show', $trip) }}">Expenses &amp; budget</a>
             @can('update', $trip)
                 <a class="button button-outline button-small" href="{{ route('traveler.trips.edit', $trip) }}">Edit trip</a>
                 <a class="button {{ $activeItinerary ? 'button-outline' : 'button-primary' }} button-small" href="{{ $exploreUrl }}">Explore places</a>

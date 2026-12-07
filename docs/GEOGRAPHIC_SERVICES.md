@@ -32,7 +32,7 @@ An `osm_node` coordinate represents the mapped OSM point, not a verified entranc
 `config/geographic.php` owns provider URLs, identification, timeouts, retries, cache TTLs, workload ceilings, category matching, actual OSRM profiles and tile configuration. `.env.example` provides:
 
 ```dotenv
-GEOGRAPHIC_USER_AGENT=SmartItineraryPlanner/1.0
+GEOGRAPHIC_USER_AGENT=SmartTripPlanner/1.0
 GEOGRAPHIC_CONTACT=
 OVERPASS_URL=https://overpass-api.de/api/interpreter
 NOMINATIM_URL=https://nominatim.openstreetmap.org

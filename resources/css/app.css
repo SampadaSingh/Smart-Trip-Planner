@@ -4,6 +4,7 @@
 @import "./itinerary.css";
 @import "./workspace.css";
 @import "./treks.css";
+@import "./expenses.css";
 
 @source "../views/**/*.blade.php";
 @source "../js/**/*.js";

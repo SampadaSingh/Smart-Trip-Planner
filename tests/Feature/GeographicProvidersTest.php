@@ -28,7 +28,7 @@ class GeographicProvidersTest extends TestCase
         $this->assertSame(27.7, $first[0]['latitude']);
         Http::assertSentCount(1);
         Http::assertSent(fn (Request $request) => $request['countrycodes'] === 'np' && $request['format'] === 'jsonv2'
-            && str_contains($request->header('User-Agent')[0], 'SmartItineraryPlanner/1.0'));
+            && str_contains($request->header('User-Agent')[0], 'SmartTripPlanner/1.0'));
     }
 
     public function test_reverse_geocoding_and_public_service_budget_are_shared_between_service_instances(): void

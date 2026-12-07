@@ -1,5 +1,5 @@
 @extends('layouts.marketing')
-@section('title', 'Explore places | Smart Itinerary Planner')
+@section('title', 'Explore places | Smart Trip Planner')
 @section('content')
 @php
     $canRoute = auth()->check() && auth()->user()->is_active;

@@ -5,7 +5,7 @@
         <a @class(['workspace-nav-link', 'is-current' => request()->routeIs('treks.*')]) href="{{ route('treks.index') }}" @if(request()->routeIs('treks.*')) aria-current="page" @endif>Treks</a>
         <a @class(['workspace-nav-link', 'is-current' => request()->routeIs('traveler.trips.*', 'traveler.itineraries.*')]) href="{{ route('traveler.trips.index') }}" @if(request()->routeIs('traveler.trips.*', 'traveler.itineraries.*')) aria-current="page" @endif>My Trips</a>
         <a @class(['workspace-nav-link','is-current'=>request()->routeIs('traveler.saved-places.*')]) href="{{ route('traveler.saved-places.index') }}" @if(request()->routeIs('traveler.saved-places.*')) aria-current="page" @endif>Saved Places</a>
-        <span class="workspace-nav-link is-unavailable" aria-disabled="true" title="Coming soon">Expenses</span>
+        <a @class(['workspace-nav-link', 'is-current' => request()->routeIs('traveler.expenses.*')]) href="{{ route('traveler.expenses.index') }}" @if(request()->routeIs('traveler.expenses.*')) aria-current="page" @endif>Expenses</a>
         <a @class(['workspace-nav-link', 'is-current' => request()->routeIs('traveler.profile*')]) href="{{ route('traveler.profile') }}" @if(request()->routeIs('traveler.profile*')) aria-current="page" @endif>Profile</a>
         <a @class(['workspace-nav-link', 'is-current' => request()->routeIs('account.password.*')]) href="{{ route('account.password.edit') }}" @if(request()->routeIs('account.password.*')) aria-current="page" @endif>Account security</a>
     </div>

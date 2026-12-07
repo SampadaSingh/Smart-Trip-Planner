@@ -164,7 +164,7 @@ Validate at 320, 375, 390, 430, 768, 1024, 1280, 1440, and 1920 CSS pixels when 
 
 ```mermaid
 flowchart LR
-    T[Traveler] -->|Preferences, trip constraints, edits, progress, acceptance| S((Smart Itinerary Planner))
+    T[Traveler] -->|Preferences, trip constraints, edits, progress, acceptance| S((Smart Trip Planner))
     S -->|Rankings, proposed plans, routes, costs, explanations, exports| T
     A[Administrator] -->|Curated places, hours, rates, graph and stages| S
     S -->|Validation, data-quality and usage reports| A

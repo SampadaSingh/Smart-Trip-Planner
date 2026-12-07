@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'user_agent' => env('GEOGRAPHIC_USER_AGENT', 'SmartItineraryPlanner/1.0'),
+    'user_agent' => env('GEOGRAPHIC_USER_AGENT', 'SmartTripPlanner/1.0'),
     'contact' => env('GEOGRAPHIC_CONTACT'),
     'timeout' => 20,
     'connect_timeout' => 5,

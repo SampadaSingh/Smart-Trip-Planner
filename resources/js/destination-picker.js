@@ -68,9 +68,18 @@ async function search(root) {
     try {
         const response = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal: controller.signal });
         if (!response.ok) throw new Error(`Lookup failed (${response.status})`);
-        render(root, (await response.json()).data || []);
+        const result = await response.json();
+        if (!controller.signal.aborted && text.value.trim() === term) render(root, result.data || []);
     } catch (error) {
-        if (error.name !== 'AbortError') render(root, []);
+        if (error.name !== 'AbortError' && !controller.signal.aborted) {
+            const { list } = parts(root);
+            list.replaceChildren();
+            const message = document.createElement('li');
+            message.className = 'px-3 py-2 text-sm text-error';
+            message.textContent = 'Destinations could not be loaded. Please try again.';
+            list.append(message); list.hidden = false;
+            text.setAttribute('aria-expanded', 'true');
+        }
     }
 }
 
@@ -93,6 +102,8 @@ export function initializeDestinationPickers() {
         const root = event.target.closest?.('[data-destination-picker]');
         if (!root || !event.target.matches('[data-picker-text]')) return;
         const { text, value } = parts(root);
+        controllers.get(root)?.abort();
+        close(root);
         text.setCustomValidity('');
         // Typing invalidates the previous choice until a suggestion is picked again.
         if (value.value) { value.value = ''; value.dispatchEvent(new Event('change', { bubbles: true })); }

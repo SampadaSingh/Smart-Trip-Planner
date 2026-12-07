@@ -1,5 +1,5 @@
 @extends(auth()->check() ? (auth()->user()->hasRole('admin') ? 'layouts.admin' : 'layouts.traveler') : 'layouts.marketing')
-@section('title', $route->name.' | Smart Itinerary Planner')
+@section('title', $route->name.' | Smart Trip Planner')
 @section('content')
 <article @class(['treks-page trek-detail-page', 'site-container geographic-page' => !auth()->check()])>
     <a class="text-link" href="{{ route('treks.index') }}">← All treks &amp; hikes</a>

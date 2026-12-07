@@ -28,6 +28,7 @@ class MapCatalogPlaces extends Command
 {
     protected $signature = 'catalog:map-places
         {--with-villages : Also turn named OSM villages into destinations (thousands of entries)}
+        {--destinations-only : Map destinations without changing the attraction catalog}
         {--max-km=50 : Skip attractions farther than this from every destination}
         {--cleanup : Archive duplicate and non-sightseeing imported attractions and re-score imported names}
         {--dry-run : Report counts without writing anything}';
@@ -134,6 +135,13 @@ class MapCatalogPlaces extends Command
 
         $this->info('Step 1/2: destinations from OSM cities and towns'.($this->option('with-villages') ? ' and villages' : ''));
         $createdDestinations = $this->mapDestinations($names, $boundary, $dryRun);
+        if ($this->option('destinations-only')) {
+            if (! $dryRun) {
+                $catalog->invalidate();
+            }
+
+            return self::SUCCESS;
+        }
 
         $this->info('Step 2/2: attractions from sightseeing places');
         $categories = $dryRun ? collect() : $this->ensureCategories();

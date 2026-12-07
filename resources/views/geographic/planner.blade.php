@@ -1,5 +1,5 @@
 @extends('layouts.planner')
-@section('title', 'Explore Nepal | Smart Itinerary Planner')
+@section('title', 'Explore Nepal | Smart Trip Planner')
 @section('content')
 @php
     $canRoute = auth()->check() && auth()->user()->is_active;
@@ -22,7 +22,7 @@
 @endphp
 <div class="planner-shell planner-discovery-first" data-discovery data-planner-workspace data-view="{{ request('view') === 'route' || request()->has('profile') ? 'route' : 'explore' }}">
     <nav class="planner-rail" aria-label="Workspace navigation">
-        <a class="planner-logo" href="{{ route('landing') }}" aria-label="Smart Itinerary Planner home" title="Home"><x-planner-icon name="mountain" /></a>
+        <a class="planner-logo" href="{{ route('landing') }}" aria-label="Smart Trip Planner home" title="Home"><x-planner-icon name="mountain" /></a>
         <div class="planner-rail-links">
             <button type="button" data-planner-view="explore" class="planner-rail-link" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'false' : 'true' }}" aria-label="Explore places" title="Explore places"><x-planner-icon name="search" /></button>
             <button type="button" data-planner-view="route" class="planner-rail-link" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'true' : 'false' }}" aria-label="Places — saved choices" title="Places — saved choices"><x-planner-icon name="pin" /></button>
@@ -31,7 +31,7 @@
         <a class="planner-avatar" href="{{ $canRoute ? route('dashboard') : route('login') }}" aria-label="{{ $canRoute ? 'Your account' : 'Sign in' }}" title="{{ $canRoute ? auth()->user()->name : 'Sign in' }}">{{ $canRoute ? mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) : 'S' }}</a>
     </nav>
     <header class="planner-topbar">
-        <div class="planner-breadcrumb"><a href="{{ route('landing') }}">Smart Itinerary</a><span aria-hidden="true">/</span><strong>Explore Nepal</strong></div>
+        <div class="planner-breadcrumb"><a href="{{ route('landing') }}">Smart Trip</a><span aria-hidden="true">/</span><strong>Explore Nepal</strong></div>
         <div class="planner-top-actions"><span class="planner-live-label"><span></span>Your next adventure starts here</span><a class="planner-account-button" href="{{ $canRoute ? route('dashboard') : route('login') }}">{{ $canRoute ? 'My workspace' : 'Sign in to plan' }}<x-planner-icon name="arrow" /></a></div>
     </header>
     <nav class="planner-view-switch" aria-label="Workspace panels">

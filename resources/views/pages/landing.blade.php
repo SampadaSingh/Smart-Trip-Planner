@@ -1,6 +1,6 @@
 @extends('layouts.marketing')
 
-@section('title', 'Smart Itinerary Planner | Plan a better trip')
+@section('title', 'Smart Trip Planner | Plan a better trip')
 @section('meta_description', 'Create thoughtful Nepal itineraries with personalized place suggestions, practical scheduling, supported routes, and clear budget estimates.')
 
 @section('content')
@@ -51,7 +51,7 @@
                     <h2 class="display-heading">Travel planning is more than choosing places.</h2>
                 </div>
                 <div class="min-w-0 lg:col-span-5">
-                    <p class="section-lead">Smart Itinerary Planner helps connect what you want to see with the time you have, the way you like to travel, and what you expect to spend.</p>
+                    <p class="section-lead">Smart Trip Planner helps connect what you want to see with the time you have, the way you like to travel, and what you expect to spend.</p>
                 </div>
             </div>
             <div class="feature-row">
@@ -224,7 +224,7 @@
             </div>
             <div class="faq-list">
                 <details>
-                    <summary>Does Smart Itinerary Planner book travel or accommodation?</summary>
+                    <summary>Does Smart Trip Planner book travel or accommodation?</summary>
                     <p>No. It helps organize a trip and estimate costs. You arrange and pay for transport, accommodation, tickets, permits, and other services independently.</p>
                 </details>
                 <details>

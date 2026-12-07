@@ -1,5 +1,5 @@
 @extends('layouts.marketing')
-@section('title', $place->name.' | Smart Itinerary Planner')
+@section('title', $place->name.' | Smart Trip Planner')
 @section('content')
 <article class="site-container geographic-page">
     <a class="text-link" href="{{ route('geographic.explore', ['catalog' => 'attractions', 'destination_id' => $place->destination_id]) }}">← Explore {{ $place->destination?->name }}</a>

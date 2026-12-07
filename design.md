@@ -1,4 +1,4 @@
-# Smart Itinerary Planner
+# Smart Trip Planner
 ## Complete Product, Functional, Algorithm, Database, UI/UX and Implementation Specification
 
 **Document version:** 2.1  
@@ -13,7 +13,7 @@
 
 # 0. How to use this document
 
-This is the master implementation specification for Smart Itinerary Planner. It combines the project proposal's academic scope with the updated product requirements, user experience, page inventory, algorithms, data model, architecture, implementation plan and testing criteria.
+This is the master implementation specification for Smart Trip Planner. It combines the project proposal's academic scope with the updated product requirements, user experience, page inventory, algorithms, data model, architecture, implementation plan and testing criteria.
 
 Use it as the source of truth when:
 - Designing screens in Google Stitch.
@@ -27,7 +27,7 @@ If a feature is not described as a core or supporting feature here, do not silen
 
 ## 0.1 Important scope statement
 
-**Smart Itinerary Planner is not a booking, reservation or payment platform.**
+**Smart Trip Planner is not a booking, reservation or payment platform.**
 
 It does not sell travel packages or process payments. It does not book hotels, flights, buses, taxis, guides, entrance tickets or trekking permits. It does not confirm availability or make reservations on behalf of travelers.
 
@@ -47,9 +47,9 @@ All costs are estimates, not quotations or confirmed prices. Users arrange and p
 
 # 1. Product vision and definition
 
-Smart Itinerary Planner is a responsive web application that helps travelers plan multi-day trips by combining preference-based attraction selection, route optimization, day-and-time scheduling, budget estimation and itinerary replanning.
+Smart Trip Planner is a responsive web application that helps travelers plan multi-day trips by combining preference-based attraction selection, route optimization, day-and-time scheduling, budget estimation and itinerary replanning.
 
-Ordinary travel discovery platforms often show destinations, attractions, reviews or maps. Smart Itinerary Planner focuses on the planning problem: deciding which places are suitable, which order to visit them in, how much time to allocate, how to distribute them across travel dates and how to adjust the remaining plan when a delay or disruption occurs.
+Ordinary travel discovery platforms often show destinations, attractions, reviews or maps. Smart Trip Planner focuses on the planning problem: deciding which places are suitable, which order to visit them in, how much time to allocate, how to distribute them across travel dates and how to adjust the remaining plan when a delay or disruption occurs.
 
 The system must support two related but distinct planning experiences:
 
@@ -75,7 +75,7 @@ A traveler should be able to:
 
 ## 1.2 What the system is specifically designed to do
 
-The Smart Itinerary Planner solves one central problem: **turning a traveler's requirements into an organized, practical multi-day itinerary, then adjusting the remaining itinerary when the trip does not go exactly as planned.** It is not simply a directory of tourist places or a map viewer. Its main responsibility is to bring attraction selection, visiting order, travel calculations, time scheduling and expense estimation together in one planning workflow.
+The Smart Trip Planner solves one central problem: **turning a traveler's requirements into an organized, practical multi-day itinerary, then adjusting the remaining itinerary when the trip does not go exactly as planned.** It is not simply a directory of tourist places or a map viewer. Its main responsibility is to bring attraction selection, visiting order, travel calculations, time scheduling and expense estimation together in one planning workflow.
 
 ### A. Information the traveler provides
 
@@ -2827,7 +2827,7 @@ The project is ready for final evaluation when:
 
 Use this concise description consistently in the project report and defense:
 
-**Smart Itinerary Planner is a responsive web-based system that generates personalized multi-day travel itineraries by ranking attractions according to user preferences, optimizing the visiting sequence, scheduling activities within available dates and hours, and estimating trip expenses. The system uses the Weighted Scoring Algorithm and TSP with the 2-opt heuristic as its two primary algorithms. Supporting procedures include Dijkstra's shortest path on a curated travel graph, constraint-based scheduling, cost estimation and dynamic replanning. It supports city travel and selected hiking/trekking itineraries, with manual trip-progress updates and no mandatory live GPS. The system is an itinerary planning and estimation platform, not a booking or payment service.**
+**Smart Trip Planner is a responsive web-based system that generates personalized multi-day travel itineraries by ranking attractions according to user preferences, optimizing the visiting sequence, scheduling activities within available dates and hours, and estimating trip expenses. The system uses the Weighted Scoring Algorithm and TSP with the 2-opt heuristic as its two primary algorithms. Supporting procedures include Dijkstra's shortest path on a curated travel graph, constraint-based scheduling, cost estimation and dynamic replanning. It supports city travel and selected hiking/trekking itineraries, with manual trip-progress updates and no mandatory live GPS. The system is an itinerary planning and estimation platform, not a booking or payment service.**
 
 ## 22.1 Explain the algorithms in defense
 
@@ -2852,7 +2852,7 @@ Use this concise description consistently in the project report and defense:
 
 # 23. Final product definition
 
-The final Smart Itinerary Planner is a responsive, web-based itinerary planning and optimization system for travelers planning city visits, intercity journeys, hiking and selected trekking trips in Nepal.
+The final Smart Trip Planner is a responsive, web-based itinerary planning and optimization system for travelers planning city visits, intercity journeys, hiking and selected trekking trips in Nepal.
 
 Its two primary algorithms are:
 

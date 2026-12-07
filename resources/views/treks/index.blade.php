@@ -1,5 +1,5 @@
 @extends(auth()->check() ? (auth()->user()->hasRole('admin') ? 'layouts.admin' : 'layouts.traveler') : 'layouts.marketing')
-@section('title', 'Treks and hikes in Nepal | Smart Itinerary Planner')
+@section('title', 'Treks and hikes in Nepal | Smart Trip Planner')
 @section('content')
 <article @class(['treks-page', 'site-container geographic-page' => !auth()->check()])>
     <header class="workspace-welcome">

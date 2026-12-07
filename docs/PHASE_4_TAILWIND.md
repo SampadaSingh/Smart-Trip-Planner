@@ -14,7 +14,7 @@ The stylesheet imports Tailwind with source(none) and explicitly registers Blade
 
 - One CSS-first theme defines the existing primary/deep greens, sky/yellow accents, pale surfaces, text/borders and Inter font. Reusable component styles use Tailwind @apply for buttons, forms, notices, navigation, cards, previews and workspace sections.
 - Bootstrap rows/columns/spacing/nav/collapse/alert hooks are replaced by responsive Tailwind grid/flex utilities and shared styles. No Bootstrap CSS/JS import, dependency or data-bs-* hook remains.
-- A shared brand component consistently displays Smart Itinerary Planner. A shared workspace layout supplies the authenticated header, logout, main region and footer for both roles; each retains its own navigation.
+- A shared brand component consistently displays Smart Trip Planner. A shared workspace layout supplies the authenticated header, logout, main region and footer for both roles; each retains its own navigation.
 - Public, traveler and administrator navigation use progressive enhancement: links are visible without JS, then mobile menus collapse when JS initializes. Desktop menus remain visible from the 64rem breakpoint.
 - Menu controls expose aria-controls/aria-expanded and clear labels. Click, Escape, outside click and selected-link closing are implemented. Escape restores focus to the toggle; shrinking to mobile also returns focus if it was in the now-hidden panel.
 - Current-page indicators follow the actual route; Profile and Account security no longer incorrectly mark Dashboard current. Unimplemented modules remain marked coming soon.

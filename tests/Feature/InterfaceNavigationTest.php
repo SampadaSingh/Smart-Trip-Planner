@@ -23,7 +23,7 @@ class InterfaceNavigationTest extends TestCase
         $this->assertSame(1, $dom->query('//button[@aria-controls="primaryNavigation"][@aria-expanded="false"][@hidden]')->length);
         $this->assertSame(1, $dom->query('//*[@id="primaryNavigation"][not(@hidden)]')->length);
         $this->assertSame(0, $dom->query('//*[@data-bs-toggle]')->length);
-        $response->assertSee('Smart Itinerary Planner')->assertDontSee('Smart Travel Planner');
+        $response->assertSee('Smart Trip Planner')->assertDontSee('Smart Travel Planner');
     }
 
     public function test_traveler_navigation_marks_the_actual_profile_and_security_pages_current(): void

@@ -70,6 +70,22 @@ class MapCatalogPlacesTest extends TestCase
         $this->assertSame(2, Attraction::count());
     }
 
+    public function test_destinations_only_import_makes_osm_villages_selectable_without_promoting_attractions(): void
+    {
+        Destination::forceCreate(['name' => 'Pokhara', 'slug' => 'pokhara', 'destination_type' => 'city',
+            'country_code' => 'NP', 'is_active' => true, 'latitude' => 28.2096, 'longitude' => 83.9856]);
+        $this->place('villages', 'Ghandruk', 'village', 28.376865, 83.807793);
+        $this->place('religious', 'Village Temple', 'temple', 28.377, 83.808);
+
+        $this->artisan('catalog:map-places', ['--with-villages' => true, '--destinations-only' => true])->assertSuccessful();
+
+        $this->getJson(route('api.destinations.lookup', ['q' => 'Ghandruk']))->assertOk()
+            ->assertJsonPath('data.0.name', 'Ghandruk')->assertJsonPath('data.0.label', 'Ghandruk · Village near Pokhara');
+        $this->assertSame(0, Attraction::count());
+        $this->artisan('catalog:map-places', ['--with-villages' => true, '--destinations-only' => true])->assertSuccessful();
+        $this->assertSame(2, Destination::count());
+    }
+
     public function test_cleanup_archives_organisations_merges_duplicates_and_ranks_generic_names_lower(): void
     {
         $town = Destination::forceCreate(['name' => 'Tansen', 'slug' => 'tansen', 'destination_type' => 'town',
