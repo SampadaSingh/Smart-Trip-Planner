@@ -8,7 +8,9 @@ use App\Http\Requests\Traveler\TripStopsRequest;
 use App\Models\GenerationRun;
 use App\Models\InterestTag;
 use App\Models\TransportMode;
+use App\Models\TrekkingRoute;
 use App\Models\Trip;
+use App\Services\Planning\TrekPlanner;
 use App\Services\TripDraftService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -51,7 +53,7 @@ class TripController extends Controller
     public function show(Request $request, Trip $trip, TripDraftService $service)
     {
         Gate::authorize('view', $trip);
-        $trip->load(['destinations', 'primaryDestination', 'interests', 'transportModes']);
+        $trip->load(['destinations', 'primaryDestination', 'interests', 'transportModes', 'trekkingRoute.stages']);
         $selection = $service->selection($trip);
         if ($request->expectsJson()) {
             return response()->json($selection);
@@ -61,33 +63,46 @@ class TripController extends Controller
         $days = DB::table('trip_day_availabilities')->where('trip_id', $trip->id)->orderBy('date')->get();
 
         $setupIssues = [];
-        if ($trip->destinations->isEmpty() && $trip->primaryDestination === null) {
-            $setupIssues[] = 'Choose a destination.';
-        }
-        if ($trip->start_latitude === null || $trip->start_longitude === null) {
-            $setupIssues[] = 'Search and select a starting location.';
-        }
-        if ($trip->route_type !== 'return_to_start' && filled($trip->end_location_text)
-            && ($trip->end_latitude === null || $trip->end_longitude === null)) {
-            $setupIssues[] = 'Search and select the named end location, or leave it blank.';
-        }
-        if ($trip->budget_amount === null) {
-            $setupIssues[] = 'Enter a total trip budget.';
-        }
-        $planningMode = $trip->transportModes->firstWhere('id', $trip->primary_transport_mode_id)
-            ?? ($trip->transportModes->count() === 1 ? $trip->transportModes->first() : null);
-        if (! $planningMode?->isSupported()) {
-            $setupIssues[] = 'Choose a supported transport mode for itinerary planning.';
-        }
-        if (! in_array($trip->trip_type, ['city', 'intercity'], true)) {
-            $setupIssues[] = 'Choose a city or intercity trip for road itinerary generation.';
-        }
-        if ($trip->start_date->diffInDays($trip->end_date) >= 14) {
-            $setupIssues[] = 'Shorten the trip to 14 calendar days or fewer for generation.';
-        }
-        $planningDays = (int) $trip->start_date->diffInDays($trip->end_date) + 1 - $days->where('is_rest_day', true)->count();
-        if ($planningDays < max(1, $trip->destinations->count())) {
-            $setupIssues[] = 'Allow at least one planning day per destination.';
+        if ($trip->isTrekking()) {
+            $route = $trip->trekkingRoute;
+            $available = (int) $trip->start_date->diffInDays($trip->end_date) + 1 - $days->where('is_rest_day', true)->count();
+            if ($route === null || ! $route->is_active) {
+                $setupIssues[] = 'Choose a trekking or hiking route in trip settings.';
+            } elseif ($available < $route->dayCount()) {
+                $setupIssues[] = "{$route->name} takes {$route->dayCount()} days; extend the trip or remove rest days.";
+            }
+            if ($trip->start_date->diffInDays($trip->end_date) >= TrekPlanner::MAX_DAYS) {
+                $setupIssues[] = 'Shorten the trip to '.TrekPlanner::MAX_DAYS.' calendar days or fewer for a trek plan.';
+            }
+        } else {
+            if ($trip->destinations->isEmpty() && $trip->primaryDestination === null) {
+                $setupIssues[] = 'Choose a destination.';
+            }
+            if ($trip->start_latitude === null || $trip->start_longitude === null) {
+                $setupIssues[] = 'Search and select a starting location.';
+            }
+            if ($trip->route_type !== 'return_to_start' && filled($trip->end_location_text)
+                && ($trip->end_latitude === null || $trip->end_longitude === null)) {
+                $setupIssues[] = 'Search and select the named end location, or leave it blank.';
+            }
+            if ($trip->budget_amount === null) {
+                $setupIssues[] = 'Enter a total trip budget.';
+            }
+            $planningMode = $trip->transportModes->firstWhere('id', $trip->primary_transport_mode_id)
+                ?? ($trip->transportModes->count() === 1 ? $trip->transportModes->first() : null);
+            if (! $planningMode?->isSupported()) {
+                $setupIssues[] = 'Choose a supported transport mode for itinerary planning.';
+            }
+            if (! in_array($trip->trip_type, ['city', 'intercity'], true)) {
+                $setupIssues[] = 'Choose a city or intercity trip for road itinerary generation.';
+            }
+            if ($trip->start_date->diffInDays($trip->end_date) >= 14) {
+                $setupIssues[] = 'Shorten the trip to 14 calendar days or fewer for generation.';
+            }
+            $planningDays = (int) $trip->start_date->diffInDays($trip->end_date) + 1 - $days->where('is_rest_day', true)->count();
+            if ($planningDays < max(1, $trip->destinations->count())) {
+                $setupIssues[] = 'Allow at least one planning day per destination.';
+            }
         }
 
         return view('traveler.trips.show', compact('trip', 'selection', 'itineraryStorageReady', 'setupIssues') + [
@@ -116,6 +131,7 @@ class TripController extends Controller
         return [
             'trip' => $trip, 'days' => $days,
             'interests' => InterestTag::where('is_active', true)->orderBy('name')->get(),
+            'trekRoutes' => TrekkingRoute::where('is_active', true)->orderBy('route_type')->orderBy('name')->get(['id', 'name', 'route_type', 'typical_days']),
             'modes' => TransportMode::supported()->withExists(['rates as has_reviewed_rate' => fn ($query) => $query->where('is_active', true)->whereNotNull('verified_at')])->orderBy('name')->get(),
             'selectedDestinations' => $trip->exists ? ($trip->destinations->modelKeys() ?: array_filter([$trip->destination_id])) : [],
         ];

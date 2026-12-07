@@ -19,10 +19,15 @@ final class ItineraryInput
     /** Selected village destinations ('region-{id}' => true) for the trip being captured. */
     private array $villages = [];
 
-    public function __construct(private PlanningSnapshotFactory $factory, private PlanningReadinessService $readiness) {}
+    public function __construct(private PlanningSnapshotFactory $factory, private PlanningReadinessService $readiness, private TrekPlanner $treks) {}
 
     public function capture(Trip $trip, array $includeAttractionIds = []): array
     {
+        if ($trip->isTrekking()) {
+            $this->require($includeAttractionIds === [], 'Trek plans follow their route stages and cannot be edited visit by visit.');
+
+            return $this->treks->capture($trip);
+        }
         $this->villages = [];
         [$trip, $overrides, $preference, $rates, $officialFares] = DB::transaction(function () use ($trip) {
             $trip = $trip->fresh(['destinations', 'primaryDestination', 'interests', 'transportModes',

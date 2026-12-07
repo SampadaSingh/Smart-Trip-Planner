@@ -62,7 +62,10 @@ class TripDraftService
         if ($data['route_type'] === 'return_to_start') {
             $data['end_latitude'] = $data['end_longitude'] = $data['end_location_text'] = null;
         }
-        $trip->fill(Arr::only($data, ['title', 'trip_type', 'start_date', 'end_date', 'timezone', 'traveler_count',
+        if (array_key_exists('trip_type', $data)) {
+            $data['trekking_route_id'] = in_array($data['trip_type'], ['hiking', 'trekking'], true) ? ($data['trekking_route_id'] ?? null) : null;
+        }
+        $trip->fill(Arr::only($data, ['title', 'trip_type', 'trekking_route_id', 'start_date', 'end_date', 'timezone', 'traveler_count',
             'budget_amount', 'budget_currency', 'budget_flexibility', 'travel_pace', 'route_type', 'daily_start_time', 'daily_end_time',
             'traveler_type',
             'start_location_text', 'end_location_text', 'start_latitude', 'start_longitude', 'end_latitude', 'end_longitude']));

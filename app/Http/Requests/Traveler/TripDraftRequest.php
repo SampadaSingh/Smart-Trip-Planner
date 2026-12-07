@@ -63,6 +63,8 @@ class TripDraftRequest extends FormRequest
             'guided_create' => $this->route('trip') ? ['prohibited'] : ['sometimes', 'boolean'],
             'title' => ['required', 'string', 'max:180'],
             'trip_type' => ['required', Rule::in(['city', 'intercity', 'hiking', 'trekking'])],
+            'trekking_route_id' => [Rule::requiredIf(in_array($this->input('trip_type'), ['hiking', 'trekking'], true)), 'nullable', 'integer',
+                Rule::exists('trekking_routes', 'id')->where('is_active', true)],
             'start_date' => ['required', 'date_format:Y-m-d'],
             'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'timezone' => ['required', 'timezone:all'],

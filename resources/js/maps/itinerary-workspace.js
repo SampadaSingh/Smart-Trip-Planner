@@ -3,7 +3,7 @@ import { createItineraryRoadLoader } from './itinerary-roads.js';
 import { initializeItineraryEditor } from './itinerary-editor.js';
 
 export function visibleRoadGeometry(route) {
-    if (route.status !== 'available' || route.provider !== 'osrm' || !Number.isFinite(Number(route.distance)) || route.distance === null || Number(route.distance) < 0 || Number(route.distance) > 1000) return null;
+    if (route.status !== 'available' || !['osrm', 'osrm_foot'].includes(route.provider) || !Number.isFinite(Number(route.distance)) || route.distance === null || Number(route.distance) < 0 || Number(route.distance) > 1000) return null;
     try { return routeCoordinates(route.geometry); } catch { return null; }
 }
 
@@ -98,7 +98,13 @@ export function initializeItineraryWorkspace(L, manager) {
         for (const route of day?.routes || []) {
             const coordinates = visibleRoadGeometry(route);
             if (coordinates) L.polyline(coordinates, { color, weight: 5, className: 'itinerary-saved-line' }).addTo(layer);
-            else if (route.status === 'estimated') estimated++;
+            else if (route.status === 'estimated') {
+                estimated++;
+                // Trek legs without a mapped path keep a straight line between stops, drawn dashed as an estimate.
+                if (route.provider === 'straight_line' && route.geometry) {
+                    try { L.polyline(routeCoordinates(route.geometry), { color, weight: 3, opacity: 0.7, dashArray: '6 8', className: 'itinerary-estimate-line' }).addTo(layer); } catch { /* invalid saved line */ }
+                }
+            }
             else withheld++;
         }
         // Resolve only consecutive saved legs, sequentially, sharing cached results across day switches.

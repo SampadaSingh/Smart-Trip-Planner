@@ -27,6 +27,9 @@
                 'fallbackPoints' => $destinations->map(fn ($destination) => [$destination->latitude, $destination->longitude])->values(),
             ],
         ];
+        if ($trip->isTrekking() && $trip->trekkingRoute) {
+            $mapConfig = ['tiles' => config('geographic.tiles'), 'trek' => \App\Http\Controllers\TrekController::stageMap($trip->trekkingRoute)];
+        }
     @endphp
 
     <header class="trip-plan-heading">
@@ -158,6 +161,7 @@
             <section id="trip-settings" class="trip-plan-section">
                 <h2>Trip settings</h2>
                 <dl class="trip-plan-settings">
+                    @if($trip->isTrekking())<div><dt>{{ $trip->trip_type === 'hiking' ? 'Hiking' : 'Trekking' }} route</dt><dd>@if($trip->trekkingRoute)<a class="text-link" href="{{ route('treks.show', $trip->trekkingRoute) }}">{{ $trip->trekkingRoute->name }}</a> · {{ $trip->trekkingRoute->dayCount() }} {{ $trip->trekkingRoute->dayCount() === 1 ? 'day' : 'days' }}@else Not chosen @endif</dd></div>@endif
                     <div><dt>Party and budget</dt><dd>{{ $trip->traveler_type ? ucfirst($trip->traveler_type).' · ' : '' }}{{ ucfirst($trip->budget_flexibility) }} budget</dd></div>
                     <div><dt>Route intent</dt><dd>{{ $trip->route_type === 'return_to_start' ? 'Return to starting location' : 'Open route / fixed end when supplied' }}</dd></div>
                     <div><dt>Start location</dt><dd>{{ $trip->start_location_text ?: 'Unresolved' }}</dd></div>
@@ -199,7 +203,7 @@
         </div>
 
         <div class="itinerary-map">
-            <div class="itinerary-map-header"><strong>Saved choices map</strong><span>Outlined pins = saved order, not a schedule</span></div>
+            <div class="itinerary-map-header"><strong>{{ $trip->isTrekking() && $trip->trekkingRoute ? 'Route map' : 'Saved choices map' }}</strong><span>{{ $trip->isTrekking() && $trip->trekkingRoute ? 'Solid = mapped path, dashed = straight-line estimate' : 'Outlined pins = saved order, not a schedule' }}</span></div>
             <x-maps.interactive-map :config="$mapConfig" />
             <p class="field-hint itinerary-map-note">No route lines are drawn for saved choices. Stops without coordinates stay in the list only.</p>
         </div>

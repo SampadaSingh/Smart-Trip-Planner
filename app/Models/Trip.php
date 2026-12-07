@@ -19,6 +19,7 @@ class Trip extends Model
         'budget_flexibility', 'travel_pace', 'traveler_type', 'primary_transport_mode_id',
         'title',
         'trip_type',
+        'trekking_route_id',
         'start_date',
         'end_date',
         'status',
@@ -46,6 +47,16 @@ class Trip extends Model
             'end_latitude' => 'decimal:7',
             'end_longitude' => 'decimal:7',
         ];
+    }
+
+    public function trekkingRoute(): BelongsTo
+    {
+        return $this->belongsTo(TrekkingRoute::class);
+    }
+
+    public function isTrekking(): bool
+    {
+        return in_array($this->trip_type, ['trekking', 'hiking'], true);
     }
 
     public function primaryDestination(): BelongsTo

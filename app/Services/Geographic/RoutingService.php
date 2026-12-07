@@ -10,14 +10,18 @@ class RoutingService implements RoutingProviderInterface
 {
     public function __construct(private ProviderClient $client) {}
 
-    public function route(array $coordinates, string $profile = 'driving'): array
+    /** $provider 'osrm_foot' uses the walking router; its path segment is still named 'driving'. */
+    public function route(array $coordinates, string $profile = 'driving', string $provider = 'osrm'): array
     {
         $coordinates = $this->coordinates($coordinates, (int) config('geographic.max_route_points', 10));
         $this->validateProfile($profile);
+        if (! in_array($provider, ['osrm', 'osrm_foot'], true)) {
+            throw new InvalidArgumentException('Unsupported routing provider.');
+        }
 
-        $result = $this->client->request('osrm', '/route/v1/'.rawurlencode($profile).'/'.$this->coordinatePath($coordinates), [
+        $result = $this->client->request($provider, '/route/v1/'.rawurlencode($profile).'/'.$this->coordinatePath($coordinates), [
             'overview' => 'full', 'geometries' => 'geojson', 'steps' => 'false', 'alternatives' => 'false',
-        ], function (array $data) use ($coordinates, $profile): array {
+        ], function (array $data) use ($coordinates, $profile, $provider): array {
             $this->checkCode($data);
             $route = $data['routes'][0] ?? null;
             if (! is_array($route) || ! $this->metric($route['distance'] ?? null) || ! $this->metric($route['duration'] ?? null)) {
@@ -59,8 +63,8 @@ class RoutingService implements RoutingProviderInterface
                 'distance_meters' => (float) $route['distance'], 'duration_seconds' => (float) $route['duration'],
                 'geometry' => ['type' => 'LineString', 'coordinates' => $geometry['coordinates']],
                 'legs' => $normalizedLegs, 'waypoints' => $normalizedWaypoints,
-                'profile' => $profile, 'provider' => 'osrm',
-                'distance_type' => 'road', 'retrieved_at' => now()->toIso8601String(),
+                'profile' => $provider === 'osrm_foot' ? 'foot' : $profile, 'provider' => $provider,
+                'distance_type' => $provider === 'osrm_foot' ? 'path' : 'road', 'retrieved_at' => now()->toIso8601String(),
             ];
         });
         $result['coordinates'] = $coordinates;

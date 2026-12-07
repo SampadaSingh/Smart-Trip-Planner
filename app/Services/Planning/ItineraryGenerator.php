@@ -24,10 +24,14 @@ final class ItineraryGenerator
         private GeographicClusterer $clusterer,
         private NearestNeighbor $router,
         private ScheduleOptimizer $scheduler,
+        private TrekPlanner $treks,
     ) {}
 
     public function generate(array $input): array
     {
+        if (($input['kind'] ?? null) === 'trek') {
+            return $this->treks->plan($input);
+        }
         $diagnostics = ['reasons' => [], 'omissions' => [], 'assumptions' => [
             'The whole-party budget caps reviewed admission fees and transport estimates. Meals, lodging, permits, and personal spending are outside this estimate.',
             'Transport estimates use the effective regional rate for each itinerary day. Cross-destination legs and user-entered endpoints use a global rate. Vehicle prices cover one vehicle up to the configured capacity; confirm actual capacity and prices before travel.',

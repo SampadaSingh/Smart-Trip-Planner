@@ -10,9 +10,14 @@ use LogicException;
 
 final class ItineraryProposalWriter
 {
+    public function __construct(private TrekItineraryWriter $treks) {}
+
     /** The caller holds the parent trip and run locks in a single transaction. */
     public function persist(GenerationRun $run, array $proposal): int
     {
+        if (($proposal['kind'] ?? null) === 'trek') {
+            return $this->treks->persist($run, $proposal);
+        }
         $input = $run->input_snapshot;
         $number = 1 + (int) DB::table('itinerary_versions')->where('trip_id', $run->trip_id)->max('version_number');
         $meters = $seconds = 0;

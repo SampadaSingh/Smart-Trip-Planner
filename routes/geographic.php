@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\SourcePlaceReviewController;
 use App\Http\Controllers\DestinationLookupController;
 use App\Http\Controllers\GeographicController;
 use App\Http\Controllers\OsmPlaceController;
+use App\Http\Controllers\TrekController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api/osm/places')->name('api.osm.places.')->middleware('throttle:60,1')->group(function () {
@@ -89,3 +90,7 @@ Route::prefix('admin/geographic')->name('admin.geographic.')->middleware(['auth'
     Route::post('/attractions/{attraction}/media', [GeographicGovernanceController::class, 'storeMedia'])->name('attractions.media.store');
     Route::delete('/attractions/{attraction}/media/{media}', [GeographicGovernanceController::class, 'destroyMedia'])->name('attractions.media.destroy');
 });
+
+Route::get('/treks', [TrekController::class, 'index'])->name('treks.index')->middleware('throttle:60,1');
+Route::get('/treks/{trek}', [TrekController::class, 'show'])->name('treks.show')->middleware('throttle:60,1');
+Route::post('/treks/{trek}/plan', [TrekController::class, 'plan'])->name('treks.plan')->middleware(['auth', 'auth.session', 'role:traveler', 'throttle:10,1']);

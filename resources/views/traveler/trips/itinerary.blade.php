@@ -86,6 +86,12 @@
     @if($version)
         @include('traveler.trips.itinerary-workspace')
         <section class="dashboard-section itinerary-estimate" id="itinerary-estimate">
+            @if(($presentation['kind'] ?? null) === 'trek')
+            <h2>Trek summary</h2>
+            <p class="mt-2">{{ $presentation['route']['name'] ?? 'Route' }} · {{ round($version->total_travel_minutes / 60, 1) }} h of walking and transfers · {{ $version->total_distance_km > 0 ? $version->total_distance_km.' km along mapped paths' : 'no mapped path distance' }}@if(!empty($presentation['route']['max_altitude_m'])) · max {{ number_format($presentation['route']['max_altitude_m']) }} m @endif</p>
+            @if(!empty($presentation['route']['permits']))<p class="mt-2"><strong>Permits:</strong> {{ $presentation['route']['permits'] }}</p>@endif
+            <p class="field-hint mt-2">Costs are not estimated for treks: permits, lodges, food, guides, porters and transport to the trailhead are extra. <a class="text-link" href="{{ route('treks.show', $presentation['route']['slug'] ?? '') }}">Route details</a></p>
+            @else
             <h2>Trip estimate</h2>
             <p class="mt-2 text-lg font-semibold">{{ $version->currency }} {{ number_format((float) $version->total_estimated_cost, 2) }}</p>
             <p class="mt-2">{{ $version->total_distance_km }} km {{ ($run?->input_snapshot['mode']['profile'] ?? null) === null ? 'estimated' : 'by road' }} · {{ $version->total_travel_minutes }} min travel</p>
@@ -97,6 +103,7 @@
                     @endforeach
                 </dl>
                 </details>
+            @endif
             @endif
         </section>
         @if($estimates->isNotEmpty())

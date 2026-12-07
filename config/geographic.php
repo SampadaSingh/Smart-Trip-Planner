@@ -18,6 +18,8 @@ return [
         'nominatim' => ['url' => env('NOMINATIM_URL', 'https://nominatim.openstreetmap.org'), 'ttl' => 86400, 'interval' => 1],
         'maptiler_geocoding' => ['url' => env('MAPTILER_API_URL', 'https://api.maptiler.com'), 'ttl' => 86400, 'interval' => 0.1],
         'osrm' => ['url' => env('OSRM_URL', 'https://router.project-osrm.org'), 'ttl' => 3600, 'interval' => 1],
+        // Walking routes for trekking stages (FOSSGIS OSRM foot profile). Paths are fetched once at import and stored.
+        'osrm_foot' => ['url' => env('OSRM_FOOT_URL', 'https://routing.openstreetmap.de/routed-foot'), 'ttl' => 2592000, 'interval' => 1],
     ],
     'tiles' => [
         'renderer' => env('MAP_RENDERER', 'leaflet'),
