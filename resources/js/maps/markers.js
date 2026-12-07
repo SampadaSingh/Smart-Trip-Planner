@@ -29,13 +29,14 @@ export function createMarkerLayer(L, map, onSelect) {
             }
             if (selected) this.select(selected, false);
         },
-        setRoutePoints(points = []) {
+        setRoutePoints(points = [], color = '#167c68') {
             routeLayer.clearLayers(); routeMarkers.clear();
             points.forEach((point, index) => {
                 if (point?.latitude == null || point?.longitude == null || !Number.isFinite(Number(point.latitude)) || !Number.isFinite(Number(point.longitude))) return;
                 const number = index + 1;
                 const name = point.name || `Stop ${number}`;
-                const icon = L.divIcon({ className: 'route-marker-shell', html: `<span class="route-marker">${number}</span>`, iconSize: [38, 42], iconAnchor: [19, 41] });
+                const markerColor = /^#[0-9a-f]{6}$/i.test(color) ? color : '#167c68';
+                const icon = L.divIcon({ className: 'route-marker-shell', html: `<span class="route-marker" style="background:${markerColor}">${number}</span>`, iconSize: [38, 42], iconAnchor: [19, 41] });
                 const marker = L.marker([Number(point.latitude), Number(point.longitude)], { icon, title: `${number}. ${name}`, alt: `${number}. ${name}`, keyboard: true, zIndexOffset: 1000 });
                 marker.bindTooltip(`${number}. ${name}`);
                 routeLayer.addLayer(marker); routeMarkers.set(point.id ?? `route:${number}`, marker);

@@ -81,7 +81,7 @@ class Trip extends Model
 
     public function attractions(): BelongsToMany
     {
-        return $this->belongsToMany(Attraction::class, 'trip_attraction_preferences')->withPivot('preference_type', 'is_selected', 'stop_order')->orderByPivot('stop_order');
+        return $this->belongsToMany(Attraction::class, 'trip_attraction_preferences')->withPivot('preference_type', 'is_selected', 'stop_order', 'visit_date')->orderByPivot('stop_order');
     }
 
     public function user(): BelongsTo

@@ -19,6 +19,9 @@ test('numbered route markers retain map bounds while search markers are replaced
     markers.setRoutePoints([{ id: 'attraction:1', name: 'A', latitude: 27.7, longitude: 85.3 }]);
     assert.equal(markers.bounds().isValid(), true);
     assert.match(layers.at(-1).options.icon.html, />1</);
+    markers.setRoutePoints([{ id: 'attraction:2', name: 'Day two place', latitude: 27.71, longitude: 85.31 }], '#b54756');
+    assert.match(layers.at(-1).options.icon.html, />1</);
+    assert.match(layers.at(-1).options.icon.html, /background:#b54756/);
     markers.destroy();
     if (originalDocument === undefined) delete globalThis.document;
     else globalThis.document = originalDocument;

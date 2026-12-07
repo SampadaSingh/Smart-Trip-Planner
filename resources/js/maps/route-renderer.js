@@ -28,13 +28,13 @@ export function createRouteRenderer(L, map) {
             });
             map.fitBounds(line.getBounds(), { padding: [28, 28], maxZoom: 16 });
         },
-        showSegments(segments = [], requestedPoints = []) {
+        showSegments(segments = [], requestedPoints = [], color = '#167c68') {
             this.clear();
             const allCoordinates = [];
             segments.forEach((segment) => {
                 const coordinates = routeCoordinates(segment.geometry);
                 allCoordinates.push(...coordinates);
-                segmentLines.push(L.polyline(coordinates, { color: '#167c68', weight: 5, opacity: 0.9 }).addTo(map));
+                segmentLines.push(L.polyline(coordinates, { color, weight: 5, opacity: 0.9 }).addTo(map));
             });
             requestedPoints.forEach((point, index) => {
                 const segment = segments[index - 1];
@@ -44,7 +44,7 @@ export function createRouteRenderer(L, map) {
                 const snapped = [Number(endpoint[1]), Number(endpoint[0])];
                 if (!original.every(Number.isFinite) || !snapped.every(Number.isFinite)) return;
                 if (Math.abs(original[0] - snapped[0]) < 0.00001 && Math.abs(original[1] - snapped[1]) < 0.00001) return;
-                connectors.push(L.polyline([original, snapped], { color: '#167c68', weight: 2, opacity: 0.6, dashArray: '4 5' }).addTo(map));
+                connectors.push(L.polyline([original, snapped], { color, weight: 2, opacity: 0.6, dashArray: '4 5' }).addTo(map));
             });
             if (!segmentLines.length) return;
             const boundsLayer = L.featureGroup ? L.featureGroup(segmentLines) : L.polyline(allCoordinates);

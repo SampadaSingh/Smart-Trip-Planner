@@ -12,6 +12,7 @@
         'routeSegmentsUrl' => $canRoute ? route('api.routes.segments') : null,
         'routeOptimizeUrl' => $canRoute ? route('api.routes.optimize') : null,
         'trip' => $selectedTrip ? ['id'=>$selectedTrip->id, 'stopsUrl'=>route('traveler.trips.stops',$selectedTrip), 'selection'=>$tripSelection,
+            'dates' => collect(Carbon\CarbonPeriod::create($selectedTrip->start_date, $selectedTrip->end_date))->map(fn ($date) => $date->format('Y-m-d'))->all(),
             'routeType'=>$selectedTrip->route_type, 'start'=>['latitude'=>$selectedTrip->start_latitude, 'longitude'=>$selectedTrip->start_longitude],
             'end'=>['latitude'=>$selectedTrip->end_latitude, 'longitude'=>$selectedTrip->end_longitude]] : null,
         'itineraryAdd' => $editableItinerary ? ['url' => route('traveler.itineraries.add', [$selectedTrip, $editableItinerary->id]),
@@ -91,8 +92,15 @@
         <header class="planner-route-heading"><div><span class="planner-route-icon"><x-planner-icon name="route" /></span><h2>Saved choices</h2></div><span class="planner-preview-badge"><span data-route-count>0</span> stops</span></header>
         <p class="planner-panel-description">{{ $selectedTrip ? 'Saved to '.$selectedTrip->title.'. Drag to reorder, then update the road route.' : 'Preview only. Select a trip to save stops across reloads.' }}</p>
         @if($canRoute)
+            @if($selectedTrip)
+                <section class="explore-day-picker" aria-label="Itinerary day">
+                    <h3 class="explore-day-date" data-day-date aria-live="polite"></h3>
+                    <div class="explore-day-tabs" data-day-tabs role="tablist" aria-label="Trip days"></div>
+                    <p class="field-hint" data-day-summary></p>
+                </section>
+            @endif
             <div class="planner-route-empty" data-route-empty><h3>No stops yet</h3><p>Choose a place from Explore or the map, then add it to your trip.</p></div>
-            <ol data-route-stops class="route-stop-list planner-route-stops"></ol>
+            <ol id="explore-day-plan" data-route-stops class="route-stop-list planner-route-stops" @if($selectedTrip) role="tabpanel" tabindex="0" @endif></ol>
             <form data-route-form class="planner-route-form"><div class="form-field"><label for="routing-profile">Travel by</label><select id="routing-profile" name="profile">@foreach(config('geographic.preview_profiles', ['driving', 'walking']) as $profile)<option value="{{ $profile }}" @selected(request('profile') === $profile)>{{ ucfirst($profile) }}</option>@endforeach</select></div><button class="button button-primary" type="submit">Show connected route<x-planner-icon name="arrow" /></button><button type="button" class="button button-outline" data-route-optimize>Optimize route</button><button type="button" class="planner-clear-button" data-route-clear>Clear stops</button></form>
             <ol data-route-legs class="route-leg-list" aria-label="Route legs"></ol>
             <p data-route-status class="route-summary" role="status">Add at least two stops to preview a route.</p>

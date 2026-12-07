@@ -88,6 +88,16 @@
 .planner-shell .button .planner-icon { width: 15px; height: 15px; }
 .planner-route-empty .button { width: 100%; }
 .planner-route-form { display: grid; gap: 12px; padding-top: 10px; }
+.explore-day-picker { display: grid; gap: 10px; padding: 14px 0; border-bottom: 1px solid #e7eee9; }
+.explore-day-date { font-size: 16px; font-weight: 650; color: var(--explore-day-color, #167c68); }
+.explore-day-tabs { display: flex; gap: 8px; overflow-x: auto; padding: 3px 2px 9px; min-width: 0; scrollbar-width: thin; }
+.explore-day-tab { display: grid; flex: 0 0 auto; gap: 3px; min-height: 52px; padding: 9px 13px; border: 1px solid #dfe7e2; border-radius: 8px; background: white; color: #375a49; text-align: left; cursor: pointer; }
+.explore-day-tab span { font-size: 13px; font-weight: 650; }
+.explore-day-tab small { font-size: 12px; white-space: nowrap; }
+.explore-day-tab[aria-selected=true] { background: var(--explore-day-color, #167c68); border-color: var(--explore-day-color, #167c68); color: white; }
+.explore-day-tab:focus-visible { outline: 2px solid #243c2d; outline-offset: 2px; }
+.planner-shell .planner-route-stops li::before { background: var(--explore-day-color, #167c68); border-color: var(--explore-day-color, #167c68); color: white; }
+.planner-route-stops select { width: calc(100% - 33px); margin-left: 33px; padding: 6px; border: 1px solid #bbd8c8; border-radius: 6px; background: white; font-size: 12px; }
 .planner-clear-button { justify-self: center; font-size: 10px; color: #8a978f; padding: 4px 8px; min-height: 30px; }
 .planner-shell .route-summary { border-top: 1px solid #e8eeea; padding-top: 13px; font-size: 10px; line-height: 1.8; }
 .planner-location-tools { border-top: 1px solid #e8eeea; margin-top: 18px; padding-top: 9px; font-size: 11px; }

@@ -25,11 +25,55 @@ export function initializeDiscovery(root, manager) {
     let places = new Map((manager.config.places || []).map((row) => { const place = displayPlace(row); return [placeKey(place), place]; }));
     let selected = null;
     const trip = manager.config.trip;
+    const dates = trip?.dates || [];
+    const palette = ['#167c68', '#b54756', '#6354b5', '#a86a16', '#2377a4', '#a34985', '#557829'];
+    let activeDate = dates[0] || null;
+    const dayColor = () => {
+        const index = Math.max(0, dates.indexOf(activeDate));
+        return palette[index] || `#${((index * 2654435761) >>> 0).toString(16).slice(0, 6).padStart(6, '0')}`;
+    };
+    const onDay = (stop) => !activeDate || (stop.visit_date || dates[0]) === activeDate;
+    const dayChoices = () => tripChoices.filter((stop) => stop.is_selected && onDay(stop));
+    const keepOtherDays = () => tripChoices.filter((stop) => !stop.is_selected || !onDay(stop));
     let tripChoices = trip?.selection.stops || [];
     let revision = trip?.selection.input_revision;
     let saving = false;
     let conflicted = false;
-    let routePoints = tripChoices.filter((stop) => stop.is_selected).map(routePoint);
+    let routePoints = dayChoices().map(routePoint);
+    const dateLabel = (date, weekday = 'short') => {
+        const value = new Date(`${date}T12:00:00Z`);
+        const day = new Intl.DateTimeFormat('en-US', { weekday, timeZone: 'UTC' }).format(value);
+        return `${day} ${value.getUTCMonth() + 1}/${value.getUTCDate()}`;
+    };
+    const dayTabs = root.querySelector('[data-day-tabs]');
+    const dayButtons = dates.map((date, index) => {
+        const button = textElement('button', '', 'explore-day-tab');
+        button.type = 'button'; button.id = `explore-day-${index}`;
+        button.setAttribute('role', 'tab');
+        button.setAttribute('aria-controls', 'explore-day-plan');
+        button.append(textElement('span', `Day ${index + 1}`), textElement('small', dateLabel(date)));
+        on(button, 'click', () => switchDay(index));
+        on(button, 'keydown', (event) => {
+            const next = event.key === 'ArrowRight' ? (index + 1) % dates.length
+                : event.key === 'ArrowLeft' ? (index + dates.length - 1) % dates.length
+                : event.key === 'Home' ? 0 : event.key === 'End' ? dates.length - 1 : null;
+            if (next === null || saving) return;
+            event.preventDefault(); switchDay(next); dayButtons[next].focus();
+        });
+        dayTabs?.append(button);
+        return button;
+    });
+
+    function switchDay(index) {
+        if (saving || index < 0 || index >= dates.length) return;
+        activeDate = dates[index];
+        streams.route.destroy(); manager.route.clear(); renderRouteLegs();
+        routePoints = dayChoices().map(routePoint);
+        renderRouteStops();
+        dayButtons[index]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+        if (selected) select(selected, false);
+        routeStatus.textContent = `Day ${index + 1} · ${activeDate}. Add places or show this day's connected route.`;
+    }
     let boundsTimer;
     let suggestionTimer;
     let destroyed = false;
@@ -71,7 +115,7 @@ export function initializeDiscovery(root, manager) {
             const result = await streams.route.get(manager.config.routeSegmentsUrl || manager.config.routeUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }, body: JSON.stringify(routePayload(form)) });
             if (!result) return false;
             if (result.data.segments) {
-                manager.route.showSegments(result.data.segments, previewPoints);
+                manager.route.showSegments(result.data.segments, previewPoints, dayColor());
                 renderRouteLegs(result.data.segments);
             } else {
                 manager.route.show(result.data.geometry, previewPoints, result.data.waypoints);
@@ -131,9 +175,22 @@ export function initializeDiscovery(root, manager) {
         details.append(textElement('p', `Location: ${coordinateLabel}. Review: ${(place.verification_status || 'unverified').replaceAll('_', ' ')}.`, 'field-hint'));
         if (place.url) { const link = textElement('a', place.record_type === 'source_place' ? 'Full source details' : 'Full attraction details', 'text-link'); link.href = place.url; details.append(link); }
         if (manager.config.routeUrl && place.latitude !== null && place.longitude !== null && (!trip || place.record_type === 'attraction')) {
+            let addDate = activeDate;
+            if (dates.length) {
+                const label = textElement('label', 'Visit on', 'field-hint');
+                const picker = document.createElement('select');
+                picker.setAttribute('aria-label', `Visit date for ${place.name}`);
+                dates.forEach((date, index) => {
+                    const option = textElement('option', `Day ${index + 1} · ${date}`);
+                    option.value = date; picker.append(option);
+                });
+                picker.value = activeDate;
+                on(picker, 'change', () => { addDate = picker.value; });
+                label.append(picker); details.append(label);
+            }
             const alreadyAdded = trip && tripChoices.some((stop) => stop.id === place.id && stop.is_selected);
             const add = textElement('button', alreadyAdded ? 'Added to trip' : trip ? 'Add stop to trip' : 'Add stop', 'button button-outline button-small'); add.type = 'button'; add.disabled = !!alreadyAdded;
-            on(add, 'click', async () => { if (await addRoutePoint(place)) { add.textContent = trip ? 'Added to trip' : 'Stop added'; add.disabled = true; } }); details.append(add);
+            on(add, 'click', async () => { if (await addRoutePoint(place, addDate)) { add.textContent = trip ? 'Added to trip' : 'Stop added'; add.disabled = true; } }); details.append(add);
         }
         const close = textElement('button', '×', 'planner-detail-close'); close.type = 'button'; close.setAttribute('aria-label', 'Close place details');
         on(close, 'click', clearSelection);
@@ -254,6 +311,7 @@ export function initializeDiscovery(root, manager) {
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
             }, body: JSON.stringify({ input_revision: revision, stops: choices.map((stop) => ({
                 attraction_id: stop.attraction_id || stop.id, preference_type: stop.preference_type || 'preferred', is_selected: !!stop.is_selected,
+                ...(dates.length ? { visit_date: stop.visit_date || dates[0] } : {}),
             })) }) });
             const result = await response.json();
             if (!response.ok) {
@@ -262,8 +320,8 @@ export function initializeDiscovery(root, manager) {
             }
             revision = result.input_revision;
             tripChoices = result.stops;
-            routePoints = tripChoices.filter((stop) => stop.is_selected).map(routePoint);
-            manager.route.clear(); streams.route.destroy(); renderRouteStops();
+            routePoints = dayChoices().map(routePoint);
+            manager.route.clear(); streams.route.destroy(); renderRouteLegs(); renderRouteStops();
             if (selected) select(selected, false);
             routeStatus.textContent = 'Attraction preferences saved. Open the trip and generate a new proposal to validate scheduling, road travel and costs.';
             return true;
@@ -277,14 +335,14 @@ export function initializeDiscovery(root, manager) {
         }
     }
 
-    async function addRoutePoint(place) {
+    async function addRoutePoint(place, visitDate = activeDate) {
         if (saving || conflicted) return;
         if (trip) {
             if (place.record_type !== 'attraction') { routeStatus.textContent = 'Imported sources require administrator promotion before they can be saved to a trip. Use the attraction catalog.'; return; }
             if (tripChoices.some((stop) => stop.id === place.id && stop.is_selected)) { routeStatus.textContent = 'This stop is already selected.'; return; }
             if (tripChoices.some((stop) => stop.id === place.id && stop.preference_type === 'excluded')) { routeStatus.textContent = 'This attraction is excluded. Change its priority on the trip page before adding it.'; return; }
             const choices = tripChoices.filter((stop) => stop.id !== place.id);
-            choices.push({ ...place, preference_type: 'preferred', is_selected: true });
+            choices.push({ ...place, preference_type: 'preferred', is_selected: true, visit_date: visitDate });
             if (root.hasAttribute?.('data-planner-workspace')) root.dispatchEvent(new CustomEvent('planner:show-route'));
             return await saveChoices(choices);
         }
@@ -300,7 +358,19 @@ export function initializeDiscovery(root, manager) {
 
     function renderRouteStops() {
         routeStops?.replaceChildren();
-        manager.markers.setRoutePoints?.(routePoints);
+        root.style?.setProperty('--explore-day-color', dayColor());
+        manager.markers.setRoutePoints?.(routePoints, dayColor());
+        dayButtons.forEach((button, index) => {
+            const isActive = dates[index] === activeDate;
+            button.setAttribute('aria-selected', String(isActive));
+            button.tabIndex = isActive ? 0 : -1;
+            button.disabled = saving;
+        });
+        const dateHeading = root.querySelector('[data-day-date]');
+        if (dateHeading && activeDate) dateHeading.textContent = `Day ${dates.indexOf(activeDate) + 1} · ${activeDate.replaceAll('-', '/')}`;
+        const daySummary = root.querySelector('[data-day-summary]');
+        if (daySummary) daySummary.textContent = `${routePoints.length} ${routePoints.length === 1 ? 'place' : 'places'} listed on this day`;
+        if (activeDate) routeStops?.setAttribute('aria-labelledby', `explore-day-${dates.indexOf(activeDate)}`);
         root.querySelectorAll('[data-route-count]').forEach((count) => { count.textContent = routePoints.length; });
         const empty = root.querySelector('[data-route-empty]');
         if (empty) empty.hidden = routePoints.length > 0;
@@ -357,14 +427,27 @@ export function initializeDiscovery(root, manager) {
                     move.disabled = conflicted || saving || index + offset < 0 || index + offset >= routePoints.length;
                     on(move, 'click', async () => {
                         if (saving || conflicted || index + offset < 0 || index + offset >= routePoints.length) return;
-                        const selectedChoices = tripChoices.filter((stop) => stop.is_selected);
+                        const selectedChoices = dayChoices();
                         [selectedChoices[index], selectedChoices[index + offset]] = [selectedChoices[index + offset], selectedChoices[index]];
-                        await saveChoices([...selectedChoices, ...tripChoices.filter((stop) => !stop.is_selected)]);
+                        await saveChoices([...selectedChoices, ...keepOtherDays()]);
                     }); item.append(move);
                 }
                 const choice = tripChoices.find((stop) => placeKey(stop) === point.id);
                 if (choice && !choice.readiness.ready) item.append(textElement('small', 'Incomplete planning data · review on trip page', 'field-hint'));
                 if (choice?.preference_type === 'must_visit') item.append(textElement('small', 'Mandatory', 'field-hint'));
+                if (dates.length > 1) {
+                    const moveDay = document.createElement('select');
+                    moveDay.setAttribute('aria-label', `Move ${point.name} to day`);
+                    dates.forEach((date, dayIndex) => {
+                        const option = textElement('option', `Day ${dayIndex + 1} · ${date}`);
+                        option.value = date; moveDay.append(option);
+                    });
+                    moveDay.value = activeDate; moveDay.disabled = saving || conflicted;
+                    on(moveDay, 'change', async () => {
+                        await saveChoices(tripChoices.map((stop) => placeKey(stop) === point.id ? { ...stop, visit_date: moveDay.value } : stop));
+                    });
+                    item.append(moveDay);
+                }
             }
             routeStops.append(item);
         });
@@ -376,9 +459,9 @@ export function initializeDiscovery(root, manager) {
         const [moved] = orderedPoints.splice(from, 1);
         orderedPoints.splice(to, 0, moved);
         if (trip) {
-            const selectedById = new Map(tripChoices.filter((stop) => stop.is_selected).map((stop) => [placeKey(stop), stop]));
+            const selectedById = new Map(dayChoices().map((stop) => [placeKey(stop), stop]));
             const orderedChoices = orderedPoints.map((routeStop) => selectedById.get(routeStop.id)).filter(Boolean);
-            await saveChoices([...orderedChoices, ...tripChoices.filter((stop) => !stop.is_selected)]);
+            await saveChoices([...orderedChoices, ...keepOtherDays()]);
         } else {
             routePoints = orderedPoints;
             manager.route.clear(); streams.route.destroy(); renderRouteStops();
@@ -459,8 +542,8 @@ export function initializeDiscovery(root, manager) {
     });
     on(root.querySelector('[data-route-clear]'), 'click', async () => {
         if (trip) {
-            if (tripChoices.some((stop) => stop.preference_type === 'must_visit')) { routeStatus.textContent = 'Mandatory stops must remain selected. Change their priority on the trip page first.'; return; }
-            await saveChoices(tripChoices.filter((stop) => !stop.is_selected)); return;
+            if (dayChoices().some((stop) => stop.preference_type === 'must_visit')) { routeStatus.textContent = 'Mandatory stops must remain selected. Change their priority on the trip page first.'; return; }
+            await saveChoices(keepOtherDays()); return;
         }
         routePoints = []; streams.route.destroy(); manager.route.clear(); renderRouteStops(); routeStatus.textContent = 'Select an origin and destination to begin.'; });
     on(root.querySelector('[data-route-form]'), 'submit', async (event) => {
@@ -479,7 +562,7 @@ export function initializeDiscovery(root, manager) {
             if (ordered.length !== routePoints.length) throw new Error('The optimized route returned an incomplete attraction order.');
             if (trip) {
                 const selectedById = new Map(tripChoices.filter((stop) => stop.is_selected).map((stop) => [String(placeKey(stop)), stop]));
-                await saveChoices([...ordered.map((point) => selectedById.get(String(point.id))).filter(Boolean), ...tripChoices.filter((stop) => !stop.is_selected)]);
+                if (!await saveChoices([...ordered.map((point) => selectedById.get(String(point.id))).filter(Boolean), ...keepOtherDays()])) return;
             } else {
                 routePoints = ordered;
                 renderRouteStops();

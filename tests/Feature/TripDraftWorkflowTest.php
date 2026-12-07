@@ -259,6 +259,28 @@ class TripDraftWorkflowTest extends TestCase
         $this->assertDatabaseMissing('trip_attraction_preferences', ['trip_id' => $trip->id, 'attraction_id' => $b->id]);
     }
 
+    public function test_explore_day_assignments_persist_and_reject_dates_outside_the_trip(): void
+    {
+        $data = PlanningCatalogFixture::dataset();
+        $trip = $this->draft(User::factory()->create());
+        [$a, $b] = $data['places']->all();
+        $rows = [
+            ['attraction_id' => $a->id, 'preference_type' => 'preferred', 'is_selected' => true, 'visit_date' => '2026-12-10'],
+            ['attraction_id' => $b->id, 'preference_type' => 'preferred', 'is_selected' => true, 'visit_date' => '2026-12-11'],
+        ];
+
+        $this->choices($trip, $rows)->assertOk()->assertJsonPath('stops.1.visit_date', '2026-12-11');
+        $this->get(route('geographic.explore', ['trip_id' => $trip->id, 'catalog' => 'attractions']))
+            ->assertOk()->assertSee('data-day-tabs', false)->assertDontSee('data-day-slider', false)
+            ->assertViewHas('tripSelection', fn ($selection) => $selection['stops'][1]['visit_date'] === '2026-12-11');
+        $rows[0]['visit_date'] = '2026-12-12';
+        $this->choices($trip, $rows)->assertOk();
+        $this->assertDatabaseHas('trip_attraction_preferences', ['trip_id' => $trip->id, 'attraction_id' => $a->id, 'visit_date' => '2026-12-12']);
+        $rows[0]['visit_date'] = '2026-12-13';
+        $this->choices($trip, $rows)->assertUnprocessable()->assertJsonValidationErrors('stops.0.visit_date');
+        $this->assertDatabaseHas('trip_attraction_preferences', ['trip_id' => $trip->id, 'attraction_id' => $a->id, 'visit_date' => '2026-12-12']);
+    }
+
     public function test_sources_duplicates_contradictions_and_unavailable_new_attractions_are_rejected(): void
     {
         $a = PlanningCatalogFixture::attraction();
