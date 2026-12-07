@@ -24,9 +24,9 @@
     <nav class="planner-rail" aria-label="Workspace navigation">
         <a class="planner-logo" href="{{ route('landing') }}" aria-label="Smart Itinerary Planner home" title="Home"><x-planner-icon name="mountain" /></a>
         <div class="planner-rail-links">
-            <a href="{{ route('geographic.explore') }}" class="planner-rail-link is-active" aria-current="page" aria-label="Explore places" title="Explore places"><x-planner-icon name="search" /></a>
-            <a href="{{ $canRoute ? route($traveler ? 'traveler.trips.index' : 'dashboard') : route('login') }}" class="planner-rail-link" aria-label="My trips" title="My trips"><x-planner-icon name="route" /></a>
-            <a href="{{ $traveler ? route('traveler.saved-places.index') : ($canRoute ? route('admin.geographic.index') : route('login')) }}" class="planner-rail-link" aria-label="{{ $canRoute && !$traveler ? 'Geographic data' : 'Saved places' }}" title="{{ $canRoute && !$traveler ? 'Geographic data' : 'Saved places' }}"><x-planner-icon name="bookmark" /></a>
+            <button type="button" data-planner-view="explore" class="planner-rail-link" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'false' : 'true' }}" aria-label="Explore places" title="Explore places"><x-planner-icon name="search" /></button>
+            <button type="button" data-planner-view="route" class="planner-rail-link" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'true' : 'false' }}" aria-label="Places — saved choices" title="Places — saved choices"><x-planner-icon name="pin" /></button>
+            <button type="button" data-planner-view="map" class="planner-rail-link" aria-pressed="false" aria-label="Full map" title="Full map"><x-planner-icon name="map" /></button>
         </div>
         <a class="planner-avatar" href="{{ $canRoute ? route('dashboard') : route('login') }}" aria-label="{{ $canRoute ? 'Your account' : 'Sign in' }}" title="{{ $canRoute ? auth()->user()->name : 'Sign in' }}">{{ $canRoute ? mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) : 'S' }}</a>
     </nav>
@@ -35,9 +35,9 @@
         <div class="planner-top-actions"><span class="planner-live-label"><span></span>Your next adventure starts here</span><a class="planner-account-button" href="{{ $canRoute ? route('dashboard') : route('login') }}">{{ $canRoute ? 'My workspace' : 'Sign in to plan' }}<x-planner-icon name="arrow" /></a></div>
     </header>
     <nav class="planner-view-switch" aria-label="Workspace panels">
-        <button type="button" data-planner-view="explore" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'false' : 'true' }}"><x-planner-icon name="search" />Explore</button>
-        <button type="button" data-planner-view="route" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'true' : 'false' }}"><x-planner-icon name="route" />Saved choices <span data-route-count>0</span></button>
-        <button type="button" class="planner-map-tab" data-planner-view="map" aria-pressed="false"><x-planner-icon />Full map</button>
+        <button type="button" data-planner-view="explore" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'false' : 'true' }}">Explore</button>
+        <button type="button" data-planner-view="route" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'true' : 'false' }}">Saved choices <span data-route-count>0</span></button>
+        <button type="button" class="planner-map-tab" data-planner-view="map" aria-pressed="false">Full map</button>
     </nav>
     <main class="planner-discovery" id="main-content" tabindex="-1">
         <div class="planner-discovery-heading"><h1>Explore places</h1><p>Find a stop, then view it on the map or add it to your trip.</p></div>
@@ -89,7 +89,7 @@
         <div class="planner-discovery-note"><x-planner-icon name="bookmark" /><p>Imported places require administrator promotion before trip storage. Incomplete attraction data remains visible as a planning warning.</p></div>
     </main>
     <aside class="planner-itinerary" aria-label="Your route">
-        <header class="planner-route-heading"><div><span class="planner-route-icon"><x-planner-icon name="route" /></span><h2>Saved choices</h2></div><span class="planner-preview-badge"><span data-route-count>0</span> stops</span></header>
+        <header class="planner-route-heading"><div><h2>Saved choices</h2></div><span class="planner-preview-badge"><span data-route-count>0</span> stops</span></header>
         <p class="planner-panel-description">{{ $selectedTrip ? 'Saved to '.$selectedTrip->title.'. Drag to reorder, then update the road route.' : 'Preview only. Select a trip to save stops across reloads.' }}</p>
         @if($canRoute)
             @if($selectedTrip)

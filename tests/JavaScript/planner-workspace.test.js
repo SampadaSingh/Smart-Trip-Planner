@@ -5,8 +5,7 @@ import { initializePlannerWorkspace } from '../../resources/js/planner-workspace
 test('the map switches panels on phones while wider screens retain the visible map beside Explore', () => {
     const previousWindow = globalThis.window;
     const previousEvent = globalThis.CustomEvent;
-    let onBreakpoint;
-    const viewport = { matches: false, addEventListener(type, listener) { if (type === 'change') onBreakpoint = listener; } };
+    const viewport = { matches: false };
     globalThis.window = { matchMedia() { return viewport; } };
     globalThis.CustomEvent = class { constructor(type) { this.type = type; } };
     const buttons = ['explore', 'route', 'map'].map(view => ({
@@ -25,6 +24,9 @@ test('the map switches panels on phones while wider screens retain the visible m
         initializePlannerWorkspace(root);
         buttons[1].click();
         assert.equal(root.dataset.view, 'route');
+        buttons[2].click();
+        assert.equal(root.dataset.view, 'map');
+        buttons[1].click();
         listeners['planner:show-map']();
         assert.equal(root.dataset.view, 'route');
         viewport.matches = true;
@@ -36,7 +38,7 @@ test('the map switches panels on phones while wider screens retain the visible m
         assert.equal(root.dataset.view, 'map');
         assert.equal(buttons[2].pressed, 'true');
         viewport.matches = false;
-        onBreakpoint();
+        buttons[0].click();
         assert.equal(root.dataset.view, 'explore');
         assert.equal(buttons[0].pressed, 'true');
     } finally {

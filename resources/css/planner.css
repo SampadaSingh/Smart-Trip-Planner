@@ -8,7 +8,7 @@
 .planner-logo .planner-icon { width: 25px; height: 25px; }
 .planner-rail-links { display: flex; flex-direction: column; gap: 13px; }
 .planner-rail-link { width: 42px; height: 44px; border-radius: 10px; color: #7a8782; }
-.planner-rail-link:hover, .planner-rail-link.is-active { color: #167c68; background: #eaf5ef; }
+.planner-rail-link:hover, .planner-rail-link.is-active, .planner-rail-link[aria-pressed=true] { color: #167c68; background: #eaf5ef; }
 .planner-avatar { width: 34px; height: 34px; border: 3px solid white; box-shadow: 0 0 0 1px #d8e6df; border-radius: 50%; margin-top: auto; color: #105b4d; background: #dceddf; font-size: 13px; font-weight: 600; }
 .planner-topbar { grid-column: 2 / -1; display: flex; align-items: center; justify-content: space-between; min-width: 0; gap: 20px; padding: 0 28px; border-bottom: 1px solid var(--planner-line); }
 .planner-breadcrumb, .planner-top-actions, .planner-live-label, .planner-account-button { display: flex; align-items: center; gap: 12px; }
@@ -166,7 +166,7 @@
     .planner-shell[data-view="route"] .planner-discovery { display: none; }
     .planner-shell[data-view="route"] .planner-itinerary { display: flex; }
 }
-.planner-view-switch button { align-items: center; justify-content: center; gap: 5px; font-size: 11px; color: #8a978f; border-bottom: 2px solid transparent; min-height: 43px; }
+.planner-view-switch button { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 11px; color: #8a978f; border-bottom: 2px solid transparent; min-height: 43px; }
 .planner-view-switch button .planner-icon { width: 14px; height: 14px; }
 .planner-view-switch button[aria-pressed="true"] { color: #167c68; border-bottom-color: #167c68; background: #f6faf7; }
 .planner-view-switch button [data-route-count] { font-size: 9px; padding: 1px 4px; background: #edf3ef; border-radius: 4px; }
@@ -317,3 +317,10 @@
 .planner-shell .planner-place-copy select { min-height: 36px; padding: 4px 8px; font-size: 13px; border: 1px solid #dfe7e2; border-radius: 6px; }
 .planner-shell .planner-trip-actions a, .planner-trip-summary a { display: inline-flex; align-items: center; min-height: 36px; }
 .planner-shell #nearby-radius { min-height: 36px; }
+@media (min-width: 761px) {
+    .planner-discovery-first[data-view=map] { grid-template-columns: 64px minmax(0, 1fr); }
+    .planner-discovery-first[data-view=map] .planner-discovery,
+    .planner-discovery-first[data-view=map] .planner-itinerary,
+    .planner-discovery-first[data-view=map] .planner-view-switch { display: none; }
+    .planner-discovery-first[data-view=map] .planner-map-stage { grid-column: 2 / -1; grid-row: 2 / -1; }
+}
