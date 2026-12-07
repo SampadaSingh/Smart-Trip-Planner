@@ -272,7 +272,7 @@ class GeographicProvidersTest extends TestCase
     {
         Http::preventStrayRequests();
         try {
-            app(RoutingService::class)->route($this->coordinates(), 'walking');
+            app(RoutingService::class)->route($this->coordinates(), 'cycling');
             $this->fail('The driving provider was exposed as walking.');
         } catch (InvalidArgumentException) {
             Http::assertNothingSent();

@@ -138,7 +138,7 @@ class GeographicInterfaceTest extends TestCase
         Http::preventStrayRequests();
         $this->actingAs(User::factory()->create());
         $points = [['latitude' => 27.7, 'longitude' => 85.3], ['latitude' => 27.8, 'longitude' => 85.4]];
-        $this->postJson(route('api.routes.calculate'), ['points' => $points, 'profile' => 'walking'])->assertUnprocessable()->assertJsonValidationErrors('profile');
+        $this->postJson(route('api.routes.calculate'), ['points' => $points, 'profile' => 'cycling'])->assertUnprocessable()->assertJsonValidationErrors('profile');
         $this->postJson(route('api.routes.calculate'), ['points' => array_fill(0, 11, $points[0]), 'profile' => 'driving'])->assertUnprocessable()->assertJsonValidationErrors('points');
         $this->postJson(route('api.routes.matrix'), ['points' => [['latitude' => 99, 'longitude' => 85]], 'profile' => 'driving'])->assertUnprocessable()->assertJsonValidationErrors(['points', 'points.0.latitude']);
         Http::assertNothingSent();
@@ -205,6 +205,36 @@ class GeographicInterfaceTest extends TestCase
             ->assertJsonPath('data.segments.0.to', 'attraction-1')
             ->assertJsonPath('data.segments.1.from', 'attraction-1')
             ->assertJsonPath('data.segments.1.to', 'attraction-2');
+    }
+
+    public function test_walking_preview_and_optimization_use_the_pedestrian_provider(): void
+    {
+        Http::preventStrayRequests();
+        $this->actingAs(User::factory()->create());
+        $line = ['type' => 'LineString', 'coordinates' => [[85.3, 27.7], [85.31, 27.71]]];
+        Http::fake([
+            'routing.openstreetmap.de/routed-foot/route/*' => Http::response([
+                'code' => 'Ok', 'routes' => [['distance' => 800, 'duration' => 600, 'geometry' => $line,
+                    'legs' => [['distance' => 800, 'duration' => 600, 'steps' => [['geometry' => $line]]]]]],
+                'waypoints' => [['location' => [85.3, 27.7]], ['location' => [85.31, 27.71]]],
+            ]),
+            'routing.openstreetmap.de/routed-foot/table/*' => Http::response([
+                'code' => 'Ok', 'distances' => [[0, 800], [800, 0]], 'durations' => [[0, 600], [600, 0]],
+            ]),
+        ]);
+        $payload = ['profile' => 'walking', 'points' => [
+            ['id' => 'a', 'latitude' => 27.7, 'longitude' => 85.3],
+            ['id' => 'b', 'latitude' => 27.71, 'longitude' => 85.31],
+        ]];
+
+        $this->postJson(route('api.routes.segments'), $payload)->assertOk()
+            ->assertJsonPath('data.provider', 'osrm_foot')->assertJsonPath('data.duration_seconds', 600)
+            ->assertJsonPath('data.segments.0.geometry', $line);
+        $this->travel(2)->seconds();
+        $this->postJson(route('api.routes.optimize'), $payload)->assertOk()
+            ->assertJsonPath('data.provider', 'osrm_foot')->assertJsonPath('data.profile', 'walking')
+            ->assertJsonPath('data.order', ['a', 'b']);
+        Http::assertSentCount(2);
     }
 
     public function test_provider_failure_response_is_useful_and_local_discovery_stays_available(): void

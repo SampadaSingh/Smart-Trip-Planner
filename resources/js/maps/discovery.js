@@ -65,7 +65,7 @@ export function initializeDiscovery(root, manager) {
         if (previewPoints.length > (manager.config.maxRoutePoints || 10)) { routeStatus.textContent = 'The road preview supports at most 10 selected stops. Your saved stops are preserved.'; return false; }
         if (previewPoints.some((point) => !resolved(point))) { routeStatus.textContent = 'Some stops have unresolved coordinates. Review the trip before previewing.'; return false; }
         if (previewPoints.length < 2) { routeStatus.textContent = 'Add at least two stops to preview their road route.'; return false; }
-        routeStatus.textContent = 'Calculating each attraction-to-attraction road leg…';
+        routeStatus.textContent = 'Calculating each attraction-to-attraction route…';
         manager.route.clear(); renderRouteLegs();
         try {
             const result = await streams.route.get(manager.config.routeSegmentsUrl || manager.config.routeUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }, body: JSON.stringify(routePayload(form)) });
@@ -76,7 +76,8 @@ export function initializeDiscovery(root, manager) {
             } else {
                 manager.route.show(result.data.geometry, previewPoints, result.data.waypoints);
             }
-            routeStatus.textContent = `${prefix}: ${(result.data.distance_meters / 1000).toFixed(2)} km by road · approximately ${Math.round(result.data.duration_seconds / 60)} minutes. Each leg is connected and listed below.`;
+            const travelLabel = new FormData(form).get('profile') === 'walking' ? 'walking' : 'driving';
+            routeStatus.textContent = `${prefix}: ${(result.data.distance_meters / 1000).toFixed(2)} km ${travelLabel} · approximately ${Math.round(result.data.duration_seconds / 60)} minutes. Each leg is connected and listed below.`;
             return true;
         } catch (exception) { error(routeStatus, exception); return false; }
     }
