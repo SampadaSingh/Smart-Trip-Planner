@@ -28,6 +28,7 @@ class ImportTrekRoutes extends Command
     protected $signature = 'catalog:import-treks
         {--only=* : Limit to route slugs}
         {--no-geometry : Skip router requests and store straight lines only}
+        {--geometry-only : Refresh paths on existing stages without replacing routes or stage records}
         {--file= : Alternative data file (PHP array)}';
 
     protected $description = 'Import Nepal trekking and hiking routes with stages and walking paths';
@@ -55,7 +56,7 @@ class ImportTrekRoutes extends Command
                 $stops[$name] = $this->resolve($names, $name, $aliases, (float) $lat, (float) $lng);
                 $matched += $stops[$name]['matched'] ? 1 : 0;
             }
-            $route = DB::transaction(function () use ($data, $stops) {
+            $route = $this->option('geometry-only') ? TrekkingRoute::where('slug', $data['slug'])->first() : DB::transaction(function () use ($data, $stops) {
                 $route = TrekkingRoute::updateOrCreate(['slug' => $data['slug']], [
                     'name' => $data['name'], 'route_type' => $data['type'], 'region' => $data['region'],
                     'destination_id' => Destination::where('is_active', true)->where('name', $data['destination'])
@@ -85,11 +86,16 @@ class ImportTrekRoutes extends Command
 
                 return $route;
             });
+            if ($route === null) {
+                $this->warn('Import the route before refreshing its path: '.$data['slug']);
+                continue;
+            }
 
             $routed = 0;
             if (! $this->option('no-geometry')) {
                 foreach ($route->stages()->get() as $stage) {
-                    $routed += $this->routeStage($routing, $stage) ? 1 : 0;
+                    $via = array_map(fn ($name) => ['name' => $name] + $stops[$name], $data['via'][$stage->from_name.'|'.$stage->to_name] ?? []);
+                    $routed += $this->routeStage($routing, $stage, $via) ? 1 : 0;
                 }
             }
             $route->update(['total_distance_km' => round((float) $route->stages()->where('travel_mode', 'walk')->sum('distance_km'), 1) ?: null]);
@@ -130,7 +136,7 @@ class ImportTrekRoutes extends Command
         return $best ?? ['latitude' => $lat, 'longitude' => $lng, 'km' => 0, 'place_id' => null, 'matched' => false];
     }
 
-    private function routeStage(RoutingService $routing, $stage): bool
+    private function routeStage(RoutingService $routing, $stage, array $via = []): bool
     {
         if ($stage->travel_mode === 'rest' || ($stage->from_latitude === $stage->to_latitude && $stage->from_longitude === $stage->to_longitude)) {
             return false;
@@ -140,14 +146,16 @@ class ImportTrekRoutes extends Command
             'walk' => 'osrm_foot', 'jeep' => 'osrm', default => null
         };
         $result = null;
+        $points = [
+            ['latitude' => $stage->from_latitude, 'longitude' => $stage->from_longitude],
+            ...array_map(fn ($point) => ['latitude' => $point['latitude'], 'longitude' => $point['longitude']], $via),
+            ['latitude' => $stage->to_latitude, 'longitude' => $stage->to_longitude],
+        ];
         if ($provider !== null) {
             for ($attempt = 0; $attempt < 3 && $result === null; $attempt++) {
                 try {
                     Sleep::usleep(1_100_000);
-                    $result = $routing->route([
-                        ['latitude' => $stage->from_latitude, 'longitude' => $stage->from_longitude],
-                        ['latitude' => $stage->to_latitude, 'longitude' => $stage->to_longitude],
-                    ], 'driving', $provider);
+                    $result = $routing->route($points, 'driving', $provider);
                 } catch (GeographicException $exception) {
                     if ($exception->status !== 429) {
                         break;
@@ -160,19 +168,28 @@ class ImportTrekRoutes extends Command
         }
         $km = $result ? $result['distance_meters'] / 1000 : null;
         // The router snaps each end to the nearest mapped path; a far snap means it routed somewhere else.
-        $snapped = $result !== null && count($result['waypoints'] ?? []) === 2
-            && $this->km($stage->from_latitude, $stage->from_longitude, $result['waypoints'][0]['latitude'], $result['waypoints'][0]['longitude']) <= self::MAX_SNAP_KM
-            && $this->km($stage->to_latitude, $stage->to_longitude, $result['waypoints'][1]['latitude'], $result['waypoints'][1]['longitude']) <= self::MAX_SNAP_KM;
+        $snapped = $result !== null && count($result['waypoints'] ?? []) === count($points);
+        if ($snapped) {
+            foreach ($points as $index => $point) {
+                $snap = $result['waypoints'][$index];
+                $limit = $index > 0 && $index < count($points) - 1 ? 0.15 : self::MAX_SNAP_KM;
+                $snapped = $snapped && $this->km($point['latitude'], $point['longitude'], $snap['latitude'], $snap['longitude']) <= $limit;
+            }
+        }
         if ($snapped && $km >= $straight * 0.95 && $km <= max(1.0, $straight * self::MAX_DETOUR)) {
             $stage->update([
-                'geometry_json' => ['type' => 'LineString', 'coordinates' => $this->thin($result['geometry']['coordinates'])],
+                'geometry_json' => ['type' => 'LineString', 'coordinates' => $this->thin($result['geometry']['coordinates']),
+                    'trail_stops' => array_map(fn ($point) => ['name' => $point['name'], 'latitude' => $point['latitude'], 'longitude' => $point['longitude']], $via)],
                 'geometry_source' => $provider === 'osrm_foot' ? 'walking_router' : 'road_router',
                 'distance_km' => round($km, 2),
             ]);
 
             return true;
         }
-        $stage->update(['geometry_json' => null, 'geometry_source' => 'straight_line', 'distance_km' => null]);
+        // A temporary provider failure must not erase an already stored path.
+        if ($stage->geometry_source !== 'walking_router' && $stage->geometry_source !== 'road_router') {
+            $stage->update(['geometry_json' => null, 'geometry_source' => 'straight_line', 'distance_km' => null]);
+        }
 
         return false;
     }

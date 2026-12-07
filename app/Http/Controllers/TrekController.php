@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\TrekkingRoute;
 use App\Models\TrekkingStage;
 use App\Services\TripDraftService;
+use App\Services\Geographic\TrailPointSampler;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -28,6 +29,7 @@ class TrekController extends Controller
                 'routes' => $routes->map(fn (TrekkingRoute $route) => [
                     'name' => $route->name, 'url' => route('treks.show', $route), 'type' => $route->route_type,
                     'line' => $this->overview($route),
+                    'estimated' => $route->stages->contains(fn ($stage) => ! in_array($stage->geometry_source, ['walking_router', 'road_router'], true)),
                 ])->values()->all(),
             ]],
         ]);
@@ -73,20 +75,45 @@ class TrekController extends Controller
     public static function stageMap(TrekkingRoute $route): array
     {
         $stops = [];
+        $stages = [];
+        $trailPoints = [];
+        $previous = null;
         foreach ($route->stages as $stage) {
-            $stops[$stage->from_name] ??= ['name' => $stage->from_name, 'lat' => $stage->from_latitude, 'lng' => $stage->from_longitude, 'altitude' => null, 'day' => $stage->day_number];
-            $stops[$stage->to_name] = ['name' => $stage->to_name, 'lat' => $stage->to_latitude, 'lng' => $stage->to_longitude,
-                'altitude' => $stage->overnight_altitude_m, 'day' => $stage->day_number];
-        }
-
-        return [
-            'stages' => $route->stages->reject(fn (TrekkingStage $stage) => $stage->travel_mode === 'rest')->map(fn (TrekkingStage $stage) => [
+            if ($previous === null || $previous->to_name !== $stage->from_name
+                || (float) $previous->to_latitude !== (float) $stage->from_latitude || (float) $previous->to_longitude !== (float) $stage->from_longitude) {
+                $stops[] = ['number' => count($stops) + 1, 'name' => $stage->from_name, 'lat' => $stage->from_latitude,
+                    'lng' => $stage->from_longitude, 'altitude' => null, 'day' => $stage->day_number, 'kind' => 'Departure'];
+            }
+            $from = count($stops);
+            $via = $stage->geometry_json['trail_stops'] ?? [];
+            foreach ($via as $point) {
+                $stops[] = ['number' => count($stops) + 1, 'name' => $point['name'], 'lat' => $point['latitude'],
+                    'lng' => $point['longitude'], 'altitude' => null, 'day' => $stage->day_number, 'kind' => 'Trail stop'];
+            }
+            if ($stage->travel_mode === 'walk' && $stage->geometry_source === 'walking_router') {
+                foreach (TrailPointSampler::sample($stage->lineCoordinates()) as $point) {
+                    $trailPoints[] = $point + ['day' => $stage->day_number,
+                        'label' => 'Walking trail · '.round($point['distance_meters'] / 1000, 1).' km from '.$stage->from_name];
+                }
+            }
+            $stops[] = ['number' => count($stops) + 1, 'name' => $stage->to_name, 'lat' => $stage->to_latitude, 'lng' => $stage->to_longitude,
+                'altitude' => $stage->overnight_altitude_m, 'day' => $stage->day_number,
+                'kind' => $stage->travel_mode === 'rest' ? 'Rest / acclimatisation' : 'Arrival'];
+            $stages[] = [
+                'id' => $stage->id, 'from_stop' => $from, 'to_stop' => count($stops),
+                'via' => array_column($via, 'name'),
                 'day' => $stage->day_number, 'mode' => $stage->travel_mode,
                 'label' => 'Day '.$stage->day_number.': '.$stage->from_name.' → '.$stage->to_name,
                 'source' => $stage->geometry_source ?? 'straight_line',
                 'line' => array_map(fn ($point) => [$point[1], $point[0]], $stage->lineCoordinates()),
-            ])->values()->all(),
-            'stops' => array_values(array_filter($stops, fn ($stop) => $stop['lat'] !== null)),
+            ];
+            $previous = $stage;
+        }
+
+        return [
+            'stages' => $stages,
+            'trail_points' => $trailPoints,
+            'stops' => array_values(array_filter($stops, fn ($stop) => $stop['lat'] !== null && $stop['lng'] !== null)),
         ];
     }
 

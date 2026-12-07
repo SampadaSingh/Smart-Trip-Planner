@@ -198,7 +198,9 @@ return [
         'difficulty' => 'moderate', 'season' => 'Year-round; mornings are clearest.', 'permits' => 'Shivapuri Nagarjun National Park entry fee.',
         'access' => 'Taxi to Budhanilkantha, about 40 minutes from central Kathmandu.',
         'description' => 'A forest climb from the sleeping Vishnu at Budhanilkantha to the highest point on the valley rim.',
-        'stops' => ['Budhanilkantha' => [27.7650, 85.3650, ['Budhanilkantha Temple']], 'Shivapuri Peak' => [27.8167, 85.3833, ['Shivapuri', 'Shivapuri Danda']]],
+        // Nagi Gompa route reference: https://www.visitbudhanilkantha.com/activities/hiking/highlight/baghwar-hiking
+        'stops' => ['Budhanilkantha' => [27.7650, 85.3650, ['Budhanilkantha Temple']], 'Shivapuri Peak' => [27.8167, 85.3833, ['Shivapuri', 'Shivapuri Danda']], 'Nagi Gompa' => [27.7832986, 85.3816777, ['Nagi Gumba']]],
+        'via' => ['Budhanilkantha|Shivapuri Peak' => ['Nagi Gompa'], 'Shivapuri Peak|Budhanilkantha' => ['Nagi Gompa']],
         'stages' => [
             [1, 'Budhanilkantha', 'Shivapuri Peak', 240, null, 2732, 'walk', 'Via Nagi Gompa nunnery.'],
             [1, 'Shivapuri Peak', 'Budhanilkantha', 180, null, null, 'walk', null],
@@ -209,7 +211,9 @@ return [
         'difficulty' => 'easy', 'season' => 'Year-round.', 'permits' => 'Entry ticket at Changu Narayan temple.',
         'access' => 'Start in Nagarkot after the sunrise; road back from Changu Narayan to Bhaktapur.',
         'description' => 'Downhill along ridges and terraced fields from the Nagarkot viewpoint to the UNESCO-listed Changu Narayan temple.',
-        'stops' => ['Nagarkot' => [27.7153, 85.5208, []], 'Changu Narayan' => [27.7161, 85.4278, ['Changu Narayan Temple', 'Changunarayan']]],
+        // Trail reference: https://www.outdoornagarkot.com/changu-narayan-trail-detail
+        'stops' => ['Nagarkot' => [27.7153, 85.5208, []], 'Changu Narayan' => [27.7161, 85.4278, ['Changu Narayan Temple', 'Changunarayan']], 'Telkot' => [27.712389, 85.4746265, []]],
+        'via' => ['Nagarkot|Changu Narayan' => ['Telkot']],
         'stages' => [[1, 'Nagarkot', 'Changu Narayan', 240, null, 2175, 'walk', 'Via Telkot.']],
     ],
     [
@@ -217,7 +221,9 @@ return [
         'difficulty' => 'moderate', 'season' => 'Year-round; clearest October–March.', 'permits' => null,
         'access' => 'About 1 hour by road from Kathmandu to Pharping.',
         'description' => 'A ridge walk above Pharping to the Champadevi shrine with views across the valley to the Himalaya.',
-        'stops' => ['Pharping' => [27.6136, 85.2639, []], 'Champadevi' => [27.6331, 85.2453, ['Champa Devi', 'Champadevi Temple']]],
+        // Hattiban approach reference: https://neptrek.com/trip/champadevi-hiking/
+        'stops' => ['Pharping' => [27.6136, 85.2639, []], 'Champadevi' => [27.6331, 85.2453, ['Champa Devi', 'Champadevi Temple']], 'Hattiban Himalayan Height Resort' => [27.6280819, 85.276303, ['Hattiban Resort', 'Haatiban Resort']]],
+        'via' => ['Pharping|Champadevi' => ['Hattiban Himalayan Height Resort'], 'Champadevi|Pharping' => ['Hattiban Himalayan Height Resort']],
         'stages' => [
             [1, 'Pharping', 'Champadevi', 180, null, 2278, 'walk', null],
             [1, 'Champadevi', 'Pharping', 150, null, null, 'walk', null],

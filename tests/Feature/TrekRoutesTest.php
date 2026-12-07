@@ -93,6 +93,70 @@ class TrekRoutesTest extends TestCase
         $this->get(route('treks.show', $route))->assertOk()
             ->assertSee('Nayapul → Ulleri')->assertSee('path not mapped, straight line shown')
             ->assertSee('Rest / acclimatisation at Ghorepani')->assertSee('ACAP permit');
+        $this->actingAs(ItineraryFixture::traveler())->get(route('treks.index'))->assertOk()
+            ->assertSee('Traveler navigation')->assertSee('workspace-header-shell', false)
+            ->assertViewHas('mapConfig', fn ($config) => $config['trek']['routes'][0]['estimated'] === true);
+        $this->get(route('treks.show', $route))->assertOk()->assertSee('Traveler navigation');
+    }
+
+    public function test_stage_map_keeps_intermediate_stops_rest_days_and_return_visits_in_order(): void
+    {
+        $route = $this->import();
+        $map = \App\Http\Controllers\TrekController::stageMap($route);
+        $this->assertSame(['Nayapul', 'Ulleri', 'Ghorepani', 'Ghorepani'], array_column($map['stops'], 'name'));
+        $this->assertSame([1, 2, 3, 4], array_column($map['stops'], 'number'));
+        $this->assertSame('Rest / acclimatisation', $map['stops'][3]['kind']);
+        $this->assertSame([2, 3, 4], array_column($map['stages'], 'to_stop'));
+
+        $route->stages->last()->update(['travel_mode' => 'walk', 'to_name' => 'Nayapul', 'to_latitude' => 28.285, 'to_longitude' => 83.755]);
+        $route->load('stages');
+        $map = \App\Http\Controllers\TrekController::stageMap($route);
+        $this->assertSame(['Nayapul', 'Ulleri', 'Ghorepani', 'Nayapul'], array_column($map['stops'], 'name'));
+        $this->get(route('treks.show', $route))->assertOk()->assertSee('All itinerary stops')
+            ->assertSee('4. Nayapul')->assertSee('data-trek-stage', false);
+    }
+
+    public function test_geometry_refresh_routes_through_named_waypoints_without_replacing_stage_records(): void
+    {
+        Http::preventStrayRequests();
+        $this->artisan('catalog:import-treks', ['--file' => $this->file, '--no-geometry' => true])->assertSuccessful();
+        $route = TrekkingRoute::where('slug', 'test-ridge-trek')->with('stages')->firstOrFail();
+        $ids = $route->stages->pluck('id')->all();
+        $data = require $this->file;
+        $data[0]['stops']['Forest monastery'] = [28.32, 83.74, []];
+        $data[0]['via'] = ['Nayapul|Ulleri' => ['Forest monastery']];
+        file_put_contents($this->file, '<?php return '.var_export($data, true).';');
+        $response = $this->osrm([[83.755, 28.285], [83.74, 28.32], [83.724, 28.353]], 9800,
+            [[83.755, 28.285], [83.74, 28.32], [83.724, 28.353]]);
+        $response['routes'][0]['legs'] = [['distance' => 4900, 'duration' => 3600], ['distance' => 4900, 'duration' => 3600]];
+        Http::fakeSequence('routing.openstreetmap.de/*')->push($response)
+            ->push($this->osrm([[83.724, 28.353], [83.7, 28.4]], 6000, [[83.724, 28.353], [83.7, 28.4]]));
+        $this->travel(2)->seconds();
+
+        $this->artisan('catalog:import-treks', ['--file' => $this->file, '--geometry-only' => true])->assertSuccessful();
+
+        $route->load('stages');
+        $this->assertSame($ids, $route->stages->pluck('id')->all());
+        $this->assertSame('Forest monastery', $route->stages->first()->geometry_json['trail_stops'][0]['name']);
+        Http::assertSent(fn ($request) => str_contains($request->url(), '83.7400000,28.3200000'));
+    }
+
+    public function test_sourced_trail_waypoints_are_numbered_between_the_stage_endpoints(): void
+    {
+        $route = $this->import();
+        $stage = $route->stages->first();
+        $geometry = $stage->geometry_json;
+        $geometry['trail_stops'] = [['name' => 'Forest monastery', 'latitude' => 28.32, 'longitude' => 83.74]];
+        $stage->update(['geometry_json' => $geometry]);
+        $route->load('stages');
+
+        $map = \App\Http\Controllers\TrekController::stageMap($route);
+
+        $this->assertSame(['Nayapul', 'Forest monastery', 'Ulleri', 'Ghorepani', 'Ghorepani'], array_column($map['stops'], 'name'));
+        $this->assertSame(['Forest monastery'], $map['stages'][0]['via']);
+        $this->assertSame(3, $map['stages'][0]['to_stop']);
+        $this->assertNotEmpty($map['trail_points']);
+        $this->assertSame([1], array_values(array_unique(array_column($map['trail_points'], 'day'))));
     }
 
     public function test_trekking_trip_generates_a_day_by_day_stage_plan(): void

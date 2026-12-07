@@ -1,7 +1,7 @@
-@extends('layouts.marketing')
+@extends(auth()->check() ? (auth()->user()->hasRole('admin') ? 'layouts.admin' : 'layouts.traveler') : 'layouts.marketing')
 @section('title', $route->name.' | Smart Itinerary Planner')
 @section('content')
-<article class="site-container geographic-page">
+<article @class(['treks-page trek-detail-page', 'site-container geographic-page' => !auth()->check()])>
     <a class="text-link" href="{{ route('treks.index') }}">← All treks &amp; hikes</a>
     <header class="workspace-welcome mt-6">
         <div>
@@ -52,6 +52,9 @@
                                 @endif
                             </p>
                             @if($stage->stage_notes)<p class="field-hint text-xs">{{ $stage->stage_notes }}</p>@endif
+                            @php($mapStage = collect($mapConfig['trek']['stages'])->firstWhere('id', $stage->id))
+                            @if(!empty($mapStage['via']))<p class="trek-via-stops">Via {{ implode(' → ', $mapStage['via']) }}</p>@endif
+                            <button type="button" class="text-link trek-stage-focus" data-trek-stage="{{ $stage->id }}">Show on map · Stop {{ $mapStage['from_stop'] }} → {{ $mapStage['to_stop'] }}</button>
                         @endforeach
                         @php($last = $stages->last())
                         @if($last->overnight_altitude_m)<p class="field-hint text-xs">Overnight {{ $last->to_name }} · {{ number_format($last->overnight_altitude_m) }} m</p>@endif
@@ -59,7 +62,15 @@
                 @endforeach
             </ol>
         </div>
-        <x-maps.interactive-map :config="$mapConfig" />
+        <aside class="trek-map-panel" aria-label="Itinerary stops map">
+            <div class="trek-map-heading"><h2>Walking trail &amp; itinerary stops</h2><p>Numbered markers are itinerary stops. Small dots follow the mapped walking trail; hover for distance along the path.</p></div>
+            <x-maps.interactive-map :config="$mapConfig" />
+            <ol class="trek-map-stop-list" aria-label="All itinerary stops">
+                @foreach($mapConfig['trek']['stops'] as $stop)
+                    <li><strong>{{ $stop['number'] }}. {{ $stop['name'] }}</strong><span>Day {{ $stop['day'] }} · {{ $stop['kind'] }}</span></li>
+                @endforeach
+            </ol>
+        </aside>
     </div>
     <p class="source-note">{{ $route->source_name }}. Paths © OpenStreetMap contributors (ODbL). Dashed lines are straight-line estimates, not walkable paths.</p>
 </article>

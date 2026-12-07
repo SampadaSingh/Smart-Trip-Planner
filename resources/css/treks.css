@@ -1,0 +1,39 @@
+.treks-page .workspace-welcome p { max-width: 800px; }
+.trek-filter-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 18px; }
+.trek-filter-tabs a { display: inline-flex; align-items: center; min-height: 36px; padding: 7px 14px; border: 1px solid #dce5de; border-radius: 8px; background: white; color: #476354; font-size: 13px; font-weight: 600; text-decoration: none; }
+.trek-filter-tabs a[aria-current=page] { background: #dceec8; border-color: #a9ca8b; color: #365626; }
+.trek-filter-tabs > span { margin-left: auto; font-size: 12px; color: #68766f; }
+.trek-catalog-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.trek-card-list { display: grid; gap: 14px; list-style: none; margin: 0; padding: 0; }
+.trek-route-card { padding: 18px; border: 1px solid #dfe8e0; border-radius: 13px; background: white; box-shadow: 0 2px 5px #204d3304; }
+.trek-card-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: #68766f; }
+.trek-kind { border-radius: 5px; padding: 4px 8px; background: #edf5df; color: #426931; font-weight: 600; }
+.trek-route-card h2 { margin-top: 10px; font-size: 18px; font-weight: 650; color: #105b4d; }
+.trek-route-card h2 a { text-decoration: none; }
+.trek-route-card h2 a:hover { text-decoration: underline; }
+.trek-description { font-size: 13px; line-height: 1.6; color: #68766f; margin: 7px 0; }
+.trek-card-footer { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #edf0ec; }
+.trek-card-footer > span { font-size: 11px; color: #71816f; }
+.trek-map-panel { position: sticky; top: 150px; border: 1px solid #dfe8e0; border-radius: 13px; overflow: hidden; background: white; }
+.trek-map-heading { padding: 16px 18px; background: #eef5e4; }
+.trek-map-heading h2 { font-size: 16px; font-weight: 650; color: #365626; }
+.trek-map-heading p { font-size: 12px; margin-top: 4px; color: #62775d; }
+.trek-map-panel .geographic-map-panel { border: 0; border-radius: 0; }
+.trek-map-panel .geographic-map { height: min(55vh, 560px); min-height: 300px; }
+.trek-map-panel > p { padding: 12px 16px; }
+.trek-detail-page .place-facts { padding: 18px; background: white; border: 1px solid #dfe8e0; border-radius: 12px; }
+.trek-detail-page .discovery-layout > div > ol > li { border-radius: 10px; background: white; padding: 16px; }
+.treks-page .source-note { font-size: 12px; color: #68766f; margin-top: 18px; line-height: 1.6; }
+.trek-stop-icon { background: transparent; border: none; }
+.trek-stop-icon > span { display: flex; align-items: center; justify-content: center; min-width: 36px; width: max-content; padding: 0 8px; height: 36px; border: 3px solid white; border-radius: 18px; color: white; font: 700 13px/1 sans-serif; box-shadow: 0 2px 8px #173b5740; }
+.trek-stop-label { font-size: 11px; font-weight: 600; border-radius: 6px; }
+.trek-map-stop-list { display: grid; gap: 8px; margin: 0; padding: 14px 18px; list-style: none; max-height: 180px; overflow-y: auto; }
+.trek-map-stop-list li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
+.trek-map-stop-list span { color: #68766f; }
+.trek-stage-focus { display: inline-flex; min-height: 32px; align-items: center; font-size: 12px; margin-block: 4px 8px; }
+.trek-via-stops { margin-top: 6px; padding: 7px 10px; border-left: 3px solid #a9ca8b; background: #f0f7e8; font-size: 13px; color: #365626; }
+@media (max-width: 900px) {
+    .trek-catalog-layout { grid-template-columns: minmax(0, 1fr); }
+    .trek-map-panel { position: static; }
+    .trek-filter-tabs > span { margin-left: 0; }
+}

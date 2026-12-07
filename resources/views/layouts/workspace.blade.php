@@ -10,7 +10,7 @@
 </head>
 <body class="workspace-page">
     <a href="#main-content" class="skip-link">Skip to main content</a>
-    <div data-menu-root>
+    <div class="workspace-header-shell" data-menu-root>
         <header class="workspace-topbar">
             <div class="site-container grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-4 lg:flex lg:justify-between">
                 <div class="flex min-w-0 items-center gap-3">

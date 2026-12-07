@@ -1,9 +1,13 @@
 .workspace-page { background: #f3f6fa; --workspace-secondary: #56813c; }
+.workspace-header-shell { position: sticky; top: 0; z-index: 1200; background: white; width: 100%; box-shadow: 0 3px 14px #26354809; }
+.site-navbar { position: sticky; top: 0; z-index: 1200; }
+.workspace-page .workspace-nav-link[href*="treks"].is-current { color: white; }
 .workspace-page .site-container { max-width: 1600px; padding-inline: clamp(16px, 3vw, 44px); }
 .workspace-page .workspace-topbar { background: #fff; }
 .workspace-topbar > .site-container { padding-block: 12px; }
 .workspace-navigation { box-shadow: 0 3px 12px #24375006; }
 .workspace-navigation-inner { padding-block: 7px; gap: 6px; }
+.workspace-page .workspace-navigation-inner { justify-content: flex-start; margin-inline: auto; }
 .workspace-page .workspace-nav-link { min-height: 38px; border-radius: 8px; font-size: 13px; }
 .workspace-page .workspace-nav-link.is-current { color: #fff; background: #167c68; box-shadow: 0 3px 8px #167c6820; }
 .workspace-page .workspace-nav-link[href*="treks"] { color: #56813c; }
