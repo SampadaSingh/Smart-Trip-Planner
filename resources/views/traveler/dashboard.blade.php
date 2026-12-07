@@ -1,6 +1,7 @@
 @extends('layouts.traveler')
 
 @section('title', 'Your dashboard')
+@section('main_class', 'workspace-dashboard')
 
 @section('content')
     <section class="workspace-welcome">

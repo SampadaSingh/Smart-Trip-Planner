@@ -1,0 +1,99 @@
+.workspace-page { background: #f3f6fa; --workspace-secondary: #56813c; }
+.workspace-page .site-container { max-width: 1600px; padding-inline: clamp(16px, 3vw, 44px); }
+.workspace-page .workspace-topbar { background: #fff; }
+.workspace-topbar > .site-container { padding-block: 12px; }
+.workspace-navigation { box-shadow: 0 3px 12px #24375006; }
+.workspace-navigation-inner { padding-block: 7px; gap: 6px; }
+.workspace-page .workspace-nav-link { min-height: 38px; border-radius: 8px; font-size: 13px; }
+.workspace-page .workspace-nav-link.is-current { color: #fff; background: #167c68; box-shadow: 0 3px 8px #167c6820; }
+.workspace-page .workspace-nav-link[href*="treks"] { color: #56813c; }
+.workspace-page .workspace-main { padding-block: 22px 30px; }
+.workspace-page .workspace-welcome { margin-bottom: 18px; gap: 12px; }
+.workspace-page .workspace-welcome h1 { font-size: clamp(23px, 2.2vw, 32px); }
+.workspace-page .workspace-welcome p:not(.eyebrow) { margin-top: 6px; }
+.workspace-page .eyebrow { font-size: 11px; letter-spacing: .1em; }
+.workspace-page .dashboard-section { border: 1px solid #e0e7ee; border-radius: 14px; padding: 20px; background: #fff; }
+.workspace-page .dashboard-section-heading { margin-bottom: 14px; }
+.workspace-page .dashboard-section h2 { font-size: 18px; }
+.workspace-page .trip-row { padding: 14px 16px; border-color: #e6ebf1; background: #fbfcfe; }
+.workspace-page .trip-row h3 { margin-top: 4px; font-size: 16px; }
+.workspace-page .trip-status { display: inline-flex; border-radius: 5px; background: #edf5df; color: #3d602a; padding: 3px 7px; }
+.workspace-page .dashboard-summary { border: 1px solid #cfe3dd; background: linear-gradient(110deg, #e8f4ee, #f3f7df); border-radius: 14px; padding: 18px 22px; margin: 0; align-items: center; gap: 24px; }
+.workspace-dashboard { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.workspace-dashboard > .workspace-welcome, .workspace-dashboard > .dashboard-summary, .workspace-dashboard > .dashboard-two-column, .workspace-dashboard > .planning-shortcuts, .workspace-dashboard > .notice { grid-column: 1 / -1; }
+.workspace-dashboard > .workspace-welcome { margin: 0; }
+.workspace-dashboard .dashboard-two-column { gap: 16px; }
+.workspace-dashboard .planning-shortcuts { background: #eef5e4; border-color: #d8e6c5; }
+@media (min-width: 1200px) {
+    .workspace-dashboard { grid-template-columns: minmax(0, .9fr) minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
+    .workspace-dashboard > .dashboard-two-column { grid-column: 3; grid-row: 3; grid-template-columns: minmax(0, 1fr); }
+}
+.workspace-page .profile-form { max-width: none; gap: 14px; }
+.workspace-page .profile-form-section { padding: 20px; gap: 16px; }
+.workspace-page .profile-form-grid { gap: 14px 20px; }
+.workspace-page .form-field { gap: 5px; }
+.workspace-page .button { width: fit-content; justify-self: start; align-self: start; flex: 0 0 auto; min-height: 36px; padding: 7px 14px; }
+.workspace-page .button-small { min-height: 32px; padding: 5px 11px; }
+.workspace-page .form-field input:not([type=checkbox]):not([type=radio]), .workspace-page .form-field select { min-height: 40px; padding-block: 8px; }
+.workspace-form-tabs { display: flex; gap: 8px; overflow-x: auto; padding: 0 0 12px; }
+.workspace-form-tabs button { flex: 0 0 auto; padding: 10px 16px; border: 1px solid #dfe5ee; border-radius: 9px; background: white; color: #536477; font-size: 13px; font-weight: 600; }
+.workspace-form-tabs button[aria-pressed=true] { background: #dceec8; color: #365626; border-color: #a9ca8b; }
+.workspace-tabbed-form > .dashboard-section { margin: 0; }
+.workspace-tabbed-form > .dashboard-section > .mt-4 { margin-top: 12px; }
+.workspace-tabbed-form > .dashboard-section .grid { gap: 12px 18px; }
+.workspace-tabbed-form > .dashboard-section h2 { margin-bottom: 8px; }
+.workspace-page [data-guided-trip] { max-width: none; }
+.workspace-page [data-guided-trip] > div:first-child { padding-bottom: 16px; margin-bottom: 16px; }
+.workspace-page [data-guided-trip] > div:first-child > p:first-of-type { display: none; }
+.workspace-page [data-guided-trip] h1 { font-size: 30px; margin-top: 4px; }
+.workspace-page [data-guided-trip] > div:first-child > p:last-child { font-size: 13px; margin-top: 6px; max-width: none; }
+.workspace-page [data-guided-form] { gap: 24px; padding: 20px; background: white; border: 1px solid #e0e7ee; border-radius: 14px; }
+.workspace-page [data-guided-form] nav { margin-bottom: 16px; padding-bottom: 12px; gap: 8px; }
+.workspace-page [data-guided-form] [data-step-link] { border-radius: 8px; min-height: 38px; }
+.workspace-page [data-trip-step] { display: grid; gap: 14px; }
+.workspace-page [data-trip-step] > :not([hidden]) { margin-block: 0 !important; }
+.workspace-page [data-trip-step] h2 { font-size: 21px; }
+.workspace-page [data-trip-step] .pt-6 { padding-top: 12px; }
+.workspace-page [data-trip-step] .mt-4, .workspace-page [data-trip-step] .mt-5 { margin-top: 10px; }
+.workspace-page [data-trip-step] p { font-size: 12px; line-height: 1.55; }
+.workspace-page [data-guided-form] > div > div:last-child { margin-top: 18px; padding-top: 14px; }
+.workspace-page [data-guided-form] aside > div { border-radius: 12px; background: #eef5e4; border-color: #56813c; padding: 20px; }
+.workspace-calendar { position: relative; flex-shrink: 0; }
+.workspace-calendar summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; border: 1px solid #d8e6c5; border-radius: 9px; padding: 9px 12px; font-size: 12px; color: #3d602a; background: #f4f8ed; }
+.workspace-calendar summary::-webkit-details-marker { display: none; }
+.calendar-toggle-label { font-weight: 650; }
+.calendar-popover { position: absolute; right: 0; top: calc(100% + 10px); width: min(380px, calc(100vw - 32px)); padding: 18px; background: white; border: 1px solid #e0e7ee; border-radius: 14px; box-shadow: 0 18px 60px #26354826; z-index: 1100; max-height: calc(100dvh - 110px); overflow-y: auto; }
+.calendar-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.calendar-heading h2 { font-size: 16px; font-weight: 650; }
+.calendar-heading button { width: 36px; height: 36px; border-radius: 8px; background: #f3f5f9; }
+.calendar-grid, .calendar-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.calendar-weekdays { text-align: center; color: #728095; font-size: 11px; margin-bottom: 8px; }
+.calendar-day { min-height: 36px; border-radius: 8px; font-size: 12px; border: 1px solid transparent; position: relative; }
+.calendar-day.is-outside { color: #9ba4b1; }
+.calendar-day.has-trips { background: #e6f1d7; color: #3d602a; font-weight: 650; }
+.calendar-day.has-trips::after { content: ''; position: absolute; width: 4px; height: 4px; background: #56813c; border-radius: 50%; bottom: 3px; left: calc(50% - 2px); }
+.calendar-day.is-today { border-color: #167c68; color: #167c68; font-weight: 700; }
+.calendar-day[aria-pressed=true] { background: #167c68; color: white; }
+.calendar-day:focus-visible { outline: 2px solid #56813c; outline-offset: 1px; }
+.calendar-legend { display: flex; gap: 12px; align-items: center; padding: 12px 0; font-size: 11px; color: #167c68; }
+.calendar-legend span:nth-child(2) { color: #56813c; }
+.calendar-legend button { margin-left: auto; font-weight: 600; }
+.calendar-popover h3 { border-top: 1px solid #e5e9ef; padding-top: 12px; font-size: 13px; font-weight: 650; }
+.calendar-agenda { display: grid; gap: 8px; padding-top: 10px; }
+.calendar-agenda a { display: grid; gap: 4px; background: #f2f7e9; padding: 10px; border-radius: 8px; text-decoration: none; }
+.calendar-agenda strong { font-size: 13px; color: #365626; }
+.calendar-agenda span, .calendar-agenda p { font-size: 12px; color: #6c7786; }
+@media (min-width: 1024px) {
+    .workspace-page [data-trip-step="0"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+    .workspace-page [data-trip-step="0"] > div:first-child, .workspace-page [data-trip-step="0"] > .form-field { grid-column: 1 / -1; }
+    .workspace-page [data-trip-step="0"] > .border-t { padding-top: 0; border-top: 0; }
+    .workspace-tabbed-form > .dashboard-section > .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+    .workspace-dashboard { grid-template-columns: minmax(0, 1fr); }
+    .workspace-page .workspace-account { flex-wrap: wrap; }
+    .workspace-calendar { order: 3; width: 100%; }
+    .workspace-calendar summary { justify-content: center; }
+    .calendar-popover { right: 0; }
+    .workspace-page [data-guided-form] { padding: 16px; gap: 16px; }
+}

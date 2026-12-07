@@ -2,6 +2,7 @@
 @import "tailwindcss" source(none);
 @import "./planner.css";
 @import "./itinerary.css";
+@import "./workspace.css";
 
 @source "../views/**/*.blade.php";
 @source "../js/**/*.js";

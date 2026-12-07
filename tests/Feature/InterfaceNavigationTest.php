@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Models\Trip;
 use DOMDocument;
 use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -53,6 +54,26 @@ class InterfaceNavigationTest extends TestCase
         $this->assertSame('Account security', trim($active->item(0)->textContent));
         $this->assertSame(1, $dom->query('//button[@aria-controls="workspaceNavigation"]')->length);
         $response->assertSee(route('logout'), false)->assertSee('name="_token"', false);
+    }
+
+    public function test_workspace_calendar_shows_current_date_and_only_the_travelers_trips(): void
+    {
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-07 23:00:00', 'Asia/Kathmandu'));
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        foreach ([[$owner, 'My calendar trip'], [$other, 'Other traveler private trip']] as [$user, $title]) {
+            Trip::create(['user_id' => $user->id, 'title' => $title, 'start_date' => '2026-12-07', 'end_date' => '2026-12-10']);
+        }
+
+        $response = $this->actingAs($owner)->get(route('traveler.dashboard'))->assertOk();
+
+        $response->assertSee('Mon, Dec 7, 2026')->assertSee('data-workspace-calendar', false)
+            ->assertSee('My calendar trip')->assertDontSee('Other traveler private trip');
+        $dom = $this->dom($response->getContent());
+        $data = json_decode($dom->query('//script[@data-calendar-config]')->item(0)->textContent, true);
+        $this->assertSame('2026-12-07', $data['today']);
+        $this->assertCount(1, $data['trips']);
+        $this->assertSame('2026-12-10', $data['trips'][0]['end']);
     }
 
     private function dom(string $html): DOMXPath

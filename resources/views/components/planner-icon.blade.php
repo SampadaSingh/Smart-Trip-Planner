@@ -5,6 +5,7 @@
         'route' => 'M6 4h9a4 4 0 0 1 0 8H9a4 4 0 0 0 0 8M6 1v6M3 4h6M16 17l3 3-3 3',
         'bookmark' => 'M6 3h12v18l-6-4-6 4V3Z',
         'map' => 'm3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5ZM9 3v16M15 5v16',
+        'calendar' => 'M4 5h16v16H4V5ZM8 2v6M16 2v6M4 10h16',
         'chevron' => 'm9 5 7 7-7 7',
         'filter' => 'M4 7h16M7 12h10M10 17h4',
         'plus' => 'M12 5v14M5 12h14',
