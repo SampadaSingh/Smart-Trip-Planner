@@ -12,18 +12,21 @@ class ElementDouble {
     focus() {}
 }
 
-function workspace(run) {
+function workspace(run, dates = []) {
     const originals = Object.fromEntries(['fetch', 'document', 'FormData'].map((key) => [key, globalThis[key]]));
     const selectors = new Map();
-    for (const name of ['place-search', 'place-list', 'place-pagination', 'search-status', 'selected-detail', 'suggestions', 'route-stops', 'route-status', 'route-clear', 'route-form']) selectors.set(`[data-${name}]`, new ElementDouble());
+    for (const name of ['place-search', 'place-list', 'place-pagination', 'search-status', 'selected-detail', 'suggestions', 'route-stops', 'route-status', 'route-clear', 'route-form', 'day-tabs', 'day-date']) selectors.set(`[data-${name}]`, new ElementDouble());
     selectors.get('[data-place-search]').elements = { q: new ElementDouble() };
     const root = new ElementDouble(); root.querySelector = (key) => selectors.get(key); root.querySelectorAll = () => []; root.hasAttribute = () => false;
     const stop = (id, name) => ({ id, attraction_id: id, name, record_type: 'attraction', latitude: 27.7, longitude: 85.3, is_selected: true, preference_type: 'preferred', readiness: { ready: true } });
     const selected = [stop(1, 'Museum'), stop(2, 'Garden')];
+    if (dates.length) selected.forEach((stop, index) => { stop.visit_date = dates[index]; });
     const requests = [];
     const mapListeners = new Map();
     const markerSelections = [];
     const manager = { config: { places: [], routeUrl: '/preview', trip: { stopsUrl: '/trip/stops', selection: { input_revision: 4, stops: selected }, routeType: 'return_to_start', start: { latitude: 27.71, longitude: 85.31 } } }, markers: { select(id) { markerSelections.push(id); } }, route: { clear() {}, show() {} }, map: { on(name, callback) { mapListeners.set(name, callback); }, off(name) { mapListeners.delete(name); } } };
+    manager.config.trip.dates = dates;
+    manager.markers.setRoutePoints = (points, color) => { manager.dayMarkers = { points, color }; };
     globalThis.document = { createElement: () => new ElementDouble(), querySelector: () => ({ content: 'fixture-csrf' }) };
     globalThis.FormData = class { get() { return 'driving'; } };
     let respond = () => ({ ok: true, json: async () => ({ input_revision: 5, stops: [...selected].reverse() }) });
@@ -52,6 +55,30 @@ test('a map background click dismisses place details and another marker opens it
     assert.equal(detail.hidden, false);
     assert.equal(detail.children[1].textContent, 'Second place');
 }));
+
+test('dated day tabs isolate stops and clearing one day preserves the other day', () => workspace(async ({ selectors, manager, requests, selected, respond }) => {
+    const list = selectors.get('[data-route-stops]');
+    assert.equal(list.children.length, 1);
+    assert.match(list.children[0].children[0].textContent, /Museum/);
+    const firstColor = manager.dayMarkers.color;
+    const tabs = selectors.get('[data-day-tabs]').children;
+    assert.equal(tabs[1].children[1].textContent, 'Fri 12/11');
+    tabs[1].listeners.get('click')();
+    assert.equal(selectors.get('[data-day-date]').textContent, 'Day 2 · 2026/12/11');
+    assert.equal(tabs[1].tabIndex, 0);
+    assert.equal(tabs[0].tabIndex, -1);
+    assert.equal(list.children.length, 1);
+    assert.match(list.children[0].children[0].textContent, /Garden.*Origin/);
+    assert.equal(manager.dayMarkers.points[0].id, 'attraction:2');
+    assert.notEqual(manager.dayMarkers.color, firstColor);
+    respond(() => ({ ok: true, json: async () => ({ input_revision: 5, stops: [selected[0]] }) }));
+    await selectors.get('[data-route-clear]').listeners.get('click')();
+    assert.deepEqual(requests[0].payload.stops.map((stop) => [stop.attraction_id, stop.visit_date]), [[1, '2026-12-10']]);
+    assert.equal(list.children.length, 0);
+    tabs[1].listeners.get('keydown')({ key: 'ArrowLeft', preventDefault() {} });
+    assert.equal(list.children.length, 1);
+    assert.equal(manager.dayMarkers.color, firstColor);
+}, ['2026-12-10', '2026-12-11']));
 
 test('long place descriptions offer a short preview and an expandable full description', () => workspace(async ({ root, selectors }) => {
     const description = 'A reviewed description of the place and its setting. '.repeat(8);
@@ -84,6 +111,23 @@ test('a stale save preserves the visible stops and blocks further writes until r
     assert.equal(selectors.get('[data-route-clear]').disabled, true);
     await selectors.get('[data-route-clear]').listeners.get('click')();
     assert.equal(requests.length, 1);
+}));
+
+test('removing a saved attraction makes its open Explore card available to add again', () => workspace(async ({ root, selectors, selected, respond, requests }) => {
+    const detail = selectors.get('[data-selected-detail]');
+    root.listeners.get('map:select')({ detail: { place: selected[0] } });
+    assert.equal(detail.children.find((child) => child.textContent === 'Added to trip').disabled, true);
+    respond(() => ({ ok: true, json: async () => ({ input_revision: 5, stops: [selected[1]] }) }));
+
+    await selectors.get('[data-route-stops]').children[0].children.find((child) => child.textContent === 'Remove').listeners.get('click')();
+
+    const add = detail.children.find((child) => child.textContent === 'Add stop to trip');
+    assert.equal(add.disabled, false);
+    assert.equal(detail.children.some((child) => child.textContent === 'Added to trip'), false);
+    respond(() => ({ ok: true, json: async () => ({ input_revision: 6, stops: selected }) }));
+    await add.listeners.get('click')();
+    assert.deepEqual(requests.at(-1).payload.stops.map((stop) => stop.attraction_id), [2, 1]);
+    assert.equal(detail.children.find((child) => child.textContent === 'Added to trip').disabled, true);
 }));
 
 test('road previews follow only numbered selected stops even for a return trip', () => workspace(async ({ selectors, requests, respond }) => {

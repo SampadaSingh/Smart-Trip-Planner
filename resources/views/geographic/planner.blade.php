@@ -1,5 +1,5 @@
 @extends('layouts.planner')
-@section('title', 'Explore Nepal | Smart Itinerary Planner')
+@section('title', 'Explore Nepal | Smart Trip Planner')
 @section('content')
 @php
     $canRoute = auth()->check() && auth()->user()->is_active;
@@ -9,7 +9,10 @@
         'boundsUrl' => route($sourceCatalog ? 'api.osm.places.bounds' : 'api.places.bounds'), 'searchUrl' => route($sourceCatalog ? 'api.osm.places.search' : 'api.places.search'), 'nearbyUrl' => route($sourceCatalog ? 'api.osm.places.nearby' : 'api.places.nearby'),
         'geocodeUrl' => $canRoute ? route('api.geocode.search') : null, 'reverseUrl' => $canRoute ? route('api.geocode.reverse') : null,
         'routeUrl' => $canRoute ? route('api.routes.calculate') : null,
+        'routeSegmentsUrl' => $canRoute ? route('api.routes.segments') : null,
+        'routeOptimizeUrl' => $canRoute ? route('api.routes.optimize') : null,
         'trip' => $selectedTrip ? ['id'=>$selectedTrip->id, 'stopsUrl'=>route('traveler.trips.stops',$selectedTrip), 'selection'=>$tripSelection,
+            'dates' => collect(Carbon\CarbonPeriod::create($selectedTrip->start_date, $selectedTrip->end_date))->map(fn ($date) => $date->format('Y-m-d'))->all(),
             'routeType'=>$selectedTrip->route_type, 'start'=>['latitude'=>$selectedTrip->start_latitude, 'longitude'=>$selectedTrip->start_longitude],
             'end'=>['latitude'=>$selectedTrip->end_latitude, 'longitude'=>$selectedTrip->end_longitude]] : null,
         'itineraryAdd' => $editableItinerary ? ['url' => route('traveler.itineraries.add', [$selectedTrip, $editableItinerary->id]),
@@ -19,33 +22,33 @@
 @endphp
 <div class="planner-shell planner-discovery-first" data-discovery data-planner-workspace data-view="{{ request('view') === 'route' || request()->has('profile') ? 'route' : 'explore' }}">
     <nav class="planner-rail" aria-label="Workspace navigation">
-        <a class="planner-logo" href="{{ route('landing') }}" aria-label="Smart Itinerary Planner home" title="Home"><x-planner-icon name="mountain" /></a>
+        <a class="planner-logo" href="{{ route('landing') }}" aria-label="Smart Trip Planner home" title="Home"><x-planner-icon name="mountain" /></a>
         <div class="planner-rail-links">
-            <a href="{{ route('geographic.explore') }}" class="planner-rail-link is-active" aria-current="page" aria-label="Explore places" title="Explore places"><x-planner-icon name="search" /></a>
-            <a href="{{ $canRoute ? route($traveler ? 'traveler.trips.index' : 'dashboard') : route('login') }}" class="planner-rail-link" aria-label="My trips" title="My trips"><x-planner-icon name="route" /></a>
-            <a href="{{ $traveler ? route('traveler.saved-places.index') : ($canRoute ? route('admin.geographic.index') : route('login')) }}" class="planner-rail-link" aria-label="{{ $canRoute && !$traveler ? 'Geographic data' : 'Saved places' }}" title="{{ $canRoute && !$traveler ? 'Geographic data' : 'Saved places' }}"><x-planner-icon name="bookmark" /></a>
+            <button type="button" data-planner-view="explore" class="planner-rail-link" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'false' : 'true' }}" aria-label="Explore places" title="Explore places"><x-planner-icon name="search" /></button>
+            <button type="button" data-planner-view="route" class="planner-rail-link" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'true' : 'false' }}" aria-label="Places — saved choices" title="Places — saved choices"><x-planner-icon name="pin" /></button>
+            <button type="button" data-planner-view="map" class="planner-rail-link" aria-pressed="false" aria-label="Full map" title="Full map"><x-planner-icon name="map" /></button>
         </div>
         <a class="planner-avatar" href="{{ $canRoute ? route('dashboard') : route('login') }}" aria-label="{{ $canRoute ? 'Your account' : 'Sign in' }}" title="{{ $canRoute ? auth()->user()->name : 'Sign in' }}">{{ $canRoute ? mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) : 'S' }}</a>
     </nav>
     <header class="planner-topbar">
-        <div class="planner-breadcrumb"><a href="{{ route('landing') }}">Smart Itinerary</a><span aria-hidden="true">/</span><strong>Explore Nepal</strong></div>
+        <div class="planner-breadcrumb"><a href="{{ route('landing') }}">Smart Trip</a><span aria-hidden="true">/</span><strong>Explore Nepal</strong></div>
         <div class="planner-top-actions"><span class="planner-live-label"><span></span>Your next adventure starts here</span><a class="planner-account-button" href="{{ $canRoute ? route('dashboard') : route('login') }}">{{ $canRoute ? 'My workspace' : 'Sign in to plan' }}<x-planner-icon name="arrow" /></a></div>
     </header>
     <nav class="planner-view-switch" aria-label="Workspace panels">
-        <button type="button" data-planner-view="explore" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'false' : 'true' }}"><x-planner-icon name="search" />Explore</button>
-        <button type="button" data-planner-view="route" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'true' : 'false' }}"><x-planner-icon name="route" />Saved choices <span data-route-count>0</span></button>
-        <button type="button" class="planner-map-tab" data-planner-view="map" aria-pressed="false"><x-planner-icon />Full map</button>
+        <button type="button" data-planner-view="explore" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'false' : 'true' }}">Explore</button>
+        <button type="button" data-planner-view="route" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'true' : 'false' }}">Saved choices <span data-route-count>0</span></button>
+        <button type="button" class="planner-map-tab" data-planner-view="map" aria-pressed="false">Full map</button>
     </nav>
     <main class="planner-discovery" id="main-content" tabindex="-1">
         <div class="planner-discovery-heading"><h1>Explore places</h1><p>Find a stop, then view it on the map or add it to your trip.</p></div>
-        @if($traveler)<form method="GET" action="{{ route('geographic.explore') }}" class="planner-trip-context"><input type="hidden" name="catalog" value="{{ $sourceCatalog ? 'sources' : 'attractions' }}"><div class="form-field"><label for="trip-selector">Planning for</label><select id="trip-selector" name="trip_id"><option value="">Preview only (unsaved)</option>@foreach($draftTrips as $draft)<option value="{{ $draft->id }}" @selected($selectedTrip?->id===$draft->id)>{{ $draft->title }}</option>@endforeach</select></div><div class="planner-trip-actions"><button class="button button-outline button-small" type="submit">Use trip</button><a class="text-link" href="{{ route('traveler.trips.create') }}">New trip</a>@if($selectedTrip)<a class="text-link" href="{{ route('traveler.trips.show',$selectedTrip) }}">Trip details</a>@endif</div></form>@else<a class="planner-trip-prompt" href="{{ route('login') }}">Sign in to save your choices <span aria-hidden="true">→</span></a>@endif
+        @if($traveler)<form method="GET" action="{{ route('geographic.explore') }}" class="planner-trip-context"><input type="hidden" name="catalog" value="{{ $sourceCatalog ? 'sources' : 'attractions' }}"><div class="form-field"><label for="trip-selector">Planning for</label><select id="trip-selector" name="trip_id"><option value="">Preview only (unsaved)</option>@foreach($draftTrips as $draft)<option value="{{ $draft->id }}" @selected($selectedTrip?->id===$draft->id)>{{ $draft->title }}</option>@endforeach</select></div><div class="planner-trip-actions"><button class="button button-outline button-small" type="submit">Use trip</button><a class="text-link" href="{{ route('traveler.trips.create') }}">New trip</a></div>@if($selectedTrip)<p class="planner-trip-summary"><strong>{{ $selectedTrip->title }}</strong><span>{{ $selectedTrip->start_date?->format('M j') }} – {{ $selectedTrip->end_date?->format('M j, Y') }}</span><a class="text-link" href="{{ route('traveler.trips.show',$selectedTrip) }}">Back to trip overview</a>@if($editableItinerary)<a class="text-link" href="{{ route('traveler.itineraries.show', [$selectedTrip, $editableItinerary->id]) }}">Open itinerary</a>@endif</p>@endif</form>@else<a class="planner-trip-prompt" href="{{ route('login') }}">Sign in to save your choices <span aria-hidden="true">→</span></a>@endif
         <form method="GET" action="{{ route('geographic.explore') }}" data-place-search class="planner-search-form">
             @if($selectedTrip)<input type="hidden" name="trip_id" value="{{ $selectedTrip->id }}">@endif
             <div class="form-field"><label for="catalog-filter">Place catalog</label><select id="catalog-filter" name="catalog" data-catalog-switch><option value="sources" @selected($sourceCatalog)>Imported places · Unreviewed</option><option value="attractions" @selected(!$sourceCatalog)>Attraction catalog</option></select></div>
             <div class="planner-search-box"><x-planner-icon name="search" /><label for="place-query" class="sr-only">Destination or place name</label><input id="place-query" name="q" value="{{ request('q') }}" maxlength="120" placeholder="Search destinations & places" autocomplete="off" aria-controls="local-suggestions"><button type="submit" aria-label="Search places"><x-planner-icon name="arrow" /></button><ul id="local-suggestions" data-suggestions class="local-suggestions" aria-label="Local search suggestions" hidden></ul></div>
             <details class="planner-filters" @if(request()->filled('destination_id') || request()->filled('category_id') || request()->filled('category') || request()->filled('city') || request()->filled('country') || request()->filled('indoor_outdoor') || request()->filled('max_duration_minutes') || request()->filled('verification_status') || request()->filled('min_quality_score') || request()->filled('open_on') || request()->boolean('open_now') || request()->boolean('family_friendly') || request()->boolean('accessible_only') || request()->boolean('elderly_friendly') || request()->boolean('free_only') || request()->filled('max_fee')) open @endif><summary><x-planner-icon name="filter" />Refine your search<span>Filters</span></summary><div class="planner-filter-fields">
                 @if(!$sourceCatalog)
-                    <div class="form-field"><label for="destination-filter">Destination</label><select id="destination-filter" name="destination_id"><option value="">All destinations</option>@foreach($destinations as $destination)<option value="{{ $destination->id }}" @selected((string)request('destination_id') === (string)$destination->id)>{{ $destination->name }}</option>@endforeach</select></div>
+                    <div class="form-field"><label for="destination-filter">Destination</label><x-destination-picker id="destination-filter" name="destination_id" :value="request('destination_id')" empty-label="All destinations" /></div>
                     <div class="form-field"><label for="indoor-outdoor-filter">Setting</label><select id="indoor-outdoor-filter" name="indoor_outdoor"><option value="">Indoor & outdoor</option><option value="indoor" @selected(request('indoor_outdoor')==='indoor')>Indoor</option><option value="outdoor" @selected(request('indoor_outdoor')==='outdoor')>Outdoor</option><option value="mixed" @selected(request('indoor_outdoor')==='mixed')>Mixed</option></select></div>
                     <div class="form-field"><label for="duration-filter">Max visit time</label><select id="duration-filter" name="max_duration_minutes"><option value="">Any duration</option><option value="60" @selected(request('max_duration_minutes')==='60')>Up to 60 min</option><option value="120" @selected(request('max_duration_minutes')==='120')>Up to 2 hours</option><option value="240" @selected(request('max_duration_minutes')==='240')>Up to 4 hours</option></select></div>
                     <div class="form-field"><label for="verification-filter">Verification status</label><select id="verification-filter" name="verification_status"><option value="">All records</option><option value="verified" @selected(request('verification_status')==='verified')>Verified</option><option value="published" @selected(request('verification_status')==='published')>Published</option><option value="needs_review" @selected(request('verification_status')==='needs_review')>Needs review</option></select></div>
@@ -86,12 +89,20 @@
         <div class="planner-discovery-note"><x-planner-icon name="bookmark" /><p>Imported places require administrator promotion before trip storage. Incomplete attraction data remains visible as a planning warning.</p></div>
     </main>
     <aside class="planner-itinerary" aria-label="Your route">
-        <header class="planner-route-heading"><div><span class="planner-route-icon"><x-planner-icon name="route" /></span><h2>Saved choices</h2></div><span class="planner-preview-badge"><span data-route-count>0</span> stops</span></header>
+        <header class="planner-route-heading"><div><h2>Saved choices</h2></div><span class="planner-preview-badge"><span data-route-count>0</span> stops</span></header>
         <p class="planner-panel-description">{{ $selectedTrip ? 'Saved to '.$selectedTrip->title.'. Drag to reorder, then update the road route.' : 'Preview only. Select a trip to save stops across reloads.' }}</p>
         @if($canRoute)
+            @if($selectedTrip)
+                <section class="explore-day-picker" aria-label="Itinerary day">
+                    <h3 class="explore-day-date" data-day-date aria-live="polite"></h3>
+                    <div class="explore-day-tabs" data-day-tabs role="tablist" aria-label="Trip days"></div>
+                    <p class="field-hint" data-day-summary></p>
+                </section>
+            @endif
             <div class="planner-route-empty" data-route-empty><h3>No stops yet</h3><p>Choose a place from Explore or the map, then add it to your trip.</p></div>
-            <ol data-route-stops class="route-stop-list planner-route-stops"></ol>
-            <form data-route-form class="planner-route-form"><div class="form-field"><label for="routing-profile">Travel by</label><select id="routing-profile" name="profile">@foreach(config('geographic.osrm.profiles', ['driving']) as $profile)<option value="{{ $profile }}" @selected(request('profile') === $profile)>{{ ucfirst($profile) }}</option>@endforeach</select></div><button class="button button-primary" type="submit">Show road route<x-planner-icon name="arrow" /></button><button type="button" class="planner-clear-button" data-route-clear>Clear stops</button></form>
+            <ol id="explore-day-plan" data-route-stops class="route-stop-list planner-route-stops" @if($selectedTrip) role="tabpanel" tabindex="0" @endif></ol>
+            <form data-route-form class="planner-route-form"><div class="form-field"><label for="routing-profile">Travel by</label><select id="routing-profile" name="profile">@foreach(config('geographic.preview_profiles', ['driving', 'walking']) as $profile)<option value="{{ $profile }}" @selected(request('profile') === $profile)>{{ ucfirst($profile) }}</option>@endforeach</select></div><button class="button button-primary" type="submit">Show connected route<x-planner-icon name="arrow" /></button><button type="button" class="button button-outline" data-route-optimize>Optimize route</button><button type="button" class="planner-clear-button" data-route-clear>Clear stops</button></form>
+            <ol data-route-legs class="route-leg-list" aria-label="Route legs"></ol>
             <p data-route-status class="route-summary" role="status">Add at least two stops to preview a route.</p>
             @if(!$selectedTrip)<details class="planner-location-tools"><summary><x-planner-icon name="plus" />Add an address or city</summary><form data-location-search><div class="form-field"><label for="address-query">Address or city in Nepal</label><input id="address-query" name="q" required minlength="3" maxlength="120" placeholder="Where would you like to go?"></div><button class="button button-outline button-small" type="submit">Find location</button></form><ul data-location-results class="location-results"></ul><button type="button" class="text-link" data-reverse-location>Identify map center</button><p data-location-status class="field-hint" role="status"></p></details>@else<p class="field-hint">Set trip start/end addresses and coordinates in trip settings.</p>@endif
         @else

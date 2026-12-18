@@ -7,6 +7,8 @@ use App\Http\Controllers\Traveler\DashboardController as TravelerDashboardContro
 use App\Http\Controllers\Traveler\ItineraryController;
 use App\Http\Controllers\Traveler\ProfileController as TravelerProfileController;
 use App\Http\Controllers\Traveler\TripController;
+use App\Http\Controllers\Traveler\ExpenseController;
+use App\Http\Controllers\Traveler\ExpenseMemberController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -33,6 +35,18 @@ Route::middleware(['auth', 'auth.session', 'role:traveler'])
     ->prefix('app')
     ->name('traveler.')
     ->group(function () {
+        Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
+        Route::get('/expenses/invitations/{member}', [ExpenseMemberController::class, 'invitation'])->middleware('signed')->name('expenses.invitation');
+        Route::post('/expenses/invitations/{member}', [ExpenseMemberController::class, 'accept'])->middleware(['signed', 'throttle:12,1'])->name('expenses.accept');
+        Route::get('/trips/{trip}/expenses', [ExpenseController::class, 'show'])->name('expenses.show');
+        Route::post('/trips/{trip}/expenses', [ExpenseController::class, 'store'])->middleware('throttle:30,1')->name('expenses.store');
+        Route::patch('/trips/{trip}/expenses/{expense}', [ExpenseController::class, 'update'])->name('expenses.update');
+        Route::delete('/trips/{trip}/expenses/{expense}', [ExpenseController::class, 'destroy'])->name('expenses.destroy');
+        Route::post('/trips/{trip}/expenses/{expense}/restore', [ExpenseController::class, 'restore'])->whereNumber('expense')->name('expenses.restore');
+        Route::put('/trips/{trip}/expense-budget', [ExpenseController::class, 'budget'])->name('expenses.budget');
+        Route::post('/trips/{trip}/expense-settlements', [ExpenseController::class, 'settlement'])->middleware('throttle:20,1')->name('expenses.settlement');
+        Route::post('/trips/{trip}/expense-members', [ExpenseMemberController::class, 'store'])->middleware('throttle:12,1')->name('expenses.members.store');
+        Route::delete('/trips/{trip}/expense-members/{member}', [ExpenseMemberController::class, 'destroy'])->name('expenses.members.destroy');
         Route::post('/trips/{trip}/itinerary-runs', [ItineraryController::class, 'store'])
             ->middleware('throttle:12,1')->name('itineraries.store');
         Route::get('/trips/{trip}/itinerary-runs/{run}', [ItineraryController::class, 'run'])

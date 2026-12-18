@@ -110,7 +110,7 @@ Fortify is absent. Keep the working session authentication; the authentication s
 
 The landing page has Nepal photographs with creator/license links, how-it-works content, destination teasers, FAQ, illustrative itinerary, schematic route preview, and a green footer. These previews are explicitly labelled; they are not real discovery, maps, routing, or generated plans. Authentication forms have labels, validation messages, and password visibility controls. Four reusable layouts and four navigation/footer components exist.
 
-Traveler dashboard reads upcoming, ongoing, recent, and count queries from the signed-in user's trips. Admin dashboard reads user/traveler/trip counts. Planning buttons and saved-place sections are placeholders. Admin management links are disabled. Traveler navigation hardcodes Dashboard as current even on Profile. Product naming varies between Smart Trip Planner, Smart Travel Planner, and Smart Itinerary Planner. Responsive CSS and reduced-motion rules exist; behavior at all target widths has not been visually verified.
+Traveler dashboard reads upcoming, ongoing, recent, and count queries from the signed-in user's trips. Admin dashboard reads user/traveler/trip counts. Planning buttons and saved-place sections are placeholders. Admin management links are disabled. Traveler navigation hardcodes Dashboard as current even on Profile. Product naming varies between Smart Trip Planner, Smart Travel Planner, and Smart Trip Planner. Responsive CSS and reduced-motion rules exist; behavior at all target widths has not been visually verified.
 
 ## 7. Requirements implementation matrix
 

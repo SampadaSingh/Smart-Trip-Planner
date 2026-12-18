@@ -115,7 +115,9 @@ class ProviderClient
                 $retry = true;
             } catch (GeographicException $exception) {
                 throw $exception;
-            } catch (Throwable) {
+            } catch (Throwable $exception) {
+                // Keep the real cause in the log; travelers only see the generic provider message.
+                report($exception);
                 throw new GeographicException;
             } finally {
                 $lock->release();

@@ -24,7 +24,7 @@ class RoutingRequest extends FormRequest
             }],
             'points.*.latitude' => ['required', 'numeric', 'between:-90,90'],
             'points.*.longitude' => ['required', 'numeric', 'between:-180,180'],
-            'profile' => ['required', 'string', Rule::in(config('geographic.osrm.profiles', ['driving']))],
+            'profile' => ['required', 'string', Rule::in(config('geographic.preview_profiles', ['driving', 'walking']))],
         ];
     }
 }

@@ -1,6 +1,6 @@
-# Smart Itinerary Planner
+# Smart Trip Planner
 
-Smart Itinerary Planner is a Laravel 12 web application for planning practical trips in Nepal.
+Smart Trip Planner is a Laravel 12 web application for planning practical trips in Nepal.
 
 ## Requirements
 

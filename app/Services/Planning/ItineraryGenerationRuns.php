@@ -36,6 +36,7 @@ final class ItineraryGenerationRuns
         abort_if($source === null, 404);
         abort_unless(in_array($source->status, ['active', 'draft'], true), 409, 'This itinerary is no longer editable. Reload it.');
         $summary = json_decode($source->algorithm_summary_json, true, 512, JSON_THROW_ON_ERROR);
+        abort_if(($summary['kind'] ?? null) === 'trek', 409, 'Trek plans follow their route stages. Change the trip settings and generate again instead.');
         abort_unless(($summary['input_revision'] ?? null) === $revision, 409,
             'This proposal belongs to an earlier trip revision. Reload the trip.');
         $sourceOrders = [];

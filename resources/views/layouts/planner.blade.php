@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="description" content="Find places, arrange your stops and explore Nepal on the map.">
-    <title>@yield('title', 'Explore Nepal | Smart Itinerary Planner')</title>
+    <title>@yield('title', 'Explore Nepal | Smart Trip Planner')</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="planner-body">

@@ -12,7 +12,7 @@
             </div>
         </div>
         <div class="footer-bottom">
-            <span>&copy; {{ now()->year }} Smart Itinerary Planner</span>
+            <span>&copy; {{ now()->year }} Smart Trip Planner</span>
             <span>Planning estimates only. No bookings or payments.</span>
         </div>
     </div>
