@@ -1,4 +1,4 @@
-# Database Schema Design: Smart Trip Planner
+# Database Schema Design: Smart Itinerary Planner
 
 ## 1. Database Design Overview
 

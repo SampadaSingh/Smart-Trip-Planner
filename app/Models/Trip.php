@@ -5,7 +5,6 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Trip extends Model
@@ -20,7 +19,6 @@ class Trip extends Model
         'budget_flexibility', 'travel_pace', 'traveler_type', 'primary_transport_mode_id',
         'title',
         'trip_type',
-        'trekking_route_id',
         'start_date',
         'end_date',
         'status',
@@ -50,16 +48,6 @@ class Trip extends Model
         ];
     }
 
-    public function trekkingRoute(): BelongsTo
-    {
-        return $this->belongsTo(TrekkingRoute::class);
-    }
-
-    public function isTrekking(): bool
-    {
-        return in_array($this->trip_type, ['trekking', 'hiking'], true);
-    }
-
     public function primaryDestination(): BelongsTo
     {
         return $this->belongsTo(Destination::class, 'destination_id');
@@ -82,16 +70,11 @@ class Trip extends Model
 
     public function attractions(): BelongsToMany
     {
-        return $this->belongsToMany(Attraction::class, 'trip_attraction_preferences')->withPivot('preference_type', 'is_selected', 'stop_order', 'visit_date')->orderByPivot('stop_order');
+        return $this->belongsToMany(Attraction::class, 'trip_attraction_preferences')->withPivot('preference_type', 'is_selected', 'stop_order')->orderByPivot('stop_order');
     }
 
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
-    }
-
-    public function expenseMembers(): HasMany
-    {
-        return $this->hasMany(TripExpenseMember::class);
     }
 }

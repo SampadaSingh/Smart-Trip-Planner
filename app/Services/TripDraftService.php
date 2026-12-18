@@ -62,10 +62,7 @@ class TripDraftService
         if ($data['route_type'] === 'return_to_start') {
             $data['end_latitude'] = $data['end_longitude'] = $data['end_location_text'] = null;
         }
-        if (array_key_exists('trip_type', $data)) {
-            $data['trekking_route_id'] = in_array($data['trip_type'], ['hiking', 'trekking'], true) ? ($data['trekking_route_id'] ?? null) : null;
-        }
-        $trip->fill(Arr::only($data, ['title', 'trip_type', 'trekking_route_id', 'start_date', 'end_date', 'timezone', 'traveler_count',
+        $trip->fill(Arr::only($data, ['title', 'trip_type', 'start_date', 'end_date', 'timezone', 'traveler_count',
             'budget_amount', 'budget_currency', 'budget_flexibility', 'travel_pace', 'route_type', 'daily_start_time', 'daily_end_time',
             'traveler_type',
             'start_location_text', 'end_location_text', 'start_latitude', 'start_longitude', 'end_latitude', 'end_longitude']));
@@ -93,9 +90,6 @@ class TripDraftService
             }
         }
         // Date changes discard only overrides now outside the trip; remaining dates use daily defaults.
-        DB::table('trip_attraction_preferences')->where('trip_id', $trip->id)
-            ->where(fn ($q) => $q->where('visit_date', '<', $data['start_date'])->orWhere('visit_date', '>', $data['end_date']))
-            ->update(['visit_date' => null]);
         DB::table('trip_day_availabilities')->where('trip_id', $trip->id)->where(fn ($q) => $q->where('date', '<', $data['start_date'])->orWhere('date', '>', $data['end_date']))->delete();
     }
 
@@ -132,14 +126,9 @@ class TripDraftService
                 if (($row['preference_type'] === 'excluded' && $row['is_selected']) || ($row['preference_type'] === 'must_visit' && ! $row['is_selected'])) {
                     throw ValidationException::withMessages(["stops.$i.is_selected" => 'Mandatory stops must be selected; excluded attractions cannot be selected.']);
                 }
-                $date = array_key_exists('visit_date', $row) ? $row['visit_date'] : $previous?->pivot->visit_date;
-                if ($date !== null && ($date < $locked->start_date->format('Y-m-d') || $date > $locked->end_date->format('Y-m-d'))) {
-                    throw ValidationException::withMessages(["stops.$i.visit_date" => 'Choose a day within this trip.']);
-                }
-                $rows[$row['attraction_id']] = ['preference_type' => $row['preference_type'], 'is_selected' => (bool) $row['is_selected'], 'stop_order' => $row['is_selected'] ? ++$order : null,
-                    'visit_date' => $row['is_selected'] ? $date : null];
+                $rows[$row['attraction_id']] = ['preference_type' => $row['preference_type'], 'is_selected' => (bool) $row['is_selected'], 'stop_order' => $row['is_selected'] ? ++$order : null];
             }
-            $before = $existing->mapWithKeys(fn ($p) => [$p->id => ['preference_type' => $p->pivot->preference_type, 'is_selected' => (bool) $p->pivot->is_selected, 'stop_order' => $p->pivot->stop_order === null ? null : (int) $p->pivot->stop_order, 'visit_date' => $p->pivot->visit_date]])->all();
+            $before = $existing->mapWithKeys(fn ($p) => [$p->id => ['preference_type' => $p->pivot->preference_type, 'is_selected' => (bool) $p->pivot->is_selected, 'stop_order' => $p->pivot->stop_order === null ? null : (int) $p->pivot->stop_order]])->all();
             ksort($before);
             ksort($rows);
             if ($before === $rows) {
@@ -184,7 +173,6 @@ class TripDraftService
             return app(GeographicCatalogService::class)->serialize($place) + [
                 'attraction_id' => $place->id, 'preference_type' => $place->pivot->preference_type,
                 'is_selected' => (bool) $place->pivot->is_selected, 'stop_order' => $place->pivot->stop_order,
-                'visit_date' => $place->pivot->visit_date,
                 'readiness' => app(PlanningReadinessService::class)->check($place),
             ];
         })->all()];

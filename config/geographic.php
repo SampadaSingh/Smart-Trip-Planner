@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'user_agent' => env('GEOGRAPHIC_USER_AGENT', 'SmartTripPlanner/1.0'),
+    'user_agent' => env('GEOGRAPHIC_USER_AGENT', 'SmartItineraryPlanner/1.0'),
     'contact' => env('GEOGRAPHIC_CONTACT'),
     'timeout' => 20,
     'connect_timeout' => 5,
@@ -18,8 +18,6 @@ return [
         'nominatim' => ['url' => env('NOMINATIM_URL', 'https://nominatim.openstreetmap.org'), 'ttl' => 86400, 'interval' => 1],
         'maptiler_geocoding' => ['url' => env('MAPTILER_API_URL', 'https://api.maptiler.com'), 'ttl' => 86400, 'interval' => 0.1],
         'osrm' => ['url' => env('OSRM_URL', 'https://router.project-osrm.org'), 'ttl' => 3600, 'interval' => 1],
-        // Walking routes for trekking stages (FOSSGIS OSRM foot profile). Paths are fetched once at import and stored.
-        'osrm_foot' => ['url' => env('OSRM_FOOT_URL', 'https://routing.openstreetmap.de/routed-foot'), 'ttl' => 2592000, 'interval' => 1],
     ],
     'tiles' => [
         'renderer' => env('MAP_RENDERER', 'leaflet'),
@@ -32,10 +30,8 @@ return [
     ],
     // These are actual dataset profiles, not labels for unsupported transport modes.
     'osrm' => ['profiles' => ['driving']],
-    'preview_profiles' => ['driving', 'walking'],
     'max_route_points' => 10,
-    // OSRM's public table service accepts up to 100 coordinates; the scheduler handles up to 60 visits.
-    'max_matrix_points' => (int) env('GEOGRAPHIC_MAX_MATRIX_POINTS', 60),
+    'max_matrix_points' => 20,
     'max_geometry_points' => 20000,
     'max_radius_meters' => 25000,
     'max_bbox_area' => 1,

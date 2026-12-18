@@ -12,14 +12,12 @@ class DistanceMatrixService implements DistanceMatrixProviderInterface
 
     public function matrix(array $coordinates, string $profile = 'driving'): array
     {
-        $provider = $profile === 'walking' ? 'osrm_foot' : 'osrm';
-        $requestProfile = $profile === 'walking' ? 'driving' : $profile;
         $coordinates = $this->routing->coordinates($coordinates, (int) config('geographic.max_matrix_points', 20));
-        $this->routing->validateProfile($requestProfile);
+        $this->routing->validateProfile($profile);
 
-        $result = $this->client->request($provider, '/table/v1/'.rawurlencode($requestProfile).'/'.$this->routing->coordinatePath($coordinates), [
+        $result = $this->client->request('osrm', '/table/v1/'.rawurlencode($profile).'/'.$this->routing->coordinatePath($coordinates), [
             'annotations' => 'distance,duration',
-        ], function (array $data) use ($coordinates, $profile, $provider): array {
+        ], function (array $data) use ($coordinates, $profile): array {
             $this->routing->checkCode($data);
             if (! empty($data['fallback_speed_cells'])) {
                 throw new GeographicException('The routing provider returned estimated straight-line matrix cells instead of road results.');
@@ -51,7 +49,7 @@ class DistanceMatrixService implements DistanceMatrixProviderInterface
             return [
                 'distances' => $data['distances'], 'durations' => $data['durations'],
                 'distance_unit' => 'meters', 'duration_unit' => 'seconds',
-                'profile' => $profile, 'provider' => $provider, 'distance_type' => $profile === 'walking' ? 'path' : 'road',
+                'profile' => $profile, 'provider' => 'osrm', 'distance_type' => 'road',
                 'retrieved_at' => now()->toIso8601String(),
             ];
         });

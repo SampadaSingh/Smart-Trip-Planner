@@ -10,14 +10,9 @@ use LogicException;
 
 final class ItineraryProposalWriter
 {
-    public function __construct(private TrekItineraryWriter $treks) {}
-
     /** The caller holds the parent trip and run locks in a single transaction. */
     public function persist(GenerationRun $run, array $proposal): int
     {
-        if (($proposal['kind'] ?? null) === 'trek') {
-            return $this->treks->persist($run, $proposal);
-        }
         $input = $run->input_snapshot;
         $number = 1 + (int) DB::table('itinerary_versions')->where('trip_id', $run->trip_id)->max('version_number');
         $meters = $seconds = 0;
@@ -97,14 +92,13 @@ final class ItineraryProposalWriter
                 'estimated_cost' => $this->money($place['cost_minor']),
                 'is_optional' => $place['priority'] !== 'must_visit',
                 'status' => $proposal['visit_statuses'][$event['id']] ?? 'planned',
-                'notes' => ! empty($place['provisional']) ? mb_substr(implode(' ', $place['warnings'] ?? []), 0, 2000) : null,
             ]);
             if ($pending !== null) {
                 $cost += $this->leg($version, $dayId, $date, $previous, $stopId, $pending, $proposal, $rates, $input);
                 $pending = null;
             }
             $quantity = $place['fee_basis'] === 'per_person' ? $input['travelers'] : 1;
-            $this->estimate($version, $dayId, 'entrance_fee', $place['label'], $quantity, $place['cost_minor'], $input['currency'], (string) $place['fee_source'], ! empty($place['provisional']));
+            $this->estimate($version, $dayId, 'entrance_fee', $place['label'], $quantity, $place['cost_minor'], $input['currency'], $place['fee_source']);
             $cost += $place['cost_minor'];
             $previous = $stopId;
         }

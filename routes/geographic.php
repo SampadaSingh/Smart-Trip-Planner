@@ -4,10 +4,8 @@ use App\Http\Controllers\Admin\CatalogReferenceController;
 use App\Http\Controllers\Admin\GeographicAdminController;
 use App\Http\Controllers\Admin\GeographicGovernanceController;
 use App\Http\Controllers\Admin\SourcePlaceReviewController;
-use App\Http\Controllers\DestinationLookupController;
 use App\Http\Controllers\GeographicController;
 use App\Http\Controllers\OsmPlaceController;
-use App\Http\Controllers\TrekController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api/osm/places')->name('api.osm.places.')->middleware('throttle:60,1')->group(function () {
@@ -19,7 +17,6 @@ Route::prefix('api/osm/places')->name('api.osm.places.')->middleware('throttle:6
     Route::get('/{place}', [OsmPlaceController::class, 'show'])->whereNumber('place')->name('show');
 });
 
-Route::get('/api/destinations/lookup', DestinationLookupController::class)->name('api.destinations.lookup')->middleware('throttle:120,1');
 Route::get('/explore', [GeographicController::class, 'explore'])->name('geographic.explore')->middleware('throttle:60,1');
 Route::get('/source-places/{place}', [OsmPlaceController::class, 'page'])->whereNumber('place')->name('geographic.sources.show')->middleware('throttle:60,1');
 Route::get('/places/{attraction}', [GeographicController::class, 'show'])->name('geographic.places.show')->middleware('throttle:60,1');
@@ -36,8 +33,6 @@ Route::middleware(['auth', 'auth.session', 'role:traveler,admin', 'throttle:10,1
     Route::get('/api/geocode/reverse', [GeographicController::class, 'reverse'])->name('api.geocode.reverse');
     Route::post('/api/routes/calculate', [GeographicController::class, 'route'])->name('api.routes.calculate');
     Route::post('/api/routes/matrix', [GeographicController::class, 'matrix'])->name('api.routes.matrix');
-    Route::post('/api/routes/segments', [GeographicController::class, 'segments'])->name('api.routes.segments');
-    Route::post('/api/routes/optimize', [GeographicController::class, 'optimizeRoute'])->name('api.routes.optimize');
 });
 
 Route::middleware(['auth', 'auth.session', 'role:traveler'])->group(function () {
@@ -92,7 +87,3 @@ Route::prefix('admin/geographic')->name('admin.geographic.')->middleware(['auth'
     Route::post('/attractions/{attraction}/media', [GeographicGovernanceController::class, 'storeMedia'])->name('attractions.media.store');
     Route::delete('/attractions/{attraction}/media/{media}', [GeographicGovernanceController::class, 'destroyMedia'])->name('attractions.media.destroy');
 });
-
-Route::get('/treks', [TrekController::class, 'index'])->name('treks.index')->middleware('throttle:60,1');
-Route::get('/treks/{trek}', [TrekController::class, 'show'])->name('treks.show')->middleware('throttle:60,1');
-Route::post('/treks/{trek}/plan', [TrekController::class, 'plan'])->name('treks.plan')->middleware(['auth', 'auth.session', 'role:traveler', 'throttle:10,1']);

@@ -7,7 +7,6 @@ import { createRouteRenderer } from './route-renderer';
 import { initializeDiscovery } from './discovery';
 import { addBasemap } from './basemap';
 import { initializeItineraryWorkspace } from './itinerary-workspace';
-import { initializeTrekMap } from './trek-map';
 
 window.L = L;
 let pluginReady;
@@ -15,7 +14,7 @@ const instances = new Map();
 
 export async function initializeMaps(root = document) {
     const elements = [...root.querySelectorAll('[data-map-root]')];
-    if (elements.some(element => { const config = JSON.parse(element.dataset.config || '{}'); return !config.itinerary && !config.trek; })) {
+    if (elements.some(element => !JSON.parse(element.dataset.config || '{}').itinerary)) {
         pluginReady ||= import('leaflet.markercluster');
         await pluginReady;
     }
@@ -26,7 +25,6 @@ export async function initializeMaps(root = document) {
         const discovery = element.closest('[data-discovery]');
         if (discovery) manager.discovery = initializeDiscovery(discovery, manager);
         if (manager.config.itinerary) manager.discovery = initializeItineraryWorkspace(L, manager);
-        if (manager.config.trek) manager.discovery = initializeTrekMap(L, manager);
     }
 }
 
@@ -44,7 +42,7 @@ function createMap(element) {
     let locating = false;
     let locationMarker;
     let alive = true;
-    const markerLayer = config.itinerary || config.trek ? { replace() {}, destroy() {}, bounds: () => L.latLngBounds([]) } : createMarkerLayer(L, map, (place, focus) => {
+    const markerLayer = config.itinerary ? { replace() {}, destroy() {}, bounds: () => L.latLngBounds([]) } : createMarkerLayer(L, map, (place, focus) => {
         element.dispatchEvent(new CustomEvent('map:select', { detail: { place, focus }, bubbles: true }));
     });
     const route = createRouteRenderer(L, map);

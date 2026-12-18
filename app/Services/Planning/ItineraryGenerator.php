@@ -24,14 +24,10 @@ final class ItineraryGenerator
         private GeographicClusterer $clusterer,
         private NearestNeighbor $router,
         private ScheduleOptimizer $scheduler,
-        private TrekPlanner $treks,
     ) {}
 
     public function generate(array $input): array
     {
-        if (($input['kind'] ?? null) === 'trek') {
-            return $this->treks->plan($input);
-        }
         $diagnostics = ['reasons' => [], 'omissions' => [], 'assumptions' => [
             'The whole-party budget caps reviewed admission fees and transport estimates. Meals, lodging, permits, and personal spending are outside this estimate.',
             'Transport estimates use the effective regional rate for each itinerary day. Cross-destination legs and user-entered endpoints use a global rate. Vehicle prices cover one vehicle up to the configured capacity; confirm actual capacity and prices before travel.',
@@ -48,9 +44,6 @@ final class ItineraryGenerator
                 $diagnostics['reasons'][] = ['code' => 'catalog_evidence', 'destination' => $destination,
                     'message' => 'No suitable reviewed attraction is available in the bounded destination catalog. '.implode(' ', $summary['missing'])];
             }
-        }
-        if (collect($input['attractions'])->contains(fn ($place) => ! $place['issues'] && ! empty($place['provisional']))) {
-            $diagnostics['assumptions'][] = 'Some attractions are provisional: they are not yet reviewed, so visit length, opening hours or entry fees may be typical estimates. Each affected stop says what was assumed.';
         }
         foreach ($input['attractions'] as $id => $place) {
             $mandatory = $place['priority'] === 'must_visit';
