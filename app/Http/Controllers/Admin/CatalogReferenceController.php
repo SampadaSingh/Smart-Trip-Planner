@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Geographic\CatalogReferenceRequest;
-use App\Models\Destination;
 use App\Models\TransportMode;
 use App\Services\Geographic\GeographicCatalogService;
 use App\Services\Planning\ReferenceCatalogService;
@@ -42,7 +41,6 @@ class CatalogReferenceController extends Controller
 
         return view('admin.geographic.reference-edit', ['kind' => $kind, 'record' => $record,
             'modes' => $kind === 'transport-rates' ? TransportMode::orderBy('name')->get() : collect(),
-            'destinations' => $kind === 'transport-rates' ? Destination::orderBy('name')->get() : collect(),
             'profiles' => config('geographic.osrm.profiles', []), 'currencies' => config('travel.currencies')]);
     }
 

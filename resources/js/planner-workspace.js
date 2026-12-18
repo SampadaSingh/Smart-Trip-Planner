@@ -3,7 +3,6 @@ export function initializePlannerWorkspace(root) {
     const compactMap = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
         ? window.matchMedia('(max-width: 760px)') : null;
     const changeView = (view) => {
-        if (view === 'map' && !compactMap?.matches) view = 'explore';
         root.dataset.view = view;
         root.querySelectorAll('[data-planner-view]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.plannerView === view)));
         root.dispatchEvent(new CustomEvent('planner:resize', { bubbles: true }));
@@ -20,7 +19,4 @@ export function initializePlannerWorkspace(root) {
     }));
     root.addEventListener('planner:show-route', () => changeView('route'));
     root.addEventListener('planner:show-map', () => { if (compactMap?.matches) changeView('map'); });
-    compactMap?.addEventListener('change', () => {
-        if (!compactMap.matches && root.dataset.view === 'map') changeView('explore');
-    });
 }

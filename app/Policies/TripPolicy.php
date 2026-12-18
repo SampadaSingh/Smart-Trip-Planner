@@ -36,4 +36,15 @@ class TripPolicy
     {
         return $this->view($user, $trip) && $trip->status === 'draft' && ! $trip->trashed();
     }
+
+    public function expenses(User $user, Trip $trip): bool
+    {
+        return $this->viewAny($user) && ! $trip->trashed()
+            && ($user->id === $trip->user_id || $trip->expenseMembers()->where('user_id', $user->id)->where('status', 'accepted')->exists());
+    }
+
+    public function manageExpenses(User $user, Trip $trip): bool
+    {
+        return $this->view($user, $trip) && ! $trip->trashed();
+    }
 }

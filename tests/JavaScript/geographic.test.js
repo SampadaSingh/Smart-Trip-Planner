@@ -19,6 +19,9 @@ test('numbered route markers retain map bounds while search markers are replaced
     markers.setRoutePoints([{ id: 'attraction:1', name: 'A', latitude: 27.7, longitude: 85.3 }]);
     assert.equal(markers.bounds().isValid(), true);
     assert.match(layers.at(-1).options.icon.html, />1</);
+    markers.setRoutePoints([{ id: 'attraction:2', name: 'Day two place', latitude: 27.71, longitude: 85.31 }], '#b54756');
+    assert.match(layers.at(-1).options.icon.html, />1</);
+    assert.match(layers.at(-1).options.icon.html, /background:#b54756/);
     markers.destroy();
     if (originalDocument === undefined) delete globalThis.document;
     else globalThis.document = originalDocument;
@@ -57,6 +60,24 @@ test('replacing and clearing route layers removes stale geometry and fits the su
     const geometry = { type: 'LineString', coordinates: [[85.3, 27.7], [85.4, 27.8]] };
     renderer.show(geometry); renderer.show(geometry); renderer.clear(); renderer.clear();
     assert.deepEqual(removed, created); assert.equal(fitted.length, 2);
+});
+
+test('connected route renderer draws one road line for every attraction leg', () => {
+    const removed = []; const fitted = []; const created = [];
+    const map = { removeLayer: (layer) => removed.push(layer), fitBounds: (bounds) => fitted.push(bounds) };
+    const L = {
+        polyline: (points) => { const line = { points, addTo: () => line, getBounds: () => points }; created.push(line); return line; },
+        featureGroup: (layers) => ({ getBounds: () => layers.flatMap((layer) => layer.points) }),
+    };
+    const renderer = createRouteRenderer(L, map);
+    const segment = (from, to) => ({ geometry: { type: 'LineString', coordinates: [[from[1], from[0]], [to[1], to[0]]] } });
+    renderer.showSegments([segment([27.7, 85.3], [27.71, 85.31]), segment([27.71, 85.31], [27.72, 85.32])], [
+        { latitude: 27.7, longitude: 85.3 }, { latitude: 27.71, longitude: 85.31 }, { latitude: 27.72, longitude: 85.32 },
+    ]);
+    assert.equal(created.length, 2);
+    assert.equal(fitted.length, 1);
+    renderer.clear();
+    assert.equal(removed.length, 2);
 });
 
 test('a selected place stays in a truncated marker set without exceeding the marker budget', () => {

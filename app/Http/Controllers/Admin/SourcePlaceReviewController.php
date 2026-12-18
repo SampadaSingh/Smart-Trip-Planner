@@ -7,7 +7,6 @@ use App\Http\Requests\Geographic\CatalogReferenceRequest;
 use App\Http\Requests\Geographic\LocalPlaceSearchRequest;
 use App\Http\Requests\Geographic\PromoteSourcePlaceRequest;
 use App\Models\AttractionCategory;
-use App\Models\Destination;
 use App\Models\Place;
 use App\Models\PlaceCategory;
 use App\Services\Geographic\GeographicCatalogService;
@@ -31,7 +30,6 @@ class SourcePlaceReviewController extends Controller
 
         return view('admin.geographic.source-review', [
             'place' => $place, 'attraction' => $place->attraction(),
-            'destinations' => Destination::where('is_active', true)->orderBy('name')->get(),
             'categories' => AttractionCategory::where('is_active', true)->orderBy('name')->get(),
         ]);
     }

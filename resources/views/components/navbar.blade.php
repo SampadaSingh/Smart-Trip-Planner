@@ -9,6 +9,7 @@
             <ul class="m-0 flex list-none flex-col gap-1 p-0 lg:flex-row lg:items-center">
                 <li><a class="public-nav-link" href="{{ route('landing') }}">Home</a></li>
                 <li><a class="public-nav-link" href="{{ route('geographic.explore') }}" @if(request()->routeIs('geographic.*')) aria-current="page" @endif>Destinations</a></li>
+                <li><a class="public-nav-link" href="{{ route('treks.index') }}" @if(request()->routeIs('treks.*')) aria-current="page" @endif>Treks &amp; hikes</a></li>
                 <li><a class="public-nav-link" href="{{ route('landing') }}#how-it-works">How it works</a></li>
                 <li><a class="public-nav-link" href="{{ route('landing') }}#about">About</a></li>
                 @guest

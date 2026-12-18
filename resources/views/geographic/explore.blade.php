@@ -1,5 +1,5 @@
 @extends('layouts.marketing')
-@section('title', 'Explore places | Smart Itinerary Planner')
+@section('title', 'Explore places | Smart Trip Planner')
 @section('content')
 @php
     $canRoute = auth()->check() && auth()->user()->is_active;
@@ -10,6 +10,8 @@
         'geocodeUrl' => $canRoute ? route('api.geocode.search') : null,
         'reverseUrl' => $canRoute ? route('api.geocode.reverse') : null,
         'routeUrl' => $canRoute ? route('api.routes.calculate') : null,
+        'routeSegmentsUrl' => $canRoute ? route('api.routes.segments') : null,
+        'routeOptimizeUrl' => $canRoute ? route('api.routes.optimize') : null,
     ];
 @endphp
 <div class="site-container geographic-page" data-discovery>
@@ -19,7 +21,7 @@
     </header>
     <form method="GET" action="{{ route('geographic.explore') }}" class="geographic-search" data-place-search>
         <div class="form-field"><label for="place-query">Destination or place name</label><input id="place-query" name="q" value="{{ request('q') }}" maxlength="120" placeholder="Search the local catalog" autocomplete="off" aria-controls="local-suggestions"><ul id="local-suggestions" data-suggestions class="local-suggestions" aria-label="Local search suggestions" hidden></ul></div>
-        <div class="form-field"><label for="destination-filter">Destination</label><select id="destination-filter" name="destination_id"><option value="">All destinations</option>@foreach($destinations as $destination)<option value="{{ $destination->id }}" @selected((string)request('destination_id') === (string)$destination->id)>{{ $destination->name }}</option>@endforeach</select></div>
+        <div class="form-field"><label for="destination-filter">Destination</label><x-destination-picker id="destination-filter" name="destination_id" :value="request('destination_id')" empty-label="All destinations" /></div>
         <div class="form-field"><label for="category-filter">Category</label><select id="category-filter" name="category_id"><option value="">All categories</option>@foreach($categories as $category)<option value="{{ $category->id }}" @selected((string)request('category_id') === (string)$category->id)>{{ $category->name }}</option>@endforeach</select></div>
         <button class="button button-primary" type="submit">Search places</button>
     </form>
@@ -47,7 +49,7 @@
     @if($canRoute)
         <section class="geographic-tools" aria-label="Location and road route tools">
             <div><p class="eyebrow">Find a location</p><h2>Search an address or city</h2><form data-location-search class="geographic-inline-form"><div class="form-field"><label for="address-query">Address or city in Nepal</label><input id="address-query" name="q" required minlength="3" maxlength="120"></div><button class="button button-outline" type="submit">Find location</button></form><p class="field-hint">Location lookups run only when submitted. Local suggestions above use our stored catalog.</p><ul data-location-results class="location-results"></ul><button type="button" class="text-link" data-reverse-location>Identify map center</button><p data-location-status class="field-hint" role="status"></p></div>
-            <div><p class="eyebrow">Supported roads</p><h2>Preview a road route</h2><p class="field-hint">Add places or found locations in travel order, from origin to destination. Drag stops to reorder them. Up to 10 stops.</p><ol data-route-stops class="route-stop-list"></ol><form data-route-form><div class="form-field"><label for="routing-profile">Travel profile</label><select id="routing-profile" name="profile">@foreach(config('geographic.osrm.profiles',['driving']) as $profile)<option value="{{ $profile }}">{{ ucfirst($profile) }}</option>@endforeach</select></div><div class="flex flex-wrap gap-3 mt-4"><button class="button button-primary" type="submit">Calculate road route</button><button type="button" class="button button-outline" data-route-clear>Clear stops</button></div></form><p data-route-status class="route-summary" role="status">Select an origin and destination to begin.</p><p class="field-hint">Road lines follow the nearest mapped road. A place pin may be a representative map center rather than its exact entrance.</p></div>
+            <div><p class="eyebrow">Supported roads</p><h2>Preview a road route</h2><p class="field-hint">Add places or found locations in travel order, from origin to destination. Each attraction-to-attraction leg is shown with its own distance and travel time. Up to 10 stops.</p><ol data-route-stops class="route-stop-list"></ol><form data-route-form><div class="form-field"><label for="routing-profile">Travel profile</label><select id="routing-profile" name="profile">@foreach(config('geographic.preview_profiles', ['driving', 'walking']) as $profile)<option value="{{ $profile }}">{{ ucfirst($profile) }}</option>@endforeach</select></div><div class="flex flex-wrap gap-3 mt-4"><button class="button button-primary" type="submit">Show connected route</button><button type="button" class="button button-outline" data-route-optimize>Optimize route</button><button type="button" class="button button-outline" data-route-clear>Clear stops</button></div></form><ol data-route-legs class="route-leg-list" aria-label="Route legs"></ol><p data-route-status class="route-summary" role="status">Select an origin and destination to begin.</p><p class="field-hint">Road lines follow the nearest mapped road. A place pin may be a representative map center rather than its exact entrance.</p></div>
         </section>
     @else
         <p class="notice notice-success"><a class="text-link" href="{{ route('login') }}">Log in</a> to search addresses, save places and preview supported road routes.</p>

@@ -1,4 +1,4 @@
-# Smart Itinerary Planner — Project Specification
+# Smart Trip Planner — Project Specification
 
 ## 1. Objective
 Build an independent, intelligent travel planning application that generates feasible, personalized, budget-aware itineraries. Initially focus on Nepal, while keeping the data model extensible to other countries.

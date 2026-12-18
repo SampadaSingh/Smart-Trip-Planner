@@ -1,6 +1,6 @@
 @extends('layouts.marketing')
 
-@section('title', 'Privacy & terms | Smart Itinerary Planner')
+@section('title', 'Privacy & terms | Smart Trip Planner')
 
 @section('content')
     <section class="content-page section-space">

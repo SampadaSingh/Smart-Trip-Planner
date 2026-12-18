@@ -108,7 +108,9 @@ class ItineraryGenerationTest extends TestCase
             ->assertSee('Day 1')->assertSee('Day 2')->assertSee('Dec 11, 2026')
             ->assertSee('Visited')->assertSee('Explore Attractions')
             ->assertSee('Road geometry was not saved')->assertSee('data-itinerary-panel="map"', false)
-            ->assertSee('--day-color: #8054b3', false);
+            ->assertSee('--day-color: #8054b3', false)
+            ->assertSee('saved schedule')->assertSee('Current road preview (not saved)')
+            ->assertSee('data-itinerary-panel="day" aria-pressed="true">Plan', false);
     }
 
     public function test_provider_retries_are_bounded_and_manual_retry_can_succeed(): void
@@ -297,12 +299,61 @@ class ItineraryGenerationTest extends TestCase
         $this->work();
         $this->assertSame('infeasible', $run->fresh()->status);
         $this->get(route('traveler.itineraries.run', [$trip, $run]))->assertSee('no usable reviewed fare')->assertSee('at most four travelers');
+        // Strict mode: without provisional attractions, unreviewed hours block generation.
+        config(['travel.provisional_attractions.enabled' => false]);
         foreach ($catalog['places'] as $place) {
             $place->update(['hours_status' => 'unknown']);
         }
         $missing = $this->requestRun($trip);
         $this->work();
         $this->get(route('traveler.itineraries.run', [$trip, $missing]))->assertSee('No suitable reviewed attraction')->assertSee('structured hours');
+        $this->assertDatabaseCount('itinerary_versions', 0);
+    }
+
+    public function test_unreviewed_attractions_are_scheduled_provisionally_with_visible_assumptions(): void
+    {
+        $catalog = ItineraryFixture::catalog();
+        $this->actingAs(ItineraryFixture::traveler());
+        foreach ($catalog['places'] as $place) {
+            $place->update(['readiness_status' => 'needs_review', 'verification_status' => 'needs_review',
+                'hours_status' => 'unknown', 'estimated_visit_minutes' => null, 'entrance_fee' => null]);
+        }
+        $trip = $this->createTrip($catalog, ['budget_amount' => '2000.00']);
+        $this->matrix();
+
+        $run = $this->requestRun($trip);
+        $version = $this->versionAfterWork($run);
+
+        $attractions = $run->fresh()->input_snapshot['attractions'];
+        $this->assertNotEmpty($attractions);
+        foreach ($attractions as $place) {
+            $this->assertTrue($place['provisional']);
+            $this->assertSame([], $place['issues']);
+            $this->assertSame(0, $place['cost_minor']);
+            $this->assertGreaterThan(0, $place['seconds']);
+        }
+        $stop = DB::table('itinerary_stops')->where('stop_type', 'attraction')->first();
+        $this->assertNotNull($stop);
+        $this->assertStringContainsString('Provisional', $stop->notes);
+        $this->assertTrue((bool) DB::table('expense_estimates')->where('category', 'entrance_fee')->value('is_assumption'));
+        $this->get(route('traveler.itineraries.show', [$trip, $version->id]))
+            ->assertSee('Unverified details')->assertSee('Opening hours are unknown');
+    }
+
+    public function test_rejected_or_stale_attractions_are_never_used_provisionally(): void
+    {
+        $catalog = ItineraryFixture::catalog();
+        $this->actingAs(ItineraryFixture::traveler());
+        foreach ($catalog['places'] as $i => $place) {
+            $place->update($i === 0 ? ['readiness_status' => 'rejected'] : ['readiness_status' => 'needs_review', 'is_stale' => true]);
+        }
+        $trip = $this->createTrip($catalog, ['budget_amount' => '2000.00']);
+        $this->matrix();
+
+        $run = $this->requestRun($trip);
+        $this->work();
+
+        $this->assertSame('infeasible', $run->fresh()->status);
         $this->assertDatabaseCount('itinerary_versions', 0);
     }
 
@@ -335,7 +386,8 @@ class ItineraryGenerationTest extends TestCase
         $added = PlanningCatalogFixture::attraction('fixture-added');
         $head = GenerationRun::where('trip_id', $trip->id)->max('id');
         $date = '2026-12-10';
-        $this->get(route('geographic.explore', ['trip_id' => $trip->id]))->assertOk()->assertSee('Add to date');
+        $this->get(route('geographic.explore', ['trip_id' => $trip->id]))->assertOk()->assertSee('Add to date')
+            ->assertSee('Back to trip overview')->assertSee('Open itinerary');
         $this->travel(1)->seconds();
         $this->post(route('traveler.itineraries.add', [$trip, $active->id]), [
             'input_revision' => $trip->input_revision, 'generation_head' => $head,

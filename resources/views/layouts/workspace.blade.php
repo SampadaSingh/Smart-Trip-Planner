@@ -4,13 +4,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <meta name="description" content="Your Smart Itinerary Planner workspace.">
-    <title>@yield('title', 'Your workspace') | Smart Itinerary Planner</title>
+    <meta name="description" content="Your Smart Trip Planner workspace.">
+    <title>@yield('title', 'Your workspace') | Smart Trip Planner</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="workspace-page">
     <a href="#main-content" class="skip-link">Skip to main content</a>
-    <div data-menu-root>
+    <div class="workspace-header-shell" data-menu-root>
         <header class="workspace-topbar">
             <div class="site-container grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-4 lg:flex lg:justify-between">
                 <div class="flex min-w-0 items-center gap-3">
@@ -22,6 +22,7 @@
                     <span data-menu-text>Menu</span>
                 </button>
                 <div class="workspace-account col-span-2 border-t border-line pt-2 lg:border-0 lg:pt-0">
+                    @if(auth()->user()->hasRole('traveler'))<x-workspace-calendar />@endif
                     <span title="{{ auth()->user()->name }}">{{ auth()->user()->name }}</span>
                     <form method="POST" action="{{ route('logout') }}">@csrf<button class="quiet-button" type="submit">Log out</button></form>
                 </div>
