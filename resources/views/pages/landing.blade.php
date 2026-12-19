@@ -14,6 +14,7 @@
                     <div class="landing-hero-actions">
                         @auth
                             <a class="button button-primary" href="{{ auth()->user()->hasRole('admin') ? route('admin.dashboard') : route('traveler.dashboard') }}">Open your workspace <span aria-hidden="true">&rarr;</span></a>
+                            <a class="button button-outline" href="{{ route('landing') }}#destinations">Explore destinations</a>
                         @else
                             <a class="button button-primary" href="{{ route('register') }}">Plan a trip <span aria-hidden="true">&rarr;</span></a>
                             <a class="button button-outline" href="{{ route('landing') }}#destinations">Explore destinations</a>

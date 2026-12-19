@@ -36,7 +36,10 @@ class PublicLandingTest extends TestCase
         $this->actingAs($traveler)
             ->get(route('landing'))
             ->assertOk()
-            ->assertSee(route('traveler.dashboard'), false);
+            ->assertSee(route('traveler.dashboard'), false)
+            ->assertSee('Open your workspace')
+            ->assertSee('Explore destinations')
+            ->assertSee(route('landing').'#destinations', false);
     }
 
     public function test_authenticated_admin_can_open_the_landing_page(): void
@@ -46,7 +49,10 @@ class PublicLandingTest extends TestCase
         $this->actingAs($admin)
             ->get(route('landing'))
             ->assertOk()
-            ->assertSee(route('admin.dashboard'), false);
+            ->assertSee(route('admin.dashboard'), false)
+            ->assertSee('Open your workspace')
+            ->assertSee('Explore destinations')
+            ->assertSee(route('landing').'#destinations', false);
     }
 
     public function test_privacy_page_renders_from_the_public_navigation(): void
