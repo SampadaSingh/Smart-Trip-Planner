@@ -5,6 +5,7 @@ namespace App\Services\Recommendations;
 use App\Algorithms\PreferenceScorer;
 use App\Models\Attraction;
 use App\Models\Destination;
+use App\Models\PlaceMedia;
 use App\Models\TrekkingRoute;
 use App\Models\Trip;
 use App\Models\User;
@@ -250,8 +251,15 @@ final class TripRecommendationService
                     'fields' => ['destination_id' => $model->id, 'days' => $candidate['days']]]
                 : $this->existingAction($existing);
 
+            $price = $candidate['admissions'] === null
+                ? ['lead' => 'Admission fees', 'amount' => null, 'note' => 'not recorded; transport, lodging and meals extra']
+                : ['lead' => 'Admissions', 'amount' => $profile['currency'].' '.number_format($candidate['admissions'], 0),
+                    'note' => 'for '.$profile['travellers'].' '.($profile['travellers'] === 1 ? 'traveller' : 'travellers').' · transport, lodging, meals extra'];
+
             return [
                 'kind' => 'destination', 'key' => 'destination-'.$model->id, 'title' => $model->name,
+                'place' => $model->province ?: $model->name, 'price' => $price,
+                'image' => $this->image($model->id, $candidate['top']->modelKeys()),
                 'subtitle' => trim(implode(' · ', array_filter([ucfirst((string) $model->destination_type), $model->province]))),
                 'duration_days' => $candidate['days'], 'difficulty' => null, 'budget' => $budget,
                 'description' => \Illuminate\Support\Str::limit((string) $description, 180),
@@ -279,8 +287,13 @@ final class TripRecommendationService
             ? 'Published package from '.$package->price_currency.' '.number_format((float) $package->published_price, 0).' per person ('.$package->source_name.')'
             : 'Not estimated: permits, lodging, food and guides are paid separately';
 
+        $price = $package?->published_price !== null
+            ? ['lead' => 'From', 'amount' => $package->price_currency.' '.number_format((float) $package->published_price, 0), 'note' => 'per person · published package']
+            : ['lead' => 'Costs', 'amount' => null, 'note' => 'not estimated; permits, lodging and food extra'];
+
         return [
-            'kind' => 'trek', 'key' => 'trek-'.($model->linked_route_id ?? $model->id), 'title' => $model->name,
+            'kind' => 'trek', 'route_type' => $model->route_type, 'key' => 'trek-'.($model->linked_route_id ?? $model->id), 'title' => $model->name,
+            'place' => $model->region, 'price' => $price, 'image' => $this->image($model->destination_id, []),
             'subtitle' => trim(implode(' · ', array_filter([$model->isHike() ? 'Hike' : 'Trek', $model->region]))),
             'duration_days' => $candidate['days'], 'difficulty' => $model->difficulty, 'budget' => $budget,
             'description' => \Illuminate\Support\Str::limit((string) $model->description, 180),
@@ -290,6 +303,21 @@ final class TripRecommendationService
             'action' => $existing === null ? ['label' => 'View itinerary', 'method' => 'get', 'url' => route('treks.show', $model)]
                 : $this->existingAction($existing),
         ];
+    }
+
+    /** A licensed photo of the destination or one of its top places, when the catalog has one. */
+    private function image(?int $destinationId, array $attractionIds): ?array
+    {
+        if ($destinationId === null && $attractionIds === []) {
+            return null;
+        }
+        $media = PlaceMedia::where('is_active', true)->where('media_type', 'photo')
+            ->where(fn ($query) => $query->when($destinationId, fn ($q) => $q->orWhere('destination_id', $destinationId))
+                ->when($attractionIds !== [], fn ($q) => $q->orWhereIn('attraction_id', $attractionIds)))
+            ->orderByRaw('CASE WHEN destination_id IS NOT NULL THEN 0 ELSE 1 END')->orderByDesc('is_primary')->orderBy('id')->first();
+        $url = $media?->displayUrl();
+
+        return $url === null ? null : ['url' => $url, 'credit' => $media->formattedAttribution()];
     }
 
     private function existingAction(array $existing): array

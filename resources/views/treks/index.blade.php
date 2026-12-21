@@ -16,20 +16,30 @@
         <span>{{ $routes->count() }} {{ Str::plural('route', $routes->count()) }} available</span>
     </nav>
     <div class="trek-catalog-layout">
-        <ul class="trek-card-list">
+        <ul class="trip-card-grid trek-card-grid">
             @forelse($routes as $route)
+                @php
+                    $days = $route->dayCount();
+                    $package = $packages[$route->id] ?? null;
+                    $chips = [['label' => $route->isHike() ? 'Day hike' : 'Trek', 'tone' => 'kind']];
+                    if (in_array($route->difficulty, ['easy', 'moderate', 'hard'], true)) {
+                        $chips[] = ['label' => ucfirst($route->difficulty), 'tone' => $route->difficulty];
+                    }
+                    if ($route->max_altitude_m) {
+                        $chips[] = ['label' => number_format($route->max_altitude_m).' m', 'tone' => 'alt'];
+                    }
+                    if ($route->total_distance_km) {
+                        $chips[] = ['label' => '~'.round($route->total_distance_km).' km', 'tone' => 'plain'];
+                    }
+                @endphp
                 <li class="trek-route-card">
-                    <div class="trek-card-top"><span class="trek-kind">{{ $route->isHike() ? 'Day hike' : 'Multi-day trek' }}</span><span>{{ $route->region }}</span></div>
-                    <h2><a href="{{ route('treks.show', $route) }}">{{ $route->name }}</a></h2>
-                    <p class="trek-description">{{ $route->description }}</p>
-                    <p class="field-hint mt-1 text-sm">
-                        {{ $route->isHike() ? 'Day hike' : 'Trek' }} · {{ $route->region }} ·
-                        {{ $route->dayCount() }} {{ Str::plural('day', $route->dayCount()) }} · {{ ucfirst($route->difficulty ?? 'moderate') }}
-                        @if($route->max_altitude_m) · max {{ number_format($route->max_altitude_m) }} m @endif
-                        @if($route->total_distance_km) · ~{{ round($route->total_distance_km) }} km mapped walking @endif
-                    </p>
-                    <p class="mt-1 text-sm">{{ $route->start_name }} → {{ $route->end_name }}</p>
-                    <div class="trek-card-footer"><span>{{ $route->total_distance_km ? 'Includes mapped walking paths' : 'Stage plan · paths not mapped' }}</span><a class="button button-outline button-small" href="{{ route('treks.show', $route) }}">View route →</a></div>
+                    <x-trip-card :kind="$route->isHike() ? 'hike' : 'trek'" :title="$route->name" :href="route('treks.show', $route)" heading-level="2"
+                        :place="$route->region" :days="$days ?: null" :chips="$chips" :excerpt="$route->description"
+                        :badges="$route->isWebReference() ? [['label' => 'Package', 'tone' => 'accent']] : []"
+                        :price-lead="$package ? 'From' : ($route->start_name ? 'Route' : null)"
+                        :price="$package ? $package->price_currency.' '.number_format((float) $package->published_price, 0) : null"
+                        :price-note="$package ? 'per person · published package' : ($route->start_name ? $route->start_name.' → '.$route->end_name : null)"
+                        :action="['label' => 'View route', 'method' => 'get', 'url' => route('treks.show', $route)]" />
                 </li>
             @empty
                 <li class="empty-state"><div><h2>No routes available yet</h2><p>The route catalog is being prepared. Try another route type or explore destinations while more routes are added.</p><a class="text-link" href="{{ route('geographic.explore') }}">Explore places →</a></div></li>

@@ -10,35 +10,36 @@
     @if($recommendations === [])
         <p class="quiet-empty">No recommendations yet. Add interests in your profile or save a few places to get suggestions.</p>
     @else
-        <div class="recommendation-grid">
+        <ul class="trip-card-grid">
             @foreach($recommendations as $idea)
-                <article class="recommendation-card" data-recommendation="{{ $idea['key'] }}">
-                    <p class="recommendation-kind">{{ $idea['kind'] === 'trek' ? 'Trekking' : 'Sightseeing' }}@if($idea['subtitle']) · {{ $idea['subtitle'] }}@endif</p>
-                    <h3>{{ $idea['title'] }}</h3>
-                    <ul class="recommendation-facts">
-                        <li>{{ $idea['duration_days'] }} {{ $idea['duration_days'] === 1 ? 'day' : 'days' }}</li>
-                        @if($idea['difficulty'])<li>{{ ucfirst($idea['difficulty']) }}</li>@endif
-                        @if(!empty($idea['max_altitude_m']))<li>Up to {{ number_format($idea['max_altitude_m']) }} m</li>@endif
-                    </ul>
-                    @if($idea['description'])<p>{{ $idea['description'] }}</p>@endif
-                    <p class="recommendation-budget"><strong>Budget:</strong> {{ $idea['budget'] }}</p>
-                    @if($idea['accommodation'])<p class="recommendation-budget"><strong>Accommodation:</strong> {{ $idea['accommodation'] }}</p>@endif
-                    <div class="recommendation-why">
-                        <strong>Why this</strong>
-                        <ul>@foreach($idea['reasons'] as $reason)<li>{{ $reason }}</li>@endforeach</ul>
-                    </div>
-                    @if($idea['action']['method'] === 'post')
-                        <form method="POST" action="{{ $idea['action']['url'] }}">
-                            @csrf
-                            @foreach($idea['action']['fields'] as $name => $value)<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endforeach
-                            <button class="button button-outline button-small" type="submit">{{ $idea['action']['label'] }}</button>
-                        </form>
-                    @else
-                        <a class="button button-outline button-small" href="{{ $idea['action']['url'] }}">{{ $idea['action']['label'] }}</a>
-                    @endif
-                    @if(!empty($idea['action']['note']))<p class="field-hint">{{ $idea['action']['note'] }}</p>@endif
-                </article>
+                @php
+                    $isTrek = $idea['kind'] === 'trek';
+                    $chips = [['label' => $isTrek ? (($idea['route_type'] ?? 'trek') === 'hike' ? 'Day hike' : 'Trek') : 'Sightseeing', 'tone' => 'kind']];
+                    if ($idea['difficulty']) {
+                        $chips[] = ['label' => ucfirst($idea['difficulty']), 'tone' => $idea['difficulty']];
+                    }
+                    if (!empty($idea['max_altitude_m'])) {
+                        $chips[] = ['label' => number_format($idea['max_altitude_m']).' m', 'tone' => 'alt'];
+                    }
+                    $badges = $idea['existing'] ? [['label' => 'Saved', 'tone' => 'success']] : ($loop->first ? [['label' => 'Top match', 'tone' => 'accent']] : []);
+                    $href = $idea['action']['method'] === 'get' ? $idea['action']['url'] : null;
+                @endphp
+                <li>
+                    <x-trip-card data-recommendation="{{ $idea['key'] }}"
+                        :kind="$isTrek ? ($idea['route_type'] ?? 'trek') : 'sightseeing'" :title="$idea['title']" :href="$href"
+                        :place="$idea['place'] ?? $idea['subtitle']" :days="$idea['duration_days']" :chips="$chips" :badges="$badges"
+                        :excerpt="$idea['description']" :image="$idea['image']['url'] ?? null" :image-credit="$idea['image']['credit'] ?? null"
+                        :price-lead="$idea['price']['lead'] ?? 'Budget'" :price="$idea['price']['amount'] ?? null" :price-note="$idea['price']['note'] ?? $idea['budget']"
+                        :action="$idea['action']">
+                        @if($idea['accommodation'])<p class="trip-card__note">Lodging: {{ $idea['accommodation'] }}</p>@endif
+                        <details class="trip-card__why">
+                            <summary>Why this</summary>
+                            <ul>@foreach($idea['reasons'] as $reason)<li>{{ $reason }}</li>@endforeach</ul>
+                        </details>
+                        @if(!empty($idea['action']['note']))<p class="trip-card__note">{{ $idea['action']['note'] }}</p>@endif
+                    </x-trip-card>
+                </li>
             @endforeach
-        </div>
+        </ul>
     @endif
 </section>

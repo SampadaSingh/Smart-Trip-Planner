@@ -143,6 +143,8 @@ class SightseeingTripPlanningTest extends TestCase
 
         $this->get(route('traveler.itineraries.show', [$trip, $version->id]))->assertOk()
             ->assertSee('Kathmandu sight 1 (synthetic)')->assertSee('Entry fee')->assertDontSee('Fixture Valley Trek');
+        $this->get(route('traveler.trips.index'))->assertOk()->assertSee('data-trip-card="'.$trip->id.'"', false)
+            ->assertSee('Sightseeing')->assertSee('2 days')->assertSee('Estimated')->assertSee('View itinerary');
     }
 
     public function test_pokhara_relaxed_trip_keeps_three_places_a_day_and_matches_interests(): void

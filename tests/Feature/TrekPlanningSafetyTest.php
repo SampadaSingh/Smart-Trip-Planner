@@ -170,6 +170,11 @@ class TrekPlanningSafetyTest extends TestCase
             ->assertSee('data-trek-package', false)->assertSee('USD 500.00')->assertSee('USD 1,000.00 for 2 travellers')
             ->assertSee('not converted')->assertSee('Mountain lodge')->assertSee('Your actual expenses');
 
+        // The trek catalog card shows the verified package price; My trips opens the saved itinerary.
+        $this->get(route('treks.index'))->assertOk()->assertSee('trip-card', false)->assertSee('USD 500')->assertSee('per person · published package');
+        $this->get(route('traveler.trips.index'))->assertOk()->assertSee('data-trip-card="'.$trip->id.'"', false)
+            ->assertSee(route('traveler.itineraries.show', [$trip, $run->result_version_id]), false)->assertSee('Draft itinerary')->assertSee('trek costs not estimated');
+
         // An unverified package is never used.
         TrekkingRoute::where('slug', 'ref-fixture-ridge')->update(['readiness_status' => 'imported']);
         $trip->forceFill(['traveler_count' => 3])->save();

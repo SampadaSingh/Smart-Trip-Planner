@@ -2,6 +2,25 @@
 
 Last updated: **2026-12-21 (Asia/Kathmandu)**.
 
+## Itinerary cards in a package-card format (2026-12-21, fourth pass)
+
+**Scope:** Trip ideas, the trek catalog and My trips now share one card layout. It follows the trip cards on nepalhimalayanhiker.com/activities/cultural-tours (structure only; no text, images or CSS were copied). Work was done on **`sampada`** and is not committed.
+
+**Card (`resources/views/components/trip-card.blade.php`, styles in `resources/css/trip-cards.css`):**
+- **Header:** a 16:9 photo, or a drawn banner (mountains for treks and hikes, rooftops for sightseeing) when the catalog has no photo. The live data has no place photos yet. Badges sit top-left, the place bottom-left, and the day count bottom-right.
+- **Body:** the title, then chips for kind, colour-coded difficulty (easy green, moderate amber, hard red), altitude and distance, then a three-line excerpt.
+- **Footer:** a price or budget on the left ("From USD 1,449 per person", "Admissions NPR 1,200", "Estimated NPR 3,400", "Budget not set") and an action link on the right.
+- **Unknown values:** they are left out, never guessed.
+
+**Where it is used:**
+- **Dashboard "Recommended for you":** now full width below Current drafts. The card shows its reasons under "Why this". It gets a *Top match* or *Saved* badge, a photo when the destination or one of its top places has a licensed one (with credit), and its own price fields.
+- **Treks & hikes:** two cards per row beside the map. The price shows only from a verified reference package; otherwise the card shows start → end.
+- **My trips:** cards show the trip's status and whether an itinerary is ready or still a draft. The footer shows the itinerary estimate or the trip budget, and the action is *View itinerary* when a version exists, otherwise *View trip*.
+
+**Code:** `TripRecommendationService` cards gain `place`, `price`, `image` and `route_type`. `TrekController@index` passes verified package prices. `TripController@index` eager-loads destinations and the trek route, and finds each trip's active (else newest draft) version in one query. The now-unused `.recommendation-*` CSS was removed.
+
+**Checks (2026-12-21):** Card assertions were added to `TrekPlanningSafetyTest` and `SightseeingTripPlanningTest`. `php artisan test --compact`: **530 passed, 1 failed (4,067 assertions)**; the only failure is the existing `PlanningReferenceManagementTest` transport-profile test. `node --test tests/JavaScript/*.test.js`: 49 passed. `view:cache`, `npm run build` and `git diff --check`: OK. I viewed the dashboard, the trek catalog and My trips (desktop and 375 px mobile) in the browser on a throwaway SQLite fixture with synthetic data. There were no console errors. The fixture was deleted afterwards.
+
 ## Trek references, trip recommendations, trek safety and itinerary export (2026-12-21, third pass)
 
 **Scope:** Both trip types now run end to end through the existing pipelines, with web-sourced trek package references kept as reference data, a recommendation panel, a print/PDF export and admin review in the existing Trekking Packages module. Work was done on **`sampada`** only. Nothing was committed or pushed. No new planner, model family or dashboard was added: sightseeing still uses `ItineraryInput` → `ItineraryGenerator` (PreferenceScorer, Knapsack, GeographicClusterer, Nearest Neighbour, ScheduleOptimizer, 2-opt) → `ItineraryProposalWriter`, and treks still use `TrekPlanner` → `TrekItineraryWriter`. Trek data is never used for sightseeing plans.

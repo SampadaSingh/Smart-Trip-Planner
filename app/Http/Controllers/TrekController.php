@@ -22,8 +22,14 @@ class TrekController extends Controller
             ->when($request->input('type'), fn ($query, $type) => $query->where('route_type', $type))
             ->with('stages')->orderBy('route_type')->orderBy('name')->get();
 
+        // Published package prices come only from administrator-verified references, in their own currency.
+        $packages = TrekkingRoute::where('source_type', 'web_reference')->where('readiness_status', 'verified')
+            ->whereNotNull('published_price')->get(['id', 'linked_route_id', 'published_price', 'price_currency'])
+            ->keyBy(fn ($package) => $package->linked_route_id ?? $package->id);
+
         return view('treks.index', [
             'routes' => $routes,
+            'packages' => $packages,
             'type' => $request->input('type'),
             'mapConfig' => ['tiles' => config('geographic.tiles'), 'trek' => [
                 'routes' => $routes->map(fn (TrekkingRoute $route) => [

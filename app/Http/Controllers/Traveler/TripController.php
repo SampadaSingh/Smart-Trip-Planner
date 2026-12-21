@@ -23,7 +23,14 @@ class TripController extends Controller
     {
         Gate::authorize('viewAny', Trip::class);
 
-        return view('traveler.trips.index', ['trips' => $request->user()->trips()->withTrashed()->latest('updated_at')->paginate(15)]);
+        $trips = $request->user()->trips()->withTrashed()->with(['destinations:id,name,province', 'trekkingRoute:id,name,slug,region,difficulty,max_altitude_m,route_type'])
+            ->latest('updated_at')->paginate(15);
+        // The itinerary each card opens: the active version, else the newest draft.
+        $versions = DB::table('itinerary_versions')->whereIn('trip_id', $trips->getCollection()->modelKeys())->whereIn('status', ['active', 'draft'])
+            ->orderByRaw("CASE status WHEN 'active' THEN 0 ELSE 1 END")->orderByDesc('id')
+            ->get(['id', 'trip_id', 'status', 'total_estimated_cost', 'currency'])->groupBy('trip_id')->map->first();
+
+        return view('traveler.trips.index', ['trips' => $trips, 'versions' => $versions]);
     }
 
     public function create(Request $request)
