@@ -213,3 +213,11 @@ button.trip-plan-stop-number:hover { background:var(--color-brand-deep); }
     text-transform: uppercase;
     letter-spacing: 0.04em;
 }
+
+/* Published trek package (reference) and the separation of estimated, published and actual costs. */
+.trek-package-reference { margin-top: 1rem; border-left: 4px solid #b66b22; background: #fbf6f0; border-radius: 6px; padding: .75rem 1rem; }
+.trek-package-reference h3 { font-size: .95rem; font-weight: 650; margin: 0 0 .25rem; }
+.itinerary-cost-split { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.itinerary-cost-split div { border: 1px solid #e2e8e4; border-radius: 8px; padding: .6rem .75rem; }
+.itinerary-cost-split dt { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #5b6660; }
+.itinerary-cost-split dd { margin: .2rem 0 0; font-size: .88rem; }

@@ -17,6 +17,7 @@ class TrekkingStage extends Model
         'distance_km', 'walking_duration_minutes', 'elevation_gain_m', 'elevation_loss_m', 'difficulty',
         'max_altitude_m', 'overnight_altitude_m', 'rest_notes', 'water_notes', 'stage_notes',
         'geometry_json', 'geometry_source', 'source_name', 'source_url', 'last_verified_at',
+        'title', 'description', 'activity', 'accommodation', 'meals',
     ];
 
     protected function casts(): array

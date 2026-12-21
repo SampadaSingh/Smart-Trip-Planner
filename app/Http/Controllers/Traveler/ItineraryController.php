@@ -52,6 +52,23 @@ class ItineraryController extends Controller
         return $this->page($trip, $run, $version);
     }
 
+    /**
+     * Print-friendly saved itinerary for both trip types. The browser's Print dialog saves it as a PDF,
+     * so no PDF library is needed; the page carries its own print styles, page breaks and page numbers.
+     */
+    public function print(Trip $trip, int $version)
+    {
+        Gate::authorize('view', $trip);
+        $version = $this->versionQuery($trip)->where('id', $version)->first();
+        abort_if($version === null, 404);
+        $run = GenerationRun::where('trip_id', $trip->id)->where('result_version_id', $version->id)->first();
+        $data = $this->versionData($trip, $run, $version);
+        $trip->loadMissing(['destinations', 'primaryDestination', 'trekkingRoute']);
+
+        return response()->view('traveler.trips.itinerary-print', $data + ['trip' => $trip, 'run' => $run, 'version' => $version])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function activate(Request $request, Trip $trip, int $version, ItineraryGenerationRuns $runs)
     {
         Gate::authorize('update', $trip);
@@ -111,6 +128,20 @@ class ItineraryController extends Controller
     {
         $active = $this->versionQuery($trip)->where('status', 'active')->value('id');
         $latest = GenerationRun::where('trip_id', $trip->id)->max('id');
+        ['days' => $days, 'stops' => $stops, 'routes' => $routes, 'estimates' => $estimates, 'totals' => $totals, 'timezone' => $timezone,
+            'time' => $time, 'attractions' => $attractions, 'presentation' => $presentation] = $this->versionData($trip, $run, $version);
+        $describe = fn (array $issue) => $this->describe($issue, $run?->input_snapshot ?? []);
+        $destinationIds = $trip->destinations()->pluck('destinations.id')->push($trip->destination_id)->filter();
+        $explore = $version === null ? collect() : app(GeographicCatalogService::class)->query([])
+            ->whereIn('destination_id', $destinationIds)->orderByDesc('quality_score')->orderBy('id')->limit(100)->get();
+
+        return view('traveler.trips.itinerary', compact('trip', 'run', 'version', 'active', 'latest',
+            'days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'describe', 'attractions', 'explore', 'presentation'));
+    }
+
+    /** Saved days, stops, legs and estimates of one itinerary version, shared by the workspace and the print view. */
+    private function versionData(Trip $trip, ?GenerationRun $run, ?object $version): array
+    {
         $days = $stops = $routes = $estimates = $totals = collect();
         if ($version !== null) {
             $days = DB::table('itinerary_days')->where('itinerary_version_id', $version->id)->orderBy('day_number')->get();
@@ -129,15 +160,10 @@ class ItineraryController extends Controller
 
             return $local?->format($local->toDateString() === $date ? 'H:i' : 'M j, H:i') ?? '—';
         };
-        $describe = fn (array $issue) => $this->describe($issue, $run?->input_snapshot ?? []);
         $attractions = Attraction::with(['category', 'destination'])->whereIn('id', $stops->flatten(1)->pluck('attraction_id')->filter())->get()->keyBy('id');
-        $destinationIds = $trip->destinations()->pluck('destinations.id')->push($trip->destination_id)->filter();
-        $explore = $version === null ? collect() : app(GeographicCatalogService::class)->query([])
-            ->whereIn('destination_id', $destinationIds)->orderByDesc('quality_score')->orderBy('id')->limit(100)->get();
         $presentation = $version === null ? [] : json_decode($version->algorithm_summary_json ?? '{}', true);
 
-        return view('traveler.trips.itinerary', compact('trip', 'run', 'version', 'active', 'latest',
-            'days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'describe', 'attractions', 'explore', 'presentation'));
+        return compact('days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'attractions', 'presentation');
     }
 
     private function versionQuery(Trip $trip)

@@ -15,6 +15,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Traveler\DashboardController as TravelerDashboardController;
 use App\Http\Controllers\Traveler\ItineraryController;
 use App\Http\Controllers\Traveler\ProfileController as TravelerProfileController;
+use App\Http\Controllers\Traveler\RecommendationController;
 use App\Http\Controllers\Traveler\TripController;
 use App\Http\Controllers\Traveler\ExpenseController;
 use App\Http\Controllers\Traveler\ExpenseMemberController;
@@ -62,6 +63,8 @@ Route::middleware(['auth', 'auth.session', 'role:traveler'])
             ->whereNumber('run')->withTrashed()->name('itineraries.run');
         Route::get('/trips/{trip}/itineraries/{version}', [ItineraryController::class, 'show'])
             ->whereNumber('version')->withTrashed()->name('itineraries.show');
+        Route::get('/trips/{trip}/itineraries/{version}/print', [ItineraryController::class, 'print'])
+            ->whereNumber('version')->withTrashed()->name('itineraries.print');
         Route::post('/trips/{trip}/itineraries/{version}/activate', [ItineraryController::class, 'activate'])
             ->whereNumber('version')->name('itineraries.activate');
         Route::post('/trips/{trip}/itineraries/{version}/edit', [ItineraryController::class, 'edit'])
@@ -72,6 +75,7 @@ Route::middleware(['auth', 'auth.session', 'role:traveler'])
         Route::post('/trips/{trip}/restore', [TripController::class, 'restore'])->withTrashed()->name('trips.restore');
         Route::resource('trips', TripController::class)->withTrashed(['show']);
         Route::get('/dashboard', TravelerDashboardController::class)->name('dashboard');
+        Route::post('/recommendations/plan', [RecommendationController::class, 'plan'])->middleware('throttle:12,1')->name('recommendations.plan');
         Route::get('/profile', [TravelerProfileController::class, 'edit'])->name('profile');
         Route::put('/profile', [TravelerProfileController::class, 'update'])
             ->middleware('throttle:10,1')->name('profile.update');
@@ -99,6 +103,8 @@ Route::middleware(['auth', 'auth.session', 'role:admin'])
         Route::get('/trekking-packages/{trek}', [TrekkingPackageController::class, 'show'])->name('trekking-packages.show');
         Route::get('/trekking-packages/{trek}/edit', [TrekkingPackageController::class, 'edit'])->name('trekking-packages.edit');
         Route::put('/trekking-packages/{trek}', [TrekkingPackageController::class, 'update'])->middleware('throttle:30,1')->name('trekking-packages.update');
+        Route::post('/trekking-packages/{trek}/verify', [TrekkingPackageController::class, 'verify'])->middleware('throttle:30,1')->name('trekking-packages.verify');
+        Route::post('/trekking-packages/{trek}/publish', [TrekkingPackageController::class, 'publish'])->middleware('throttle:30,1')->name('trekking-packages.publish');
         Route::get('/transport-pricing', [TransportPricingController::class, 'index'])->name('transport-pricing.index');
         Route::get('/data-management', [DataManagementController::class, 'index'])->name('data-management.index');
         Route::get('/system-monitoring', [SystemMonitoringController::class, 'index'])->name('system-monitoring.index');

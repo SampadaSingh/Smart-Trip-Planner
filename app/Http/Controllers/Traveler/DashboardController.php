@@ -4,13 +4,14 @@ namespace App\Http\Controllers\Traveler;
 
 use App\Http\Controllers\Controller;
 use App\Models\Trip;
+use App\Services\Recommendations\TripRecommendationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request): View
+    public function __invoke(Request $request, TripRecommendationService $recommendations): View
     {
         Gate::authorize('viewAny', Trip::class);
         $trips = $request->user()->trips();
@@ -34,6 +35,7 @@ class DashboardController extends Controller
                 ->get(),
             'tripCount' => (clone $trips)->count(),
             'savedPlaceCount' => $request->user()->savedPlaces()->count(),
+            'recommendations' => $recommendations->forUser($request->user()),
         ]);
     }
 }

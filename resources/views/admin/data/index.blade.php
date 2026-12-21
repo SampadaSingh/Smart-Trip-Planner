@@ -96,7 +96,7 @@
                                     <footer class="admin-modal-footer">
                                         <button type="button" class="admin-btn admin-btn-secondary" data-modal-close>Close</button>
                                         <a class="admin-btn admin-btn-secondary" href="{{ route('admin.geographic.imports.errors', $run) }}"><x-admin.icon name="download" size="16" />Error CSV</a>
-                                        @if (in_array($run->status, ['failed', 'partial'], true))
+                                        @if (in_array($run->status, ['failed', 'partial'], true) && ($run->scope['source'] ?? null) !== 'trek_reference')
                                             <form method="POST" action="{{ route('admin.geographic.imports.retry', $run) }}" data-confirm="Queue a new import for the same scope as #{{ $run->id }}? The original run history is kept." data-confirm-label="Retry import">
                                                 @csrf
                                                 <button class="admin-btn admin-btn-primary" type="submit"><x-admin.icon name="refresh" size="16" />Retry</button>

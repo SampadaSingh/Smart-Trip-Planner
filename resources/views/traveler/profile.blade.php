@@ -104,6 +104,22 @@
                     @enderror
                 </div>
                 <div class="form-field">
+                    <label for="preferred_trek_difficulty">Trek difficulty you are comfortable with</label>
+                    @php
+                        $trekDifficulty = old('preferred_trek_difficulty', $preferences?->preferred_trek_difficulty ?? '');
+                    @endphp
+                    <select id="preferred_trek_difficulty" name="preferred_trek_difficulty">
+                        <option value="" @selected($trekDifficulty === '' || $trekDifficulty === null)>No preference</option>
+                        <option value="easy" @selected($trekDifficulty === 'easy')>Easy: short days, low altitude</option>
+                        <option value="moderate" @selected($trekDifficulty === 'moderate')>Moderate: 5–6 hour days</option>
+                        <option value="hard" @selected($trekDifficulty === 'hard')>Hard: long days and high altitude</option>
+                    </select>
+                    <p class="field-hint">Used for trek recommendations. A trek graded hard is not planned when you choose easy.</p>
+                    @error('preferred_trek_difficulty')
+                        <p class="field-error">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div class="form-field">
                     <label for="default_transport_mode_id">Preferred transport <span class="optional-label">Optional</span></label>
                     <select id="default_transport_mode_id" name="default_transport_mode_id">
                         <option value="">No default transport</option>

@@ -108,3 +108,15 @@
     .calendar-popover { right: 0; }
     .workspace-page [data-guided-form] { padding: 16px; gap: 16px; }
 }
+
+/* Recommended trip ideas on the traveller dashboard. */
+.recommendation-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); margin-top: 1rem; }
+.recommendation-card { display: flex; flex-direction: column; gap: .5rem; border: 1px solid #e0e7ee; border-radius: 12px; padding: 1rem; background: #fff; min-width: 0; }
+.recommendation-card h3 { font-size: 1.05rem; font-weight: 650; margin: 0; }
+.recommendation-card p { margin: 0; font-size: .88rem; color: #44544c; }
+.recommendation-card form, .recommendation-card > a.button { margin-top: auto; align-self: flex-start; }
+.recommendation-kind { font-size: .72rem !important; text-transform: uppercase; letter-spacing: .05em; font-weight: 650; color: #167c68 !important; }
+.recommendation-facts { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; padding: 0; list-style: none; }
+.recommendation-facts li { border-radius: 999px; background: #f1f5f2; padding: .2rem .55rem; font-size: .74rem; color: #4b6255; }
+.recommendation-why { font-size: .82rem; color: #44544c; }
+.recommendation-why ul { margin: .2rem 0 0; padding-left: 1.1rem; list-style: disc; }

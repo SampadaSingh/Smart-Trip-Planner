@@ -68,6 +68,8 @@
         @endif
     </section>
 
+    @include('traveler.partials.recommendations')
+
     <section class="dashboard-section"><div class="dashboard-section-heading"><h2>Current drafts</h2><a class="text-link" href="{{ route('traveler.trips.index') }}">View all trips</a></div><div class="trip-list">@forelse($draftTrips as $trip)<article class="trip-row"><div><h3><a class="text-link" href="{{ route('traveler.trips.show',$trip) }}">{{ $trip->title }}</a></h3><p>{{ $trip->start_date->format('M j, Y') }} – {{ $trip->end_date->format('M j, Y') }} · {{ $trip->traveler_count }} travelers · Revision {{ $trip->input_revision }}</p></div><a class="button button-outline button-small" href="{{ route('geographic.explore',['trip_id'=>$trip->id,'catalog'=>'attractions']) }}">Choose stops</a></article>@empty<p class="quiet-empty">No drafts yet. Use Plan a new trip to get started.</p>@endforelse</div></section>
     <div class="dashboard-two-column">
         <section class="dashboard-section" id="recent-trips">

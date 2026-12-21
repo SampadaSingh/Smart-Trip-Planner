@@ -17,6 +17,13 @@ class TrekkingPackageRequest extends FormRequest
         return (bool) ($this->user()?->is_active && $this->user()?->hasRole('admin'));
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('price_currency'))) {
+            $this->merge(['price_currency' => strtoupper(trim($this->input('price_currency'))) ?: null]);
+        }
+    }
+
     public function rules(): array
     {
         return [
@@ -35,11 +42,20 @@ class TrekkingPackageRequest extends FormRequest
             'source_name' => ['nullable', 'string', 'max:150'],
             'source_url' => ['nullable', 'url:http,https', 'max:500'],
             'is_active' => ['required', 'boolean'],
+            // Reference package details; absent fields are left unchanged.
+            'published_price' => ['sometimes', 'nullable', 'numeric', 'between:0,1000000'],
+            'price_currency' => ['sometimes', 'nullable', 'required_with:published_price', 'regex:/^[A-Z]{3}$/'],
+            'price_basis' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'accommodation_summary' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'meals_summary' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'transport_summary' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'linked_route_id' => ['sometimes', 'nullable', 'integer', Rule::exists('trekking_routes', 'id')->where('source_type', 'curated')],
         ];
     }
 
     public function attributes(): array
     {
-        return ['is_active' => 'publication status', 'typical_days' => 'duration', 'total_distance_km' => 'distance', 'max_altitude_m' => 'maximum altitude'];
+        return ['is_active' => 'publication status', 'typical_days' => 'duration', 'total_distance_km' => 'distance', 'max_altitude_m' => 'maximum altitude',
+            'published_price' => 'published price', 'price_currency' => 'price currency', 'linked_route_id' => 'curated route'];
     }
 }

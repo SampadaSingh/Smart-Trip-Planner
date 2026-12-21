@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Fixture Ridge Trek (synthetic test page)</title>
+    <!-- Synthetic fixture for TrekReferenceImportTest. Every name, price and sentence here is invented;
+         only the markup shape mirrors the configured reference site. -->
+    <script type="application/ld+json">
+    {"@context":"https://schema.org","@graph":[
+        {"@type":"Organization","name":"Fixture Operator"},
+        {"@type":"TouristTrip","name":"Fixture Ridge Trek","url":"https://reference.test/treks/fixture-ridge-trek",
+         "description":"A short synthetic trek used only by the automated tests. It climbs from a valley gate to a high hut, rests a day and returns.",
+         "touristDestination":{"@type":"Place","name":"Fixture Himal"},
+         "offers":{"@type":"Offer","price":"500","priceCurrency":"USD","validThrough":"2027-12-31"}}
+    ]}
+    </script>
+</head>
+<body>
+<h1>Fixture Ridge Trek</h1>
+<dl class="facts">
+    <div><dt>Duration</dt><dd>4 Days</dd></div>
+    <div><dt>Difficulty</dt><dd>Challenging <span class="fact-note">Long days above 3,500 m</span></dd></div>
+    <div><dt>Max altitude</dt><dd>4,100 m</dd></div>
+    <div><dt>Accommodation</dt><dd>Teahouses on the trail</dd></div>
+    <div><dt>Meals</dt><dd>Breakfast, lunch and dinner during the trek</dd></div>
+    <div><dt>Transport</dt><dd>Jeep both ways</dd></div>
+    <div><dt>Best season</dt><dd>Autumn</dd></div>
+</dl>
+
+<details class="day" id="day-1" open>
+    <summary>
+        <span class="day__no"><span class="day__no-word">Day</span> <span class="day__no-num">1</span></span>
+        <h3>Drive to Fixture Gate and walk to Pine Camp</h3>
+        <span class="day__facts">
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>Fixture Gate → Pine Camp</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>2,900 m</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>8 km</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>4-5 hrs</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>Drive and trek</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>Meals: Lunch and dinner</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>Teahouse</span>
+        </span>
+    </summary>
+    <div class="prose"><p>A synthetic first day. The road ends at the gate and a forest trail climbs to the camp.</p></div>
+</details>
+
+<details class="day" id="day-2">
+    <summary>
+        <span class="day__no"><span class="day__no-word">Day</span> <span class="day__no-num">2</span></span>
+        <h3>Trek to High Hut</h3>
+        <span class="day__facts">
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>Pine Camp → High Hut</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>3,800 m</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>6 km</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>5 hrs</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>Trek</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>Meals: Breakfast, lunch and dinner</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>Mountain lodge</span>
+        </span>
+    </summary>
+    <div class="prose"><p>A synthetic climbing day above the tree line.</p></div>
+</details>
+
+<details class="day" id="day-3">
+    <summary>
+        <span class="day__no"><span class="day__no-word">Day</span> <span class="day__no-num">3</span></span>
+        <h3>Rest day at High Hut</h3>
+        <span class="day__facts">
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>High Hut</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>4,100 m</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>Rest day</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>Meals: Breakfast, lunch and dinner</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>Mountain lodge</span>
+        </span>
+    </summary>
+    <div class="prose"><p>A synthetic acclimatisation day with a short walk to a viewpoint.</p></div>
+</details>
+
+<details class="day" id="day-4">
+    <summary>
+        <span class="day__no"><span class="day__no-word">Day</span> <span class="day__no-num">4</span></span>
+        <h3>Trek back to Fixture Gate</h3>
+        <span class="day__facts">
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>High Hut → Lost Meadow</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>3,800 m</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>14 km</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>7 hrs</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>Trek</span>
+            <span class="day__fact"><span class="day__fact-ico" aria-hidden="true"></span>Meals: Breakfast and lunch</span>
+        </span>
+    </summary>
+    <div class="prose"><p>A synthetic descent to a meadow that the test catalog does not know, so it stays unplaced.</p></div>
+</details>
+
+<div class="incbox incbox--yes"><h3>Included</h3><ul><li>Synthetic trek permit</li><li>Lodge nights on the trail</li></ul></div>
+<div class="incbox incbox--no"><h3>Not included</h3><ul><li>Synthetic travel insurance</li></ul></div>
+</body>
+</html>

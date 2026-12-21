@@ -41,6 +41,10 @@ class ProfileService
                 'indoor_outdoor_preference' => $data['indoor_outdoor_preference'],
             ];
 
+            if (array_key_exists('preferred_trek_difficulty', $data)) {
+                $preferences['preferred_trek_difficulty'] = $data['preferred_trek_difficulty'];
+            }
+
             if (array_key_exists('default_transport_mode_id', $data)) {
                 $preferences['default_transport_mode_id'] = $data['default_transport_mode_id'];
             }

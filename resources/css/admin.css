@@ -355,3 +355,6 @@ html:has(body.admin-page), .admin-page * { scrollbar-width: thin; scrollbar-colo
     .admin-modal-footer .admin-btn { flex: 1 1 auto; }
     .admin-toast { left: 12px; right: 12px; bottom: 12px; max-width: none; }
 }
+
+/* Imported trek reference review: inclusion lists. */
+.admin-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.5; list-style: disc; }

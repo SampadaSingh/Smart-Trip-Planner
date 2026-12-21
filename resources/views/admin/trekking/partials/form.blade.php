@@ -51,7 +51,29 @@
                 <x-admin.field name="source_url" label="Source URL" type="url" :value="$t?->source_url" maxlength="500" />
             </div>
         </fieldset>
-        <p class="admin-note"><x-admin.icon name="info" size="14" /><span>Stages and trail geometry are imported with <code>php artisan catalog:import-treks</code> and are not edited here.</span></p>
+        <fieldset class="admin-fieldset">
+            <legend>Package price, lodging &amp; meals</legend>
+            <p class="admin-field-hint">Published package details are reference data, shown to travellers apart from estimated costs and their own expenses. Leave a field blank when the source does not state it.</p>
+            <div class="admin-form-grid admin-form-grid-3">
+                <x-admin.field name="published_price" label="Published price (per person)" type="number" min="0" step="0.01" :value="$t?->published_price" />
+                <x-admin.field name="price_currency" label="Price currency" :value="$t?->price_currency" maxlength="3" hint="ISO code, e.g. USD" />
+                <x-admin.field name="price_basis" label="Price basis" :value="$t?->price_basis" maxlength="255" />
+                <x-admin.field name="accommodation_summary" label="Accommodation" :value="$t?->accommodation_summary" maxlength="255" />
+                <x-admin.field name="meals_summary" label="Meals" :value="$t?->meals_summary" maxlength="255" />
+                <x-admin.field name="transport_summary" label="Transport" :value="$t?->transport_summary" maxlength="255" />
+                @if (($t?->source_type ?? 'manual') !== 'curated')
+                    <x-admin.field name="linked_route_id" label="Supplements curated route" wide>
+                        <select id="field-linked_route_id" name="linked_route_id">
+                            <option value="">None</option>
+                            @foreach ($curatedRoutes ?? [] as $id => $name)
+                                <option value="{{ $id }}" @selected((string) old('linked_route_id', $t?->linked_route_id) === (string) $id)>{{ $name }}</option>
+                            @endforeach
+                        </select>
+                    </x-admin.field>
+                @endif
+            </div>
+        </fieldset>
+        <p class="admin-note"><x-admin.icon name="info" size="14" /><span>Stages and trail geometry are imported with <code>php artisan catalog:import-treks</code> (curated routes) or <code>php artisan catalog:import-trek-references</code> (published packages) and are not edited here. Fields you change on an imported package are kept on future imports.</span></p>
     </div>
     <x-admin.modal-footer :in-modal="$inModal" :back-url="$backUrl" :submit="$t ? 'Save changes' : 'Add package'" />
 </form>
