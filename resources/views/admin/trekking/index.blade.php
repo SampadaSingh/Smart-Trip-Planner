@@ -3,51 +3,42 @@
 @section('title', 'Trekking Packages')
 
 @section('content')
-    <header class="admin-page-header">
-        <div>
-            <p class="eyebrow">Platform management</p>
-            <h1>Trekking Packages</h1>
-            <p>Imported trekking and hiking routes with their stages. Published routes appear on the public trek pages.</p>
+    <x-admin.page-header title="Trekking Packages" description="Trekking and hiking routes with their day-by-day stages. Published packages appear on the public trek pages.">
+        <a class="admin-btn admin-btn-primary" href="{{ route('admin.trekking-packages.create') }}" data-modal-url="{{ route('admin.trekking-packages.create') }}" data-modal-size="lg" data-modal-title="Add trekking package"><x-admin.icon name="plus" size="16" />Add package</a>
+    </x-admin.page-header>
+
+    <section class="admin-card admin-card-flush">
+        <div class="admin-card-toolbar">
+            <x-admin.search-bar :action="route('admin.trekking-packages.index')" :value="$filters['q'] ?? ''" placeholder="Search treks" label="Search trekking packages" :clear="(bool) array_filter($filters)">
+                <x-admin.select name="region" label="Region" placeholder="All regions" :options="$regions->mapWithKeys(fn ($region) => [$region => $region])" :selected="$filters['region'] ?? ''" />
+                <x-admin.select name="difficulty" label="Difficulty" placeholder="Any difficulty" :options="$difficulties->mapWithKeys(fn ($difficulty) => [$difficulty => ucfirst($difficulty)])" :selected="$filters['difficulty'] ?? ''" />
+                <x-admin.select name="status" label="Status" placeholder="Any status" :options="['published' => 'Published', 'draft' => 'Draft']" :selected="$filters['status'] ?? ''" />
+            </x-admin.search-bar>
+            <span class="admin-result-count">{{ number_format($treks->total()) }} packages</span>
         </div>
-        <div class="admin-actions"><a class="button button-outline button-small" href="{{ route('treks.index') }}">Open public trek list</a></div>
-    </header>
-
-    <section class="admin-card">
-        <form method="GET" action="{{ route('admin.trekking-packages.index') }}" class="admin-filters" role="search" aria-label="Filter trekking packages">
-            <div class="form-field is-wide"><label for="trek-q">Trek name</label><input id="trek-q" name="q" value="{{ $filters['q'] ?? '' }}" maxlength="120"></div>
-            <div class="form-field"><label for="trek-difficulty">Difficulty</label>
-                <select id="trek-difficulty" name="difficulty"><option value="">Any</option>@foreach ($difficulties as $difficulty)<option value="{{ $difficulty }}" @selected(($filters['difficulty'] ?? '') === $difficulty)>{{ ucfirst($difficulty) }}</option>@endforeach</select>
-            </div>
-            <div class="form-field"><label for="trek-region">Region</label>
-                <select id="trek-region" name="region"><option value="">All regions</option>@foreach ($regions as $region)<option value="{{ $region }}" @selected(($filters['region'] ?? '') === $region)>{{ $region }}</option>@endforeach</select>
-            </div>
-            <div class="form-field"><label for="trek-status">Status</label>
-                <select id="trek-status" name="status"><option value="">Any</option><option value="published" @selected(($filters['status'] ?? '') === 'published')>Published</option><option value="draft" @selected(($filters['status'] ?? '') === 'draft')>Draft (hidden)</option></select>
-            </div>
-            <button class="button button-primary button-small" type="submit">Filter</button>
-            @if (array_filter($filters))<a class="text-link" href="{{ route('admin.trekking-packages.index') }}">Clear</a>@endif
-        </form>
-
         <div class="admin-table-wrap">
             <table class="admin-table">
-                <thead><tr><th scope="col">Trek</th><th scope="col">Difficulty</th><th scope="col">Region</th><th scope="col">Duration</th><th scope="col">Start → end</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+                <thead><tr><th scope="col">Trek</th><th scope="col">Region</th><th scope="col">Difficulty</th><th scope="col">Duration</th><th scope="col">Start → end</th><th scope="col">Status</th><th scope="col" class="admin-actions-col"><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>
                     @forelse ($treks as $trek)
                         <tr>
-                            <td>{{ $trek->name }}<small>{{ ucfirst($trek->route_type ?? 'trek') }} · {{ $trek->stages_count }} {{ \Illuminate\Support\Str::plural('stage', $trek->stages_count) }}</small></td>
-                            <td>{{ $trek->difficulty ? ucfirst($trek->difficulty) : '—' }}</td>
+                            <td class="admin-strong">{{ $trek->name }}<small>{{ $trek->stages_count }} {{ \Illuminate\Support\Str::plural('stage', $trek->stages_count) }}</small></td>
                             <td>{{ $trek->region ?? '—' }}</td>
-                            <td>{{ $trek->typical_days ?? $trek->stages_max_day_number ?? '—' }} days @if ($trek->total_distance_km)<small>{{ number_format($trek->total_distance_km, 1) }} km</small>@endif</td>
+                            <td>@if ($trek->difficulty && $trek->difficulty !== 'unknown')<x-admin.badge :tone="['easy' => 'green', 'moderate' => 'yellow', 'hard' => 'red'][$trek->difficulty] ?? 'neutral'">{{ ucfirst($trek->difficulty) }}</x-admin.badge>@else<span class="admin-muted">Unknown</span>@endif</td>
+                            <td class="admin-nowrap">{{ $trek->typical_days ?? $trek->stages_max_day_number ?? '—' }} days @if ($trek->total_distance_km)<small>{{ number_format($trek->total_distance_km, 1) }} km</small>@endif</td>
                             <td>{{ $trek->start_name ?? '—' }} → {{ $trek->end_name ?? '—' }}</td>
-                            <td><span @class(['admin-badge', 'is-good' => $trek->is_active])>{{ $trek->is_active ? 'Published' : 'Draft' }}</span><small>{{ str_replace('_', ' ', $trek->readiness_status ?? '') }}</small></td>
-                            <td><a class="text-link" href="{{ route('admin.trekking-packages.show', $trek) }}">Stages</a></td>
+                            <td><x-admin.badge :tone="$trek->is_active ? 'green' : 'neutral'">{{ $trek->is_active ? 'Published' : 'Draft' }}</x-admin.badge></td>
+                            <td class="admin-row-actions">
+                                <x-admin.row-action :href="route('admin.trekking-packages.show', $trek)" icon="eye" :label="'View stages of '.$trek->name" :title="$trek->name" size="lg" />
+                                <x-admin.row-action :href="route('admin.trekking-packages.edit', $trek)" icon="pencil" :label="'Edit '.$trek->name" :title="'Edit '.$trek->name" size="lg" />
+                            </td>
                         </tr>
                     @empty
-                        <tr><td colspan="7"><p class="admin-empty">No trekking routes match these filters. Routes are added with <code>php artisan catalog:import-treks</code>.</p></td></tr>
+                        <tr><td colspan="7"><x-admin.empty-state icon="mountain">No trekking packages match these filters.</x-admin.empty-state></td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-        <div class="admin-pagination">{{ $treks->links() }}</div>
+        @if ($treks->hasPages())<div class="admin-pagination">{{ $treks->links('admin.partials.pagination') }}</div>@endif
     </section>
 @endsection

@@ -2,27 +2,34 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\RendersAdminModals;
 use App\Http\Controllers\Controller;
 use App\Models\Attraction;
 use App\Models\AttractionCategory;
 use App\Models\Place;
 use App\Models\PlaceCategory;
+use App\Services\Planning\PlanningReadinessService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
  * Curated attractions and imported OSM source records stay separate: they are
- * listed on two tabs and link to their own existing review tools.
+ * listed on two tabs and link to their own existing review tools. Quick edits
+ * post to the existing admin.geographic.attractions.update route.
  */
 class PlaceController extends Controller
 {
+    use RendersAdminModals;
+
     public function index(Request $request): View
     {
         $filters = $request->validate([
             'view' => ['nullable', 'in:attractions,sources'],
             'q' => ['nullable', 'string', 'max:120'],
             'category' => ['nullable', 'integer'],
+            'destination' => ['nullable', 'integer'],
             'verification' => ['nullable', 'string', 'max:40'],
             'readiness' => ['nullable', Rule::in(Attraction::READINESS_STATES)],
         ]);
@@ -48,6 +55,7 @@ class PlaceController extends Controller
                 ->whereNull('merged_into_attraction_id')
                 ->when($like, fn ($query) => $query->where(fn ($q) => $q->where('name', 'like', $like)->orWhere('canonical_name', 'like', $like)))
                 ->when($filters['category'] ?? null, fn ($query, $id) => $query->where('category_id', $id))
+                ->when($filters['destination'] ?? null, fn ($query, $id) => $query->where('destination_id', $id))
                 ->when($filters['verification'] ?? null, fn ($query, $status) => $query->where('verification_status', $status))
                 ->when($filters['readiness'] ?? null, fn ($query, $state) => $query->where('readiness_status', $state))
                 ->latest('id')
@@ -67,5 +75,26 @@ class PlaceController extends Controller
                 'sources' => Place::count(),
             ],
         ]);
+    }
+
+    public function show(Request $request, Attraction $attraction, PlanningReadinessService $readiness): View
+    {
+        $attraction->load(['destination:id,name', 'category:id,name']);
+
+        return $this->modalView($request, 'admin.places.partials.details', [
+            'place' => $attraction,
+            'readiness' => $readiness->check($attraction),
+        ], $attraction->name, 'admin.places.index');
+    }
+
+    public function edit(Request $request, Attraction $attraction): View
+    {
+        Gate::authorize('update', $attraction);
+        $attraction->load('destination:id,name');
+
+        return $this->modalView($request, 'admin.places.partials.form', [
+            'place' => $attraction,
+            'categories' => AttractionCategory::orderBy('name')->get(['id', 'name', 'is_active']),
+        ], 'Edit '.$attraction->name, 'admin.places.index', 'lg');
     }
 }

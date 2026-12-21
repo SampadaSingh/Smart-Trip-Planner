@@ -2,13 +2,24 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\RendersAdminModals;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\TrekkingPackageRequest;
+use App\Models\AdminActivityLog;
 use App\Models\TrekkingRoute;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
+/**
+ * Package metadata is edited here. Stages and stored trail geometry keep coming
+ * from catalog:import-treks and are shown read-only.
+ */
 class TrekkingPackageController extends Controller
 {
+    use RendersAdminModals;
+
     public function index(Request $request): View
     {
         $filters = $request->validate([
@@ -37,7 +48,7 @@ class TrekkingPackageController extends Controller
         ]);
     }
 
-    public function show(TrekkingRoute $trek): View
+    public function show(Request $request, TrekkingRoute $trek): View
     {
         $trek->load('destination:id,name');
         // Stage geometry can be large; only whether a stored trail exists is needed here.
@@ -46,6 +57,55 @@ class TrekkingPackageController extends Controller
             ->selectRaw('geometry_json IS NOT NULL AS has_geometry')
             ->get();
 
-        return view('admin.trekking.show', ['trek' => $trek, 'stages' => $stages]);
+        return $this->modalView($request, 'admin.trekking.partials.details', ['trek' => $trek, 'stages' => $stages], $trek->name, 'admin.trekking-packages.index', 'lg');
+    }
+
+    public function create(Request $request): View
+    {
+        return $this->modalView($request, 'admin.trekking.partials.form', ['trek' => null], 'Add trekking package', 'admin.trekking-packages.index', 'lg');
+    }
+
+    public function edit(Request $request, TrekkingRoute $trek): View
+    {
+        return $this->modalView($request, 'admin.trekking.partials.form', ['trek' => $trek], 'Edit '.$trek->name, 'admin.trekking-packages.index', 'lg');
+    }
+
+    public function store(TrekkingPackageRequest $request): RedirectResponse
+    {
+        $data = $request->validated();
+        $base = Str::slug($data['name']) ?: 'trek';
+        $slug = $base;
+        for ($suffix = 2; TrekkingRoute::where('slug', $slug)->exists(); $suffix++) {
+            $slug = $base.'-'.$suffix;
+        }
+
+        $trek = TrekkingRoute::create($data + ['slug' => $slug, 'readiness_status' => 'draft']);
+        $this->log($request, 'trekking.package.created', $trek, 'Created trekking package '.$trek->name, null, $trek->only(array_keys($data)));
+
+        return back()->with('status', 'Trekking package created. Stages are added with the trek import command.');
+    }
+
+    public function update(TrekkingPackageRequest $request, TrekkingRoute $trek): RedirectResponse
+    {
+        $data = $request->validated();
+        $before = $trek->only(array_keys($data));
+        $trek->update($data);
+        $this->log($request, 'trekking.package.updated', $trek, 'Updated trekking package '.$trek->name, $before, $trek->only(array_keys($data)));
+
+        return back()->with('status', 'Trekking package updated.');
+    }
+
+    private function log(Request $request, string $action, TrekkingRoute $trek, string $description, ?array $before, array $after): void
+    {
+        AdminActivityLog::create([
+            'admin_user_id' => $request->user()->id,
+            'action' => $action,
+            'entity_type' => TrekkingRoute::class,
+            'entity_id' => $trek->id,
+            'description' => $description,
+            'old_values' => $before,
+            'new_values' => $after,
+            'created_at' => now(),
+        ]);
     }
 }

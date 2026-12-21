@@ -57,9 +57,8 @@ class AdminWorkspaceTest extends TestCase
         $response = $this->actingAs($this->admin(['name' => 'Asha Admin']))->get(route('admin.dashboard'))->assertOk();
         $dom = $this->dom($response->getContent());
 
-        $headings = collect(iterator_to_array($dom->query('//nav[@aria-label="Administrator navigation"]//p[contains(@class,"admin-nav-heading")]')))
-            ->map(fn ($node) => trim($node->textContent))->all();
-        $this->assertSame(['Overview', 'Platform management', 'Data & operations', 'Insights', 'Configuration'], $headings);
+        $this->assertSame(0, $dom->query('//nav[@aria-label="Administrator navigation"]//p')->length, 'The sidebar has no section heading text.');
+        $this->assertSame(5, $dom->query('//nav[@aria-label="Administrator navigation"]/ul')->length);
 
         $links = collect(iterator_to_array($dom->query('//nav[@aria-label="Administrator navigation"]//a')))
             ->map(fn ($node) => trim($node->textContent))->all();
@@ -108,13 +107,14 @@ class AdminWorkspaceTest extends TestCase
         $dom = $this->dom($response->getContent());
         $metric = fn (string $key) => trim($dom->query('//*[@data-metric="'.$key.'"]/strong')->item(0)->textContent);
 
+        $this->assertSame(4, $dom->query('//section[@aria-label="Platform totals"]/*[@data-metric]')->length, 'The dashboard shows exactly four statistic cards.');
         $this->assertSame('3', $metric('total-users'));
-        $this->assertSame('1', $metric('active-travelers'));
-        $this->assertSame('1', $metric('total-trips'));
         $this->assertSame('1', $metric('destinations'));
         $this->assertSame('0', $metric('attractions'));
         $this->assertSame('1', $metric('trekking-packages'));
-        $response->assertSee('Recent Traveler')->assertSee('Bhaktapur heritage day')->assertDontSee('Deleted trip');
+        $response->assertSee('Welcome back, Administrator!')
+            ->assertSee('Recent Traveler')->assertSee('Bhaktapur heritage day')->assertDontSee('Deleted trip')
+            ->assertSee('Manage Transport')->assertSee('Read/write OK');
     }
 
     public function test_user_list_paginates_and_filters_without_exposing_secrets(): void

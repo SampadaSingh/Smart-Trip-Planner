@@ -3,75 +3,58 @@
 @section('title', 'System Monitoring')
 
 @section('content')
-    <header class="admin-page-header">
-        <div>
-            <p class="eyebrow">Data &amp; operations</p>
-            <h1>System Monitoring</h1>
-            <p>Live, read-only checks taken when this page loads. Credentials, keys and connection strings are never displayed.</p>
+    <x-admin.page-header title="System Monitoring" description="Read-only checks taken when this page loads. Credentials, keys and connection strings are never displayed." />
+
+    <section class="admin-stats admin-stats-3" aria-label="Health checks">
+        <x-admin.stat-card data-check="database" label="Database" :value="$database['ok'] ? 'Connected' : 'Unavailable'" icon="database" :tone="$database['ok'] ? 'green' : 'coral'" :note="$database['driver'].($database['latency_ms'] !== null ? ' · '.$database['latency_ms'].' ms' : '')" />
+        <x-admin.stat-card data-check="migrations" label="Migrations" :value="$migrations['ok'] ? 'Up to date' : count($migrations['pending']).' pending'" icon="layers" :tone="$migrations['ok'] ? 'blue' : 'yellow'" :note="$migrations['ran'].' of '.$migrations['total'].' files ran'" />
+        <x-admin.stat-card data-check="cache" label="Cache" :value="$cache['ok'] ? 'Read/write OK' : 'Failed'" icon="zap" :tone="$cache['ok'] ? 'teal' : 'coral'" :note="$cache['store'].' store'" />
+    </section>
+
+    @if ($migrations['pending'])
+        <div class="admin-alert admin-alert-warn" role="status">
+            <x-admin.icon name="alert" size="18" />
+            <div><strong>{{ count($migrations['pending']) }} pending {{ \Illuminate\Support\Str::plural('migration', count($migrations['pending'])) }}.</strong> Apply with <code>php artisan migrate</code> after a backup.
+                <ul>@foreach ($migrations['pending'] as $name)<li>{{ $name }}</li>@endforeach</ul>
+            </div>
         </div>
-    </header>
-
-    <div class="admin-grid admin-grid-3">
-        <section class="admin-card" aria-labelledby="db-heading" data-check="database">
-            <h2 id="db-heading">Database</h2>
-            <dl class="admin-defs">
-                <dt>Connection</dt><dd><span @class(['admin-badge', 'is-good' => $database['ok'], 'is-bad' => ! $database['ok']])>{{ $database['ok'] ? 'Connected' : 'Unavailable' }}</span></dd>
-                <dt>Driver</dt><dd>{{ $database['driver'] }}</dd>
-                <dt>Database</dt><dd>{{ $database['database'] ?? '—' }}</dd>
-                <dt>Response</dt><dd>{{ $database['latency_ms'] !== null ? $database['latency_ms'].' ms' : '—' }}</dd>
-            </dl>
-        </section>
-
-        <section class="admin-card" aria-labelledby="migrations-heading" data-check="migrations">
-            <h2 id="migrations-heading">Migrations</h2>
-            <dl class="admin-defs">
-                <dt>Status</dt><dd><span @class(['admin-badge', 'is-good' => $migrations['ok'], 'is-warn' => ! $migrations['ok']])>{{ $migrations['ok'] ? 'Up to date' : count($migrations['pending']).' pending' }}</span></dd>
-                <dt>Ran</dt><dd>{{ $migrations['ran'] }} of {{ $migrations['total'] }} files</dd>
-            </dl>
-            @if ($migrations['pending'])
-                <ul class="admin-list mt-2">@foreach ($migrations['pending'] as $name)<li><small>{{ $name }}</small></li>@endforeach</ul>
-                <p class="admin-hint">Apply with <code>php artisan migrate</code> after a backup.</p>
-            @endif
-        </section>
-
-        <section class="admin-card" aria-labelledby="cache-heading" data-check="cache">
-            <h2 id="cache-heading">Cache &amp; storage</h2>
-            <dl class="admin-defs">
-                <dt>Cache ({{ $cache['store'] }})</dt><dd><span @class(['admin-badge', 'is-good' => $cache['ok'], 'is-bad' => ! $cache['ok']])>{{ $cache['ok'] ? 'Read/write OK' : 'Failed' }}</span></dd>
-                @foreach ($storage as $check)
-                    <dt>{{ $check['label'] }}</dt><dd><span @class(['admin-badge', 'is-good' => $check['ok'], 'is-warn' => ! $check['ok']])>{{ $check['ok'] ? 'Yes' : 'No' }}</span></dd>
-                @endforeach
-            </dl>
-        </section>
-    </div>
+    @endif
 
     <div class="admin-grid admin-grid-2">
         <section class="admin-card" aria-labelledby="queue-heading" data-check="queue">
-            <h2 id="queue-heading">Queue and failed jobs</h2>
-            <dl class="admin-defs">
-                <dt>Connection</dt><dd>{{ $queue['connection'] }} ({{ $queue['driver'] }})</dd>
-                <dt>Waiting jobs</dt><dd>{{ $queue['pending'] !== null ? number_format($queue['pending']) : 'Not available for this driver' }}</dd>
-                @if ($queue['oldest_available_at'])<dt>Oldest waiting</dt><dd>{{ $queue['oldest_available_at']->diffForHumans() }}</dd>@endif
-                <dt>Failed jobs</dt><dd>@if ($failedJobs['available'])<span @class(['admin-badge', 'is-good' => $failedJobs['count'] === 0, 'is-warn' => $failedJobs['count'] > 0])>{{ number_format($failedJobs['count']) }}</span>@else Not tracked @endif</dd>
+            <div class="admin-card-heading"><h2 id="queue-heading">Queue &amp; failed jobs</h2></div>
+            <dl class="admin-details admin-details-1">
+                <div><dt>Connection</dt><dd>{{ $queue['connection'] }} ({{ $queue['driver'] }})</dd></div>
+                <div><dt>Waiting jobs</dt><dd>{{ $queue['pending'] !== null ? number_format($queue['pending']) : 'Not available for this driver' }}</dd></div>
+                @if ($queue['oldest_available_at'])<div><dt>Oldest waiting</dt><dd>{{ $queue['oldest_available_at']->diffForHumans() }}</dd></div>@endif
+                <div><dt>Failed jobs</dt><dd>@if ($failedJobs['available'])<x-admin.badge :tone="$failedJobs['count'] === 0 ? 'green' : 'yellow'">{{ number_format($failedJobs['count']) }}</x-admin.badge>@else Not tracked @endif</dd></div>
             </dl>
             @if ($failedJobs['recent']->isNotEmpty())
-                <div class="admin-table-wrap mt-3">
-                    <table class="admin-table">
+                <div class="admin-table-wrap">
+                    <table class="admin-table admin-table-compact">
                         <thead><tr><th scope="col">ID</th><th scope="col">Queue</th><th scope="col">Exception</th><th scope="col">Failed at</th></tr></thead>
-                        <tbody>@foreach ($failedJobs['recent'] as $job)<tr><td>{{ $job->id }}</td><td>{{ $job->queue }}</td><td>{{ $job->exception }}</td><td>{{ $job->failed_at }}</td></tr>@endforeach</tbody>
+                        <tbody>@foreach ($failedJobs['recent'] as $job)<tr><td>{{ $job->id }}</td><td>{{ $job->queue }}</td><td>{{ $job->exception }}</td><td class="admin-nowrap">{{ $job->failed_at }}</td></tr>@endforeach</tbody>
                     </table>
                 </div>
-                <p class="admin-hint">Inspect or retry from the terminal with <code>php artisan queue:failed</code>.</p>
+                <p class="admin-card-sub">Inspect or retry from the terminal with <code>php artisan queue:failed</code>.</p>
             @endif
-            <p class="admin-hint">Imports are processed by a queue worker (<code>php artisan queue:work</code>).</p>
         </section>
 
-        <section class="admin-card" aria-labelledby="providers-heading" data-check="providers">
-            <h2 id="providers-heading">Providers and runtime</h2>
-            <dl class="admin-defs">
-                @foreach ($providers as $row)<dt>{{ $row['label'] }}</dt><dd>{{ $row['value'] }}</dd>@endforeach
-                @foreach ($runtime as $row)<dt>{{ $row['label'] }}</dt><dd>{{ $row['value'] }}</dd>@endforeach
-            </dl>
+        <section class="admin-card" aria-labelledby="storage-heading" data-check="storage">
+            <div class="admin-card-heading"><h2 id="storage-heading">Storage</h2></div>
+            <ul class="admin-status-list">
+                @foreach ($storage as $check)
+                    <li><span>{{ $check['label'] }}</span><x-admin.badge :tone="$check['ok'] ? 'green' : 'yellow'">{{ $check['ok'] ? 'Yes' : 'No' }}</x-admin.badge></li>
+                @endforeach
+            </ul>
         </section>
     </div>
+
+    <section class="admin-card" aria-labelledby="providers-heading" data-check="providers">
+        <div class="admin-card-heading"><h2 id="providers-heading">Providers &amp; runtime</h2></div>
+        <dl class="admin-details admin-details-3">
+            @foreach ($providers as $row)<div><dt>{{ $row['label'] }}</dt><dd>{{ $row['value'] }}</dd></div>@endforeach
+            @foreach ($runtime as $row)<div><dt>{{ $row['label'] }}</dt><dd>{{ $row['value'] }}</dd></div>@endforeach
+        </dl>
+    </section>
 @endsection

@@ -11,17 +11,38 @@
 <body class="workspace-page admin-page">
     <a href="#main-content" class="skip-link">Skip to main content</a>
     <div class="admin-chrome" data-menu-root>
-        <header class="admin-mobile-bar">
-            <x-brand :href="route('admin.dashboard')" />
-            <button type="button" class="menu-toggle" hidden data-menu-toggle data-menu-label="administrator navigation" aria-controls="adminSidebar" aria-expanded="false" aria-label="Open administrator navigation">
-                <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke-linecap="round" /></svg>
-                <span data-menu-text>Menu</span>
-            </button>
-        </header>
         <x-admin-sidebar />
+        <x-admin.topbar />
     </div>
-    <main class="admin-main workspace-main @yield('main_class')" id="main-content" tabindex="-1">
+    <main class="admin-main @yield('main_class')" id="main-content" tabindex="-1">
         @yield('content')
     </main>
+
+    {{-- Shared dialogs: remote add/edit/view content and destructive-action confirmation. --}}
+    <dialog class="admin-modal admin-modal-md" id="adminRemoteModal" data-admin-modal data-remote-modal aria-labelledby="adminRemoteModalTitle">
+        <div class="admin-modal-panel">
+            <header class="admin-modal-header">
+                <h2 id="adminRemoteModalTitle" data-modal-heading>Loading</h2>
+                <button type="button" class="admin-icon-button" data-modal-close aria-label="Close dialog"><x-admin.icon name="x" /></button>
+            </header>
+            <div class="admin-modal-content" data-modal-content aria-live="polite"></div>
+        </div>
+    </dialog>
+
+    <dialog class="admin-modal admin-modal-sm" id="adminConfirmDialog" data-confirm-dialog aria-labelledby="adminConfirmTitle" aria-describedby="adminConfirmMessage">
+        <div class="admin-modal-panel">
+            <div class="admin-confirm">
+                <span class="admin-confirm-icon"><x-admin.icon name="alert" size="20" /></span>
+                <div>
+                    <h2 id="adminConfirmTitle" data-confirm-title>Please confirm</h2>
+                    <p id="adminConfirmMessage" data-confirm-message></p>
+                </div>
+            </div>
+            <footer class="admin-modal-footer">
+                <button type="button" class="admin-btn admin-btn-secondary" data-confirm-cancel>Cancel</button>
+                <button type="button" class="admin-btn admin-btn-primary" data-confirm-accept>Confirm</button>
+            </footer>
+        </div>
+    </dialog>
 </body>
 </html>

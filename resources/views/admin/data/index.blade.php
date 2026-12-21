@@ -3,100 +3,137 @@
 @section('title', 'Data Management')
 
 @section('content')
-    <header class="admin-page-header">
-        <div>
-            <p class="eyebrow">Data &amp; operations</p>
-            <h1>Data Management</h1>
-            <p>Catalog record counts, import history, data-quality governance and the maintenance actions that already exist in the application.</p>
-        </div>
-        <div class="admin-actions">
-            <a class="button button-primary button-small" href="{{ route('admin.geographic.index') }}">New OSM import</a>
-            <a class="button button-outline button-small" href="{{ route('admin.geographic.quality.index') }}">Quality report</a>
-        </div>
-    </header>
+    <x-admin.page-header title="Data Management" description="Catalog record counts, import history and the maintenance operations that already exist in the application.">
+        <a class="admin-btn admin-btn-secondary" href="{{ route('admin.geographic.quality.index') }}"><x-admin.icon name="file" size="16" />Quality report</a>
+        <a class="admin-btn admin-btn-primary" href="{{ route('admin.geographic.index') }}"><x-admin.icon name="download" size="16" />New OSM import</a>
+    </x-admin.page-header>
 
-    @if (session('status'))<p class="notice notice-success" role="status">{{ session('status') }}</p>@endif
-
-    <section class="admin-stats" aria-label="Catalog record counts">
+    <section class="admin-counts" aria-label="Catalog record counts">
         @foreach ($catalogCounts as $count)
-            <article class="admin-stat"><span>{{ $count['label'] }}</span><strong>{{ number_format($count['value']) }}</strong></article>
+            <div><span>{{ $count['label'] }}</span><strong>{{ number_format($count['value']) }}</strong></div>
         @endforeach
     </section>
 
     <div class="admin-grid admin-grid-2">
         <section class="admin-card" aria-labelledby="governance-heading">
-            <h2 id="governance-heading">Governance queues</h2>
-            <ul class="admin-list">
+            <div class="admin-card-heading"><h2 id="governance-heading">Review queues</h2></div>
+            <ul class="admin-status-list">
                 @foreach ($governance as $item)
-                    <li><a class="text-link" href="{{ $item['route'] }}">{{ $item['label'] }}</a><span @class(['admin-badge', 'is-good' => $item['value'] === 0, 'is-warn' => $item['value'] > 0])>{{ number_format($item['value']) }}</span></li>
+                    <li>
+                        <span><a class="admin-row-link" href="{{ $item['route'] }}">{{ $item['label'] }}</a></span>
+                        <x-admin.badge :tone="$item['value'] > 0 ? 'yellow' : 'green'">{{ number_format($item['value']) }}</x-admin.badge>
+                    </li>
                 @endforeach
             </ul>
         </section>
 
         <section class="admin-card" aria-labelledby="maintenance-heading">
-            <h2 id="maintenance-heading">Maintenance actions</h2>
-            <p class="admin-hint">Each action runs an existing, authorized operation and is recorded in the admin activity log.</p>
-            @if ($latestAudit)
-                <p class="admin-hint">Latest quality audit: #{{ $latestAudit->id }} on {{ $latestAudit->created_at?->format('M j, Y H:i') }}@if ($latestAudit->duration_ms) ({{ number_format($latestAudit->duration_ms) }} ms)@endif.</p>
-            @else
-                <p class="admin-hint">No quality audit has been run yet.</p>
-            @endif
+            <div class="admin-card-heading"><h2 id="maintenance-heading">Maintenance</h2></div>
+            <p class="admin-card-sub">
+                @if ($latestAudit)
+                    Latest quality audit #{{ $latestAudit->id }} ran {{ $latestAudit->created_at?->format('M j, Y H:i') }}@if ($latestAudit->duration_ms) in {{ number_format($latestAudit->duration_ms) }} ms @endif.
+                @else
+                    No quality audit has been run yet.
+                @endif
+                Each action is recorded in the admin activity log.
+            </p>
             <div class="admin-actions">
-                <form method="POST" action="{{ route('admin.geographic.quality.run') }}" data-confirm="Run the full data quality audit now? It recomputes scores and records duplicate candidates, which can take a while.">
+                <form method="POST" action="{{ route('admin.geographic.quality.run') }}" data-confirm="Run the full data quality audit now? It recomputes scores and records duplicate candidates, which can take a while." data-confirm-label="Run audit">
                     @csrf
-                    <button class="button button-outline button-small" type="submit">Run quality audit</button>
+                    <button class="admin-btn admin-btn-secondary" type="submit"><x-admin.icon name="refresh" size="16" />Run quality audit</button>
                 </form>
-                <form method="POST" action="{{ route('admin.geographic.duplicates.scan') }}" data-confirm="Scan destinations and attractions for duplicate candidates now? Nothing is merged automatically.">
+                <form method="POST" action="{{ route('admin.geographic.duplicates.scan') }}" data-confirm="Scan destinations and attractions for duplicate candidates now? Nothing is merged automatically." data-confirm-label="Start scan">
                     @csrf
-                    <button class="button button-outline button-small" type="submit">Scan for duplicates</button>
+                    <button class="admin-btn admin-btn-secondary" type="submit"><x-admin.icon name="copy" size="16" />Scan for duplicates</button>
                 </form>
             </div>
         </section>
     </div>
 
-    <section class="admin-card" aria-labelledby="imports-heading">
-        <h2 id="imports-heading">Import runs</h2>
+    <section class="admin-card admin-card-flush" aria-labelledby="imports-heading">
+        <div class="admin-card-heading admin-card-heading-pad"><h2 id="imports-heading">Import runs</h2></div>
         <div class="admin-table-wrap">
             <table class="admin-table">
-                <thead><tr><th scope="col">Run</th><th scope="col">Operation</th><th scope="col">Status</th><th scope="col">Records</th><th scope="col">Started / finished</th><th scope="col">Requested by</th></tr></thead>
+                <thead><tr><th scope="col">Run</th><th scope="col">Data source</th><th scope="col">Status</th><th scope="col" class="num">Records</th><th scope="col" class="num">Failed</th><th scope="col">Last operation</th><th scope="col" class="admin-actions-col"><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>
                     @forelse ($runs as $run)
+                        @php($counters = collect($run->counters ?? [])->filter(fn ($value) => is_numeric($value)))
+                        @php($failed = $counters->only(['failed', 'errors', 'error_count', 'failed_records'])->sum())
+                        @php($records = $counters->except(['failed', 'errors', 'error_count', 'failed_records'])->sum())
                         <tr>
-                            <td>#{{ $run->id }}@if ($run->is_dry_run)<small>Dry run</small>@endif</td>
-                            <td>{{ $run->source_provider ?? 'osm' }} · {{ $run->operation }}</td>
-                            <td><span @class(['admin-badge', 'is-good' => $run->status === 'succeeded', 'is-warn' => in_array($run->status, ['queued', 'running', 'partial'], true), 'is-bad' => $run->status === 'failed'])>{{ ucfirst($run->status) }}</span></td>
-                            <td>@forelse (collect($run->counters ?? [])->filter(fn ($value) => is_numeric($value))->take(4) as $label => $value)<small>{{ str_replace('_', ' ', $label) }}: {{ number_format($value) }}</small>@empty<small>No counts recorded</small>@endforelse</td>
-                            <td>{{ $run->started_at?->format('M j, Y H:i') ?? 'Not started' }}<small>{{ $run->finished_at?->format('M j, Y H:i') ?? '' }}</small></td>
-                            <td>{{ $run->requestedBy?->name ?? 'Command line' }}</td>
+                            <td class="admin-strong">#{{ $run->id }}@if ($run->is_dry_run)<small>Dry run</small>@endif</td>
+                            <td>{{ strtoupper($run->source_provider ?? 'osm') }}<small>{{ ucfirst($run->operation) }}</small></td>
+                            <td><x-admin.badge :tone="match ($run->status) { 'succeeded' => 'green', 'failed' => 'red', 'queued', 'running', 'partial' => 'yellow', default => 'neutral' }">{{ ucfirst($run->status) }}</x-admin.badge></td>
+                            <td class="num">{{ $counters->isEmpty() ? '—' : number_format($records) }}</td>
+                            <td class="num">{{ $counters->isEmpty() ? '—' : number_format($failed) }}</td>
+                            <td class="admin-nowrap">{{ ($run->finished_at ?? $run->started_at)?->format('M j, Y H:i') ?? 'Not started' }}<small>{{ $run->requestedBy?->name ?? 'Command line' }}</small></td>
+                            <td class="admin-row-actions">
+                                <button type="button" class="admin-icon-button" data-modal-open="run-{{ $run->id }}" aria-label="View import #{{ $run->id }} details" title="View details"><x-admin.icon name="eye" size="16" /></button>
+                                <x-admin.modal :id="'run-'.$run->id" :title="'Import #'.$run->id">
+                                    <div class="admin-modal-body">
+                                        <dl class="admin-details">
+                                            <div><dt>Status</dt><dd>{{ ucfirst($run->status) }}@if ($run->is_dry_run) (dry run)@endif</dd></div>
+                                            <div><dt>Operation</dt><dd>{{ strtoupper($run->source_provider ?? 'osm') }} · {{ $run->operation }}</dd></div>
+                                            <div><dt>Started</dt><dd>{{ $run->started_at?->format('M j, Y H:i:s') ?? 'Not started' }}</dd></div>
+                                            <div><dt>Finished</dt><dd>{{ $run->finished_at?->format('M j, Y H:i:s') ?? '—' }}</dd></div>
+                                            <div><dt>Duration</dt><dd>{{ $run->duration_ms !== null ? number_format($run->duration_ms).' ms' : '—' }}</dd></div>
+                                            <div><dt>Attempts</dt><dd>{{ $run->attempts ?? '—' }}</dd></div>
+                                            <div><dt>Requested by</dt><dd>{{ $run->requestedBy?->name ?? 'Command line' }}</dd></div>
+                                        </dl>
+                                        <h3 class="admin-subheading">Record counts</h3>
+                                        @if ($counters->isEmpty())
+                                            <p class="admin-card-sub">No counts were recorded.</p>
+                                        @else
+                                            <dl class="admin-details admin-details-3">
+                                                @foreach ($counters as $key => $value)<div><dt>{{ ucfirst(str_replace('_', ' ', $key)) }}</dt><dd>{{ number_format($value) }}</dd></div>@endforeach
+                                            </dl>
+                                        @endif
+                                        @if ($run->error)
+                                            <h3 class="admin-subheading">Error</h3>
+                                            <p class="admin-alert admin-alert-error">{{ \Illuminate\Support\Str::limit($run->error, 400) }}</p>
+                                        @endif
+                                    </div>
+                                    <footer class="admin-modal-footer">
+                                        <button type="button" class="admin-btn admin-btn-secondary" data-modal-close>Close</button>
+                                        <a class="admin-btn admin-btn-secondary" href="{{ route('admin.geographic.imports.errors', $run) }}"><x-admin.icon name="download" size="16" />Error CSV</a>
+                                        @if (in_array($run->status, ['failed', 'partial'], true))
+                                            <form method="POST" action="{{ route('admin.geographic.imports.retry', $run) }}" data-confirm="Queue a new import for the same scope as #{{ $run->id }}? The original run history is kept." data-confirm-label="Retry import">
+                                                @csrf
+                                                <button class="admin-btn admin-btn-primary" type="submit"><x-admin.icon name="refresh" size="16" />Retry</button>
+                                            </form>
+                                        @endif
+                                    </footer>
+                                </x-admin.modal>
+                            </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6"><p class="admin-empty">No imports have been run.</p></td></tr>
+                        <tr><td colspan="7"><x-admin.empty-state icon="database">No imports have been run.</x-admin.empty-state></td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-        <div class="admin-pagination">{{ $runs->links() }}</div>
+        @if ($runs->hasPages())<div class="admin-pagination">{{ $runs->links('admin.partials.pagination') }}</div>@endif
     </section>
 
     <div class="admin-grid admin-grid-2">
         <section class="admin-card" aria-labelledby="activity-heading">
-            <h2 id="activity-heading">Recent admin activity</h2>
+            <div class="admin-card-heading"><h2 id="activity-heading">Recent admin activity</h2></div>
             @if ($activity->isEmpty())
-                <p class="admin-empty">No administrator actions have been logged.</p>
+                <x-admin.empty-state icon="activity">No administrator actions have been logged.</x-admin.empty-state>
             @else
-                <ul class="admin-list">
+                <ul class="admin-mini-list">
                     @foreach ($activity as $log)
-                        <li><span>{{ $log->description ?? $log->action }}<br><small>{{ $log->action }}</small></span><small>{{ $log->admin?->name ?? 'System' }} · {{ $log->created_at?->format('M j, H:i') }}</small></li>
+                        <li><span><strong>{{ $log->description ?? $log->action }}</strong><small>{{ $log->admin?->name ?? 'System' }} · {{ $log->created_at?->format('M j, H:i') }}</small></span></li>
                     @endforeach
                 </ul>
             @endif
         </section>
         <section class="admin-card" aria-labelledby="commands-heading">
-            <h2 id="commands-heading">Command-line imports</h2>
-            <p class="admin-hint">Large imports run from the server terminal, not the browser. Reference only.</p>
-            <ul class="admin-list">
+            <div class="admin-card-heading"><h2 id="commands-heading">Command-line imports</h2></div>
+            <p class="admin-card-sub">Large imports run from the server terminal, never from the browser.</p>
+            <ul class="admin-mini-list">
                 @foreach ($commands as $command)
-                    <li><code>php artisan {{ $command['name'] }}</code><small>{{ $command['purpose'] }}</small></li>
+                    <li><span><code>php artisan {{ $command['name'] }}</code><small>{{ $command['purpose'] }}</small></span></li>
                 @endforeach
             </ul>
         </section>

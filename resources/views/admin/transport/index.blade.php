@@ -2,102 +2,92 @@
 
 @section('title', 'Transport & Pricing')
 
-@section('content')
-    <header class="admin-page-header">
-        <div>
-            <p class="eyebrow">Platform management</p>
-            <h1>Transport &amp; Pricing</h1>
-            <p>Transport modes, routing profiles, distance-based rates and published route fares used by the cost estimator. Routing and pricing logic is unchanged.</p>
-        </div>
-        <div class="admin-actions">
-            <a class="button button-outline button-small" href="{{ route('admin.geographic.references.index', 'transport-modes') }}">Manage modes</a>
-            <a class="button button-outline button-small" href="{{ route('admin.geographic.references.index', 'transport-rates') }}">Manage rates</a>
-        </div>
-    </header>
+@php($label = fn ($value) => ucfirst(str_replace('_', ' ', $value ?? '')))
 
-    <section class="admin-card" aria-labelledby="modes-heading">
-        <h2 id="modes-heading">Transport modes and routing profiles</h2>
-        <p class="admin-hint">Road routing profiles available from the configured OSRM service: {{ implode(', ', $routingProfiles) ?: 'none' }}. Other modes use speed and distance-factor estimates.</p>
+@section('content')
+    <x-admin.page-header title="Transport & Pricing" description="Travel modes, pricing rules and published fares used by routing and cost estimates.">
+        <a class="admin-btn admin-btn-primary" href="{{ route('admin.geographic.references.create', 'transport-rates') }}" data-modal-url="{{ route('admin.geographic.references.create', 'transport-rates') }}" data-modal-size="lg" data-modal-title="Add transport rate"><x-admin.icon name="plus" size="16" />Add pricing rule</a>
+    </x-admin.page-header>
+
+    <section class="admin-card admin-card-flush" aria-labelledby="modes-heading">
+        <div class="admin-card-heading admin-card-heading-pad">
+            <div><h2 id="modes-heading">Transport modes</h2><p class="admin-card-sub">Road routing profiles available: {{ implode(', ', $routingProfiles) ?: 'none' }}. Other modes use speed estimates.</p></div>
+        </div>
         <div class="admin-table-wrap">
             <table class="admin-table">
-                <thead><tr><th scope="col">Mode</th><th scope="col">Routing profile</th><th scope="col" class="num">Speed (km/h)</th><th scope="col" class="num">Distance factor</th><th scope="col">Status</th><th scope="col" class="num">Rates / fares</th><th scope="col">Action</th></tr></thead>
+                <thead><tr><th scope="col">Mode</th><th scope="col">Routing</th><th scope="col" class="num">Avg speed</th><th scope="col" class="num">Distance factor</th><th scope="col">Status</th><th scope="col" class="num">Rules / fares</th><th scope="col" class="admin-actions-col"><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>
                     @forelse ($modes as $mode)
                         <tr>
-                            <td>{{ $mode->name }}<small>{{ $mode->mode_code }}</small></td>
+                            <td class="admin-strong">{{ $mode->name }}<small>{{ $mode->mode_code }}</small></td>
                             <td>{{ $mode->routing_profile ?? 'Estimate only' }}</td>
-                            <td class="num">{{ $mode->estimated_speed_kph ?? '—' }}@if ($mode->speed_min_kph || $mode->speed_max_kph)<small>{{ $mode->speed_min_kph ?? '?' }}–{{ $mode->speed_max_kph ?? '?' }}</small>@endif</td>
+                            <td class="num">{{ $mode->estimated_speed_kph ? $mode->estimated_speed_kph.' km/h' : '—' }}</td>
                             <td class="num">{{ $mode->distance_factor ?? '—' }}</td>
-                            <td><span @class(['admin-badge', 'is-good' => $mode->isSupported(), 'is-warn' => $mode->is_active && ! $mode->isSupported()])>{{ $mode->isSupported() ? 'Supported' : ($mode->is_active ? 'Active, not routable' : 'Inactive') }}</span></td>
+                            <td><x-admin.badge :tone="$mode->isSupported() ? 'green' : ($mode->is_active ? 'yellow' : 'neutral')">{{ $mode->isSupported() ? 'Routable' : ($mode->is_active ? 'Estimate only' : 'Inactive') }}</x-admin.badge></td>
                             <td class="num">{{ $mode->rates_count }} / {{ $mode->route_fares_count }}</td>
-                            <td><a class="text-link" href="{{ route('admin.geographic.references.edit', ['transport-modes', $mode->id]) }}">Edit</a></td>
+                            <td class="admin-row-actions"><x-admin.row-action :href="route('admin.geographic.references.edit', ['transport-modes', $mode->id])" icon="pencil" :label="'Edit '.$mode->name" :title="'Edit '.$mode->name" /></td>
                         </tr>
                     @empty
-                        <tr><td colspan="7"><p class="admin-empty">No transport modes are configured.</p></td></tr>
+                        <tr><td colspan="7"><x-admin.empty-state icon="bus">No transport modes are configured.</x-admin.empty-state></td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
     </section>
 
-    <section class="admin-card" aria-labelledby="rates-heading">
-        <h2 id="rates-heading">Pricing rules</h2>
+    <section class="admin-card admin-card-flush" aria-labelledby="rates-heading">
+        <div class="admin-card-heading admin-card-heading-pad"><h2 id="rates-heading">Pricing rules</h2></div>
         <div class="admin-table-wrap">
             <table class="admin-table">
-                <thead><tr><th scope="col">Mode / scope</th><th scope="col">Method</th><th scope="col" class="num">Base</th><th scope="col" class="num">Per km</th><th scope="col" class="num">Minimum</th><th scope="col">Effective</th><th scope="col">Evidence</th><th scope="col">Action</th></tr></thead>
+                <thead><tr><th scope="col">Mode / scope</th><th scope="col">Method</th><th scope="col" class="num">Base</th><th scope="col" class="num">Per km</th><th scope="col">Effective</th><th scope="col">Evidence</th><th scope="col" class="admin-actions-col"><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>
                     @forelse ($rates as $rate)
                         <tr>
-                            <td>{{ $rate->mode?->name ?? 'Unknown mode' }}<small>{{ $rate->destination?->name ?? 'All destinations' }}@if ($rate->cost_kind) · {{ str_replace('_', ' ', $rate->cost_kind) }}@endif</small></td>
-                            <td>{{ str_replace('_', ' ', $rate->rate_method ?? '—') }}@if ($rate->fare_basis)<small>{{ str_replace('_', ' ', $rate->fare_basis) }}</small>@endif</td>
+                            <td class="admin-strong">{{ $rate->mode?->name ?? 'Unknown mode' }}<small>{{ $rate->destination?->name ?? 'All destinations' }}</small></td>
+                            <td>{{ $label($rate->rate_method ?? '—') }}@if ($rate->fare_basis)<small>{{ $label($rate->fare_basis) }}</small>@endif</td>
                             <td class="num">{{ $rate->base_fare !== null ? $rate->currency.' '.$rate->base_fare : '—' }}</td>
                             <td class="num">{{ $rate->rate_per_km ?? '—' }}</td>
-                            <td class="num">{{ $rate->minimum_fare ?? '—' }}</td>
-                            <td>{{ $rate->effective_from?->format('Y-m-d') ?? 'Open' }} – {{ $rate->effective_to?->format('Y-m-d') ?? 'open' }}@unless ($rate->is_active)<small>Inactive</small>@endunless</td>
-                            <td><span @class(['admin-badge', 'is-good' => ! $rate->is_estimate && $rate->verified_at, 'is-warn' => $rate->is_estimate])>{{ $rate->is_estimate ? 'Estimate' : ($rate->verified_at ? 'Verified '.$rate->verified_at->format('Y-m-d') : 'Unverified') }}</span>@if ($rate->source_notes)<small>{{ \Illuminate\Support\Str::limit($rate->source_notes, 90) }}</small>@endif</td>
-                            <td><a class="text-link" href="{{ route('admin.geographic.references.edit', ['transport-rates', $rate->id]) }}">Edit</a></td>
+                            <td class="admin-nowrap">{{ $rate->effective_from?->format('M j, Y') ?? 'Open' }}<small>until {{ $rate->effective_to?->format('M j, Y') ?? 'open' }}@unless ($rate->is_active) · inactive @endunless</small></td>
+                            <td><x-admin.badge :tone="$rate->is_estimate ? 'yellow' : ($rate->verified_at ? 'green' : 'neutral')">{{ $rate->is_estimate ? 'Estimate' : ($rate->verified_at ? 'Verified' : 'Unverified') }}</x-admin.badge></td>
+                            <td class="admin-row-actions"><x-admin.row-action :href="route('admin.geographic.references.edit', ['transport-rates', $rate->id])" icon="pencil" :label="'Edit rate #'.$rate->id" title="Edit transport rate" size="lg" /></td>
                         </tr>
                     @empty
-                        <tr><td colspan="8"><p class="admin-empty">No pricing rules are recorded.</p></td></tr>
+                        <tr><td colspan="7"><x-admin.empty-state icon="tag">No pricing rules are recorded.</x-admin.empty-state></td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
     </section>
 
-    <section class="admin-card" aria-labelledby="fares-heading" id="route-fares">
-        <h2 id="fares-heading">Published route fares</h2>
-        <p class="admin-hint">Imported from official fare notices with <code>php artisan transport:import-dotm</code>. Fares are read-only here.</p>
-        <form method="GET" action="{{ route('admin.transport-pricing.index') }}#route-fares" class="admin-filters" role="search" aria-label="Filter route fares">
-            <div class="form-field is-wide"><label for="fare-q">Origin or destination</label><input id="fare-q" name="q" value="{{ $filters['q'] ?? '' }}" maxlength="120"></div>
-            <div class="form-field"><label for="fare-mode">Mode</label>
-                <select id="fare-mode" name="mode"><option value="">All modes</option>@foreach ($modes as $mode)<option value="{{ $mode->id }}" @selected((string) ($filters['mode'] ?? '') === (string) $mode->id)>{{ $mode->name }}</option>@endforeach</select>
-            </div>
-            <div class="form-field"><label for="fare-validity">Validity</label>
-                <select id="fare-validity" name="validity"><option value="">Any</option>@foreach ($validityStates as $state)<option value="{{ $state }}" @selected(($filters['validity'] ?? '') === $state)>{{ ucfirst(str_replace('_', ' ', $state)) }}</option>@endforeach</select>
-            </div>
-            <button class="button button-primary button-small" type="submit">Filter</button>
-            @if (array_filter($filters))<a class="text-link" href="{{ route('admin.transport-pricing.index') }}#route-fares">Clear</a>@endif
-        </form>
+    <section class="admin-card admin-card-flush" aria-labelledby="fares-heading" id="route-fares">
+        <div class="admin-card-heading admin-card-heading-pad">
+            <div><h2 id="fares-heading">Published route fares</h2><p class="admin-card-sub">Imported from official fare notices (<code>php artisan transport:import-dotm</code>); read-only.</p></div>
+        </div>
+        <div class="admin-card-toolbar">
+            <x-admin.search-bar :action="route('admin.transport-pricing.index').'#route-fares'" :value="$filters['q'] ?? ''" placeholder="Origin or destination" label="Search route fares" :clear="(bool) array_filter($filters)" :clear-url="route('admin.transport-pricing.index').'#route-fares'">
+                <x-admin.select name="mode" label="Mode" placeholder="All modes" :options="$modes->pluck('name', 'id')" :selected="$filters['mode'] ?? ''" />
+                <x-admin.select name="validity" label="Validity" placeholder="Any validity" :options="$validityStates->mapWithKeys(fn ($state) => [$state => $label($state)])" :selected="$filters['validity'] ?? ''" />
+            </x-admin.search-bar>
+        </div>
         <div class="admin-table-wrap">
             <table class="admin-table">
-                <thead><tr><th scope="col">Route</th><th scope="col">Mode</th><th scope="col" class="num">Distance</th><th scope="col" class="num">Normal / deluxe</th><th scope="col">Effective</th><th scope="col">Evidence / source</th></tr></thead>
+                <thead><tr><th scope="col">Route</th><th scope="col">Mode</th><th scope="col" class="num">Distance</th><th scope="col" class="num">Normal / deluxe</th><th scope="col">Validity</th><th scope="col">Source</th></tr></thead>
                 <tbody>
                     @forelse ($fares as $fare)
                         <tr>
-                            <td>{{ $fare->origin }} → {{ $fare->destination }}</td>
+                            <td class="admin-strong">{{ $fare->origin }} → {{ $fare->destination }}</td>
                             <td>{{ $fare->mode?->name ?? '—' }}</td>
                             <td class="num">{{ $fare->distance_km !== null ? $fare->distance_km.' km' : '—' }}</td>
                             <td class="num">{{ $fare->currency }} {{ $fare->normal_fare ?? '—' }}<small>{{ $fare->deluxe_fare ?? '—' }}</small></td>
-                            <td>{{ $fare->effective_from?->format('Y-m-d') ?? 'Open' }} – {{ $fare->effective_to?->format('Y-m-d') ?? 'open' }}</td>
-                            <td><span @class(['admin-badge', 'is-good' => $fare->validity_status === 'current', 'is-warn' => $fare->validity_status && $fare->validity_status !== 'current'])>{{ ucfirst(str_replace('_', ' ', $fare->validity_status ?? 'unknown')) }}</span> {{ str_replace('_', ' ', $fare->evidence_type ?? '') }}<small>@if ($fare->source_url)<a class="text-link" href="{{ $fare->source_url }}" rel="noopener noreferrer" target="_blank">{{ $fare->source_name ?? 'Source' }}</a>@else{{ $fare->source_name ?? 'Source unrecorded' }}@endif</small></td>
+                            <td><x-admin.badge :tone="$fare->validity_status === 'current' ? 'green' : ($fare->validity_status ? 'yellow' : 'neutral')">{{ $label($fare->validity_status ?? 'unknown') }}</x-admin.badge></td>
+                            <td class="admin-muted">@if ($fare->source_url)<a class="admin-link" href="{{ $fare->source_url }}" rel="noopener noreferrer" target="_blank">{{ $fare->source_name ?? 'Source' }}</a>@else{{ $fare->source_name ?? 'Unrecorded' }}@endif</td>
                         </tr>
                     @empty
-                        <tr><td colspan="6"><p class="admin-empty">No route fares match these filters.</p></td></tr>
+                        <tr><td colspan="6"><x-admin.empty-state icon="route">No route fares match these filters.</x-admin.empty-state></td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-        <div class="admin-pagination">{{ $fares->fragment('route-fares')->links() }}</div>
+        @if ($fares->hasPages())<div class="admin-pagination">{{ $fares->fragment('route-fares')->links('admin.partials.pagination') }}</div>@endif
     </section>
 @endsection

@@ -1,37 +1,32 @@
 @php($sections = \App\Support\AdminNavigation::sections())
+@php($admin = auth()->user())
 <aside class="admin-sidebar" id="adminSidebar" data-menu-panel>
-    <div class="admin-sidebar-brand">
-        <x-brand :href="route('admin.dashboard')" />
-        <span class="admin-label">Admin</span>
-    </div>
+    <a class="admin-brand" href="{{ route('admin.dashboard') }}" aria-label="Smart Trip Planner administration home">
+        <span class="admin-brand-mark"><x-admin.icon name="compass" size="20" /></span>
+        <span class="admin-brand-copy"><strong>Smart Trip Planner</strong><span>Administration</span></span>
+    </a>
 
     <nav class="admin-nav" aria-label="Administrator navigation">
         @foreach ($sections as $section)
-            <div class="admin-nav-section">
-                <p class="admin-nav-heading" id="admin-nav-{{ \Illuminate\Support\Str::slug($section['label']) }}">{{ $section['label'] }}</p>
-                <ul aria-labelledby="admin-nav-{{ \Illuminate\Support\Str::slug($section['label']) }}">
-                    @foreach ($section['items'] as $item)
-                        @php($current = \App\Support\AdminNavigation::isActive($item, request()))
-                        <li>
-                            <a @class(['admin-nav-link', 'is-current' => $current]) href="{{ route($item['route']) }}" @if ($current) aria-current="page" @endif>{{ $item['label'] }}</a>
-                        </li>
-                    @endforeach
-                </ul>
-            </div>
+            <ul class="admin-nav-group">
+                @foreach ($section['items'] as $item)
+                    @php($current = \App\Support\AdminNavigation::isActive($item, request()))
+                    <li>
+                        <a @class(['admin-nav-link', 'is-current' => $current]) href="{{ route($item['route']) }}" @if ($current) aria-current="page" @endif><x-admin.icon :name="$item['icon']" />{{ $item['label'] }}</a>
+                    </li>
+                @endforeach
+            </ul>
         @endforeach
     </nav>
 
     <div class="admin-sidebar-account">
-        <p class="admin-account-name" title="{{ auth()->user()->name }}">
-            <span class="admin-account-role">Administrator</span>
-            {{ auth()->user()->name }}
-        </p>
-        <nav aria-label="Administrator account">
-            <a @class(['admin-nav-link', 'is-current' => request()->routeIs('account.password.*')]) href="{{ route('account.password.edit') }}" @if (request()->routeIs('account.password.*')) aria-current="page" @endif>Account security</a>
-        </nav>
-        <form method="POST" action="{{ route('logout') }}">
+        <div class="admin-account">
+            <span class="admin-avatar" aria-hidden="true">{{ \Illuminate\Support\Str::of($admin->name)->explode(' ')->filter()->take(2)->map(fn ($part) => mb_substr($part, 0, 1))->implode('') }}</span>
+            <span class="admin-account-copy"><strong title="{{ $admin->name }}">{{ $admin->name }}</strong><span>Administrator</span></span>
+        </div>
+        <form method="POST" action="{{ route('logout') }}" id="adminLogoutForm">
             @csrf
-            <button class="admin-logout" type="submit">Log out</button>
+            <button class="admin-logout" type="submit"><x-admin.icon name="log-out" size="16" />Log out</button>
         </form>
     </div>
 </aside>

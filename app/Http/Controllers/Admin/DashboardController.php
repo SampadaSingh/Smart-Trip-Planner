@@ -15,26 +15,24 @@ class DashboardController extends Controller
 {
     public function __invoke(SystemStatusService $status): View
     {
-        $migrations = $status->migrations();
-        $failed = $status->failedJobs(0);
+        $provinces = Destination::whereNotNull('province')->distinct()->count('province');
+        $published = TrekkingRoute::where('is_active', true)->count();
 
         return view('admin.dashboard', [
             'metrics' => [
-                ['key' => 'total-users', 'label' => 'Registered accounts', 'value' => User::count(), 'note' => 'All roles'],
-                ['key' => 'active-travelers', 'label' => 'Active travelers', 'value' => User::where('role', 'traveler')->where('is_active', true)->count(), 'note' => 'Traveler role, active'],
-                ['key' => 'total-trips', 'label' => 'Trips', 'value' => Trip::count(), 'note' => 'Excludes deleted trips'],
-                ['key' => 'destinations', 'label' => 'Destinations', 'value' => Destination::count(), 'note' => 'Cities, towns, regions'],
-                ['key' => 'attractions', 'label' => 'Places & attractions', 'value' => Attraction::whereNull('merged_into_attraction_id')->count(), 'note' => 'Curated catalog records'],
-                ['key' => 'trekking-packages', 'label' => 'Trekking packages', 'value' => TrekkingRoute::count(), 'note' => TrekkingRoute::where('is_active', true)->count().' published'],
+                ['key' => 'total-users', 'label' => 'Total Users', 'value' => User::count(), 'note' => number_format(User::where('is_active', true)->count()).' active accounts', 'icon' => 'users', 'tone' => 'green', 'route' => 'admin.users.index'],
+                ['key' => 'destinations', 'label' => 'Total Destinations', 'value' => Destination::count(), 'note' => $provinces ? 'Across '.$provinces.' '.str('province')->plural($provinces) : 'Cities, towns and regions', 'icon' => 'map-pin', 'tone' => 'blue', 'route' => 'admin.destinations.index'],
+                ['key' => 'attractions', 'label' => 'Places & Attractions', 'value' => Attraction::whereNull('merged_into_attraction_id')->count(), 'note' => 'Curated catalog records', 'icon' => 'landmark', 'tone' => 'yellow', 'route' => 'admin.places.index'],
+                ['key' => 'trekking-packages', 'label' => 'Trekking Packages', 'value' => TrekkingRoute::count(), 'note' => number_format($published).' published', 'icon' => 'mountain', 'tone' => 'coral', 'route' => 'admin.trekking-packages.index'],
             ],
-            'recentUsers' => User::latest('id')->limit(6)->get(['id', 'name', 'email', 'role', 'is_active', 'created_at']),
-            'recentTrips' => Trip::with('user:id,name')->latest('id')->limit(6)->get(['id', 'user_id', 'title', 'trip_type', 'status', 'start_date', 'end_date', 'created_at']),
+            'recentUsers' => User::latest('id')->limit(5)->get(['id', 'name', 'email', 'role', 'is_active', 'created_at']),
+            'recentTrips' => Trip::with(['user:id,name', 'primaryDestination:id,name', 'destinations:id,name'])
+                ->latest('id')->limit(5)
+                ->get(['id', 'user_id', 'destination_id', 'title', 'trip_type', 'status', 'start_date', 'end_date', 'created_at']),
             'systemStatus' => [
                 'database' => $status->database(),
-                'pending_migrations' => count($migrations['pending']),
-                'migrations_ok' => $migrations['ok'],
-                'failed_jobs' => $failed['available'] ? $failed['count'] : null,
                 'queue' => $status->queue(),
+                'cache' => $status->cache(),
             ],
         ]);
     }

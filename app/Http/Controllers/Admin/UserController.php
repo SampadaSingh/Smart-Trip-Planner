@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\RendersAdminModals;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -9,6 +10,8 @@ use Illuminate\View\View;
 
 class UserController extends Controller
 {
+    use RendersAdminModals;
+
     /** Columns safe to render; password and remember_token are never selected. */
     private const COLUMNS = ['id', 'name', 'email', 'phone', 'role', 'is_active', 'preferred_currency', 'email_verified_at', 'created_at', 'updated_at'];
 
@@ -34,14 +37,14 @@ class UserController extends Controller
         return view('admin.users.index', ['users' => $users, 'filters' => $filters]);
     }
 
-    public function show(int $user): View
+    public function show(Request $request, int $user): View
     {
         $record = User::query()->select(self::COLUMNS)->withCount('trips')->findOrFail($user);
 
-        return view('admin.users.show', [
+        return $this->modalView($request, 'admin.users.partials.details', [
             'user' => $record,
-            'trips' => $record->trips()->latest('id')->limit(10)->get(['id', 'user_id', 'title', 'trip_type', 'status', 'start_date', 'end_date']),
+            'trips' => $record->trips()->latest('id')->limit(5)->get(['id', 'user_id', 'title', 'trip_type', 'status', 'start_date', 'end_date']),
             'savedPlaces' => $record->savedPlaces()->count(),
-        ]);
+        ], $record->name, 'admin.users.index');
     }
 }

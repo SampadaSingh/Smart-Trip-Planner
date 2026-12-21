@@ -3,48 +3,36 @@
 @section('title', 'Users')
 
 @section('content')
-    <header class="admin-page-header">
-        <div>
-            <p class="eyebrow">Platform management</p>
-            <h1>Users</h1>
-            <p>Traveler and administrator accounts. Roles are granted from the command line with <code>php artisan app:promote-admin</code>.</p>
+    <x-admin.page-header title="Users" description="Traveler and administrator accounts registered on the platform." />
+
+    <section class="admin-card admin-card-flush">
+        <div class="admin-card-toolbar">
+            <x-admin.search-bar :action="route('admin.users.index')" :value="$filters['q'] ?? ''" placeholder="Search name or email" label="Search users" :clear="(bool) array_filter($filters)">
+                <x-admin.select name="role" label="Role" placeholder="All roles" :options="['traveler' => 'Traveler', 'admin' => 'Administrator']" :selected="$filters['role'] ?? ''" />
+                <x-admin.select name="status" label="Status" placeholder="Any status" :options="['active' => 'Active', 'inactive' => 'Inactive']" :selected="$filters['status'] ?? ''" />
+            </x-admin.search-bar>
+            <span class="admin-result-count">{{ number_format($users->total()) }} {{ \Illuminate\Support\Str::plural('account', $users->total()) }}</span>
         </div>
-    </header>
-
-    <section class="admin-card">
-        <form method="GET" action="{{ route('admin.users.index') }}" class="admin-filters" role="search" aria-label="Filter users">
-            <div class="form-field is-wide"><label for="user-q">Name or email</label><input id="user-q" name="q" value="{{ $filters['q'] ?? '' }}" maxlength="120"></div>
-            <div class="form-field"><label for="user-role">Role</label>
-                <select id="user-role" name="role"><option value="">All roles</option>@foreach (['traveler' => 'Traveler', 'admin' => 'Administrator'] as $value => $label)<option value="{{ $value }}" @selected(($filters['role'] ?? '') === $value)>{{ $label }}</option>@endforeach</select>
-            </div>
-            <div class="form-field"><label for="user-status">Status</label>
-                <select id="user-status" name="status"><option value="">Any status</option><option value="active" @selected(($filters['status'] ?? '') === 'active')>Active</option><option value="inactive" @selected(($filters['status'] ?? '') === 'inactive')>Inactive</option></select>
-            </div>
-            <button class="button button-primary button-small" type="submit">Filter</button>
-            @if (array_filter($filters))<a class="text-link" href="{{ route('admin.users.index') }}">Clear</a>@endif
-        </form>
-
-        <p class="admin-hint">{{ number_format($users->total()) }} matching {{ \Illuminate\Support\Str::plural('account', $users->total()) }}</p>
         <div class="admin-table-wrap">
             <table class="admin-table">
-                <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col" class="num">Trips</th><th scope="col">Created</th><th scope="col">Action</th></tr></thead>
+                <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col" class="num">Trips</th><th scope="col">Registered</th><th scope="col" class="admin-actions-col"><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>
                     @forelse ($users as $user)
                         <tr data-user-row="{{ $user->id }}">
-                            <td>{{ $user->name }}</td>
-                            <td>{{ $user->email }}</td>
-                            <td><span class="admin-badge">{{ $user->role === 'admin' ? 'Administrator' : 'Traveler' }}</span></td>
-                            <td><span @class(['admin-badge', 'is-good' => $user->is_active, 'is-bad' => ! $user->is_active])>{{ $user->is_active ? 'Active' : 'Inactive' }}</span></td>
+                            <td class="admin-strong">{{ $user->name }}</td>
+                            <td class="admin-muted">{{ $user->email }}</td>
+                            <td><x-admin.badge :tone="$user->role === 'admin' ? 'blue' : 'neutral'">{{ $user->role === 'admin' ? 'Administrator' : 'Traveler' }}</x-admin.badge></td>
+                            <td><x-admin.badge :tone="$user->is_active ? 'green' : 'red'">{{ $user->is_active ? 'Active' : 'Inactive' }}</x-admin.badge></td>
                             <td class="num">{{ number_format($user->trips_count) }}</td>
-                            <td>{{ $user->created_at?->format('M j, Y') }}</td>
-                            <td><a class="text-link" href="{{ route('admin.users.show', $user->id) }}">Details</a></td>
+                            <td class="admin-nowrap">{{ $user->created_at?->format('M j, Y') }}</td>
+                            <td class="admin-row-actions"><x-admin.row-action :href="route('admin.users.show', $user->id)" icon="eye" :label="'View '.$user->name" title="User details" /></td>
                         </tr>
                     @empty
-                        <tr><td colspan="7"><p class="admin-empty">No accounts match these filters.</p></td></tr>
+                        <tr><td colspan="7"><x-admin.empty-state icon="users">No accounts match these filters.</x-admin.empty-state></td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-        <div class="admin-pagination">{{ $users->links() }}</div>
+        @if ($users->hasPages())<div class="admin-pagination">{{ $users->links('admin.partials.pagination') }}</div>@endif
     </section>
 @endsection

@@ -85,9 +85,20 @@ Route::middleware(['auth', 'auth.session', 'role:admin'])
         Route::get('/users', [AdminUserController::class, 'index'])->name('users.index');
         Route::get('/users/{user}', [AdminUserController::class, 'show'])->whereNumber('user')->name('users.show');
         Route::get('/destinations', [AdminDestinationController::class, 'index'])->name('destinations.index');
+        // Modal fragments; saving still goes through the existing admin.geographic.destinations.* routes.
+        Route::get('/destinations/create', [AdminDestinationController::class, 'create'])->name('destinations.create');
+        Route::get('/destinations/{destination}', [AdminDestinationController::class, 'show'])->whereNumber('destination')->name('destinations.show');
+        Route::get('/destinations/{destination}/edit', [AdminDestinationController::class, 'edit'])->whereNumber('destination')->name('destinations.edit');
         Route::get('/places', [AdminPlaceController::class, 'index'])->name('places.index');
+        // Saving uses the existing admin.geographic.attractions.update route and its validation.
+        Route::get('/places/{attraction}', [AdminPlaceController::class, 'show'])->whereNumber('attraction')->name('places.show');
+        Route::get('/places/{attraction}/edit', [AdminPlaceController::class, 'edit'])->whereNumber('attraction')->name('places.edit');
         Route::get('/trekking-packages', [TrekkingPackageController::class, 'index'])->name('trekking-packages.index');
+        Route::get('/trekking-packages/create', [TrekkingPackageController::class, 'create'])->name('trekking-packages.create');
+        Route::post('/trekking-packages', [TrekkingPackageController::class, 'store'])->middleware('throttle:30,1')->name('trekking-packages.store');
         Route::get('/trekking-packages/{trek}', [TrekkingPackageController::class, 'show'])->name('trekking-packages.show');
+        Route::get('/trekking-packages/{trek}/edit', [TrekkingPackageController::class, 'edit'])->name('trekking-packages.edit');
+        Route::put('/trekking-packages/{trek}', [TrekkingPackageController::class, 'update'])->middleware('throttle:30,1')->name('trekking-packages.update');
         Route::get('/transport-pricing', [TransportPricingController::class, 'index'])->name('transport-pricing.index');
         Route::get('/data-management', [DataManagementController::class, 'index'])->name('data-management.index');
         Route::get('/system-monitoring', [SystemMonitoringController::class, 'index'])->name('system-monitoring.index');

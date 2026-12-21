@@ -9,12 +9,17 @@ import { initializeWorkspaceCalendar } from './workspace-calendar.js';
 import { initializeWorkspaceForms } from './workspace-forms.js';
 import { initializeExpenses } from './expenses.js';
 import { initializeConfirmForms } from './admin-confirm.js';
+import { initializeAdminModals, initializeAdminShell } from './admin-modal.js';
 
 initializeNavigation();
 initializeWorkspaceCalendar();
 initializeWorkspaceForms();
 initializeExpenses();
 initializeConfirmForms();
+if (document.body.classList.contains('admin-page')) {
+    initializeAdminModals();
+    initializeAdminShell();
+}
 initializeDestinationPickers();
 initializeTripEditors();
 initializeTripLocations();

@@ -2,56 +2,47 @@
 
 @section('title', 'Destinations')
 
+@php($label = fn ($value) => ucfirst(str_replace('_', ' ', $value ?? 'unknown')))
+
 @section('content')
-    <header class="admin-page-header">
-        <div>
-            <p class="eyebrow">Platform management</p>
-            <h1>Destinations</h1>
-            <p>Cities, towns, villages and regions in the catalog. Edits use the existing destination form, which keeps parent links and attractions intact.</p>
+    <x-admin.page-header title="Destinations" description="Cities, towns, villages and regions travelers can plan around.">
+        <a class="admin-btn admin-btn-primary" href="{{ route('admin.destinations.create') }}" data-modal-url="{{ route('admin.destinations.create') }}" data-modal-size="lg" data-modal-title="Add destination"><x-admin.icon name="plus" size="16" />Add destination</a>
+    </x-admin.page-header>
+
+    <section class="admin-card admin-card-flush">
+        <div class="admin-card-toolbar">
+            <x-admin.search-bar :action="route('admin.destinations.index')" :value="$filters['q'] ?? ''" placeholder="Search destinations" label="Search destinations" :clear="(bool) array_filter($filters)">
+                <x-admin.select name="type" label="Type" placeholder="All types" :options="collect(\App\Models\Destination::DESTINATION_TYPES)->mapWithKeys(fn ($type) => [$type => $label($type)])" :selected="$filters['type'] ?? ''" />
+                <x-admin.select name="province" label="Province" placeholder="All provinces" :options="$provinces->mapWithKeys(fn ($province) => [$province => $province])" :selected="$filters['province'] ?? ''" />
+                <x-admin.select name="active" label="Visibility" placeholder="Any visibility" :options="['yes' => 'Visible', 'no' => 'Hidden']" :selected="$filters['active'] ?? ''" />
+            </x-admin.search-bar>
+            <span class="admin-result-count">{{ number_format($destinations->total()) }} destinations</span>
         </div>
-        <div class="admin-actions"><a class="button button-outline button-small" href="{{ route('admin.geographic.index') }}#manage-destinations">Create or edit destinations</a></div>
-    </header>
-
-    <section class="admin-card">
-        <form method="GET" action="{{ route('admin.destinations.index') }}" class="admin-filters" role="search" aria-label="Filter destinations">
-            <div class="form-field is-wide"><label for="destination-q">Name</label><input id="destination-q" name="q" value="{{ $filters['q'] ?? '' }}" maxlength="120"></div>
-            <div class="form-field"><label for="destination-type">Type</label>
-                <select id="destination-type" name="type"><option value="">All types</option>@foreach (\App\Models\Destination::DESTINATION_TYPES as $type)<option value="{{ $type }}" @selected(($filters['type'] ?? '') === $type)>{{ ucfirst(str_replace('_', ' ', $type)) }}</option>@endforeach</select>
-            </div>
-            <div class="form-field"><label for="destination-province">Province</label>
-                <select id="destination-province" name="province"><option value="">All provinces</option>@foreach ($provinces as $province)<option value="{{ $province }}" @selected(($filters['province'] ?? '') === $province)>{{ $province }}</option>@endforeach</select>
-            </div>
-            <div class="form-field"><label for="destination-status">Status</label>
-                <select id="destination-status" name="status"><option value="">Any status</option>@foreach (\App\Models\Destination::STATUSES as $status)<option value="{{ $status }}" @selected(($filters['status'] ?? '') === $status)>{{ ucfirst(str_replace('_', ' ', $status)) }}</option>@endforeach</select>
-            </div>
-            <div class="form-field"><label for="destination-active">Visible to travelers</label>
-                <select id="destination-active" name="active"><option value="">Either</option><option value="yes" @selected(($filters['active'] ?? '') === 'yes')>Yes</option><option value="no" @selected(($filters['active'] ?? '') === 'no')>No</option></select>
-            </div>
-            <button class="button button-primary button-small" type="submit">Filter</button>
-            @if (array_filter($filters))<a class="text-link" href="{{ route('admin.destinations.index') }}">Clear</a>@endif
-        </form>
-
-        <p class="admin-hint">{{ number_format($destinations->total()) }} matching destinations</p>
         <div class="admin-table-wrap">
             <table class="admin-table">
-                <thead><tr><th scope="col">Destination</th><th scope="col">Type</th><th scope="col">Region</th><th scope="col">Coordinates</th><th scope="col">Status</th><th scope="col" class="num">Attractions</th><th scope="col">Action</th></tr></thead>
+                <thead><tr><th scope="col">Destination</th><th scope="col">Type</th><th scope="col">Province / district</th><th scope="col" class="num">Places</th><th scope="col">Status</th><th scope="col" class="admin-actions-col"><span class="sr-only">Actions</span></th></tr></thead>
                 <tbody>
                     @forelse ($destinations as $destination)
                         <tr>
-                            <td>{{ $destination->name }}@if ($destination->parent)<small>in {{ $destination->parent->name }}</small>@endif</td>
-                            <td>{{ ucfirst(str_replace('_', ' ', $destination->destination_type)) }}</td>
+                            <td class="admin-strong">{{ $destination->name }}@if ($destination->parent)<small>in {{ $destination->parent->name }}</small>@endif</td>
+                            <td>{{ $label($destination->destination_type) }}</td>
                             <td>{{ $destination->province ?? '—' }}@if ($destination->district)<small>{{ $destination->district }}</small>@endif</td>
-                            <td>@if ($destination->latitude !== null){{ number_format((float) $destination->latitude, 4) }}, {{ number_format((float) $destination->longitude, 4) }}@else<small>Not recorded</small>@endif</td>
-                            <td><span class="admin-badge">{{ ucfirst(str_replace('_', ' ', $destination->status ?? 'unknown')) }}</span>@unless ($destination->is_active)<small>Hidden from travelers</small>@endunless<small>{{ $destination->data_source }}</small></td>
                             <td class="num">{{ number_format($destination->attractions_count) }}</td>
-                            <td><a class="text-link" href="{{ route('admin.geographic.index', ['destination_q' => $destination->name]) }}#manage-destinations">Edit</a></td>
+                            <td>
+                                <x-admin.badge :tone="$destination->is_active ? 'green' : 'neutral'">{{ $destination->is_active ? 'Visible' : 'Hidden' }}</x-admin.badge>
+                                @if ($destination->status && $destination->status !== 'active')<small>{{ $label($destination->status) }}</small>@endif
+                            </td>
+                            <td class="admin-row-actions">
+                                <x-admin.row-action :href="route('admin.destinations.show', $destination)" icon="eye" :label="'View '.$destination->name" title="Destination details" />
+                                <x-admin.row-action :href="route('admin.destinations.edit', $destination)" icon="pencil" :label="'Edit '.$destination->name" :title="'Edit '.$destination->name" size="lg" />
+                            </td>
                         </tr>
                     @empty
-                        <tr><td colspan="7"><p class="admin-empty">No destinations match these filters.</p></td></tr>
+                        <tr><td colspan="6"><x-admin.empty-state icon="map-pin">No destinations match these filters.</x-admin.empty-state></td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-        <div class="admin-pagination">{{ $destinations->links() }}</div>
+        @if ($destinations->hasPages())<div class="admin-pagination">{{ $destinations->links('admin.partials.pagination') }}</div>@endif
     </section>
 @endsection

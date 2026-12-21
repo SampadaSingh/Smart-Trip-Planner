@@ -3,17 +3,22 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AttractionCategory;
+use App\Models\InterestTag;
 use Illuminate\View\View;
 
 /**
- * Read-only view of non-secret configuration. Values come from config files and
- * the environment; nothing here can change them and no secret is rendered.
+ * Read-only view of non-secret configuration (config files and the environment;
+ * no secret is rendered). The database-backed planning references listed below
+ * are the editable settings and open in modals using the existing reference editor.
  */
 class SettingsController extends Controller
 {
     public function index(): View
     {
         return view('admin.settings.index', [
+            'categories' => AttractionCategory::withCount('attractions')->orderBy('name')->get(['id', 'name', 'slug', 'is_active']),
+            'interests' => InterestTag::orderBy('name')->get(['id', 'name', 'slug', 'is_active']),
             'groups' => [
                 'Application' => [
                     'Name' => config('app.name'),
