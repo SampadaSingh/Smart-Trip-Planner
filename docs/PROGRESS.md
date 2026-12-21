@@ -1,6 +1,41 @@
 # Development progress and next steps
 
-Last updated: **2026-12-06 (Asia/Kathmandu)**.
+Last updated: **2026-12-21 (Asia/Kathmandu)**.
+
+## Administrator dashboard and workspace replacement (2026-12-21)
+
+**Scope:** Replace the old admin top-bar layout and three-number dashboard with a simple sidebar workspace and ten admin pages built on existing tables. Work was done directly on the **`sampada`** branch; nothing was committed or pushed. Traveler routes, layouts and authorization were not changed.
+
+**Layout and sidebar:** `layouts/admin.blade.php` is now a standalone sidebar layout (fixed left sidebar on desktop, drawer below 1024px using the existing `navigation.js` toggle with Escape, outside-click and link-click closing). One component, `components/admin-sidebar.blade.php`, renders the menu from `App\Support\AdminNavigation` so the markup is not duplicated. Sections: **Overview** (Dashboard), **Platform management** (Users, Destinations, Places & Attractions, Trekking Packages, Transport & Pricing), **Data & operations** (Data Management, System Monitoring), **Insights** (Reports & Analytics), **Configuration** (Settings). The sidebar also shows branding, the administrator's name, *Account security* and *Log out*. Accessibility: `nav aria-label="Administrator navigation"`, `aria-current="page"` on exactly one link, visible text labels, keyboard focus outlines, and a labelled menu button with `aria-controls`/`aria-expanded`. The older geographic tools now open inside this layout and highlight their section (e.g. quality audit and imports → Data Management, reviews and duplicates → Places & Attractions, transport references → Transport & Pricing, category and interest references → Settings). Styling is in `resources/css/admin.css`: compact buttons, consistent cards and tables, light green secondary colors, no purple, no full-width buttons. The unused `components/admin-navigation.blade.php` was removed.
+
+**Routes (all `auth`, `auth.session`, `role:admin`; inactive admins and travelers get 403):** `admin.dashboard`, `admin.users.index`, `admin.users.show`, `admin.destinations.index`, `admin.places.index`, `admin.trekking-packages.index`, `admin.trekking-packages.show`, `admin.transport-pricing.index`, `admin.data-management.index`, `admin.system-monitoring.index`, `admin.reports.index`, `admin.settings.index`. All new routes are GET. The only state-changing buttons added are the existing CSRF-protected POST routes `admin.geographic.quality.run` and `admin.geographic.duplicates.scan`, now wrapped in `data-confirm` forms (`resources/js/admin-confirm.js`). Existing `admin.geographic.*` routes are unchanged.
+
+**Pages:**
+- *Dashboard:* six real counts (accounts, active travelers, trips, destinations, curated attractions, trekking packages), the six latest users and trips, quick links, and system status (database, migrations, queue, failed jobs). All queries are counts or `limit(6)`.
+- *Users:* paginated (20), search by name/email, role and status filters, trip counts, created date, details page with latest 10 trips. Password and remember token are never selected. Activation changes are not offered because the app has no web flow for them.
+- *Destinations:* paginated (25), name search, type/province/status/visibility filters, parent, coordinates, attraction counts; *Edit* opens the existing destination form.
+- *Places & Attractions:* two tabs that keep curated attractions and OSM source records separate. Search, category, verification and readiness filters, coordinates with coordinate source, OSM identity, source and license. Source records use `simplePaginate` to avoid counting 141k rows per page.
+- *Trekking Packages:* name, difficulty, region, duration, start/end, published (`is_active`) or draft, with filters. Details list each stage with day, endpoints, distance, walking time, elevation and whether stored trail geometry exists. *View trail map* links to the existing trek map only for published routes.
+- *Transport & Pricing:* modes with routing profile and supported state, pricing rules with effective dates, source notes and estimate/verified status, and paginated published route fares with evidence and source links. Editing uses the existing reference forms; routing and pricing logic is unchanged.
+- *Data Management:* catalog counts, governance queues, import runs (status and record counters), latest quality audit, recent admin activity log, the two confirmed maintenance actions, and a read-only list of existing Artisan import commands. No command execution is exposed.
+- *System Monitoring:* database ping and latency, migration status with pending files, queue connection and waiting jobs, failed jobs (exception class only), cache read/write test, storage writability, and provider configuration as hosts or configured/not configured. New read-only service: `App\Services\Admin\SystemStatusService`.
+- *Reports & Analytics:* trips by status and type, users by role and status, popular destinations, transport modes selected, primary transport mode, and 30-day new accounts/trips. Each report has an empty state.
+- *Settings:* read-only, non-secret application, session, infrastructure and planning configuration, plus links to the existing editable planning reference lists.
+
+**Database:** No migration was required. All pages read existing tables. No data was changed, and `migrate:fresh` / `db:wipe` were not used.
+
+**Tests:** New `tests/Feature/AdminWorkspaceTest.php` (20 tests): guest redirect, traveler and inactive-admin denial and admin access for all ten routes; exact sidebar sections and links with one `aria-current` link per page; legacy tools highlighting the right section; dashboard metrics from real records (soft-deleted trips excluded); user pagination, search, role filter and validation; no password hash or remember token in user pages; traveler POST to maintenance actions forbidden, GET returns 405, confirmation forms carry CSRF tokens, and an admin scan is logged; no app key, DB/mail passwords, MapTiler key, URL credentials, job payloads or exception messages on Settings, Monitoring or Dashboard; report aggregates and empty states; draft trek details; traveler pages (dashboard, trips, new trip, saved places, expenses, profile, account security, Explore, treks) still return 200 without admin navigation. `InterfaceNavigationTest` was updated for the new sidebar and the separate *Administrator account* nav. New `tests/JavaScript/admin-confirm.test.js` (2 tests).
+
+**Results:**
+- PHP `php artisan test --compact`: **491 passed, 1 failed (3,515 assertions)**. The failure is `PlanningReferenceManagementTest::test_transport_choices_only_expose_configured_profiles_and_pre…` (expects 422 from `/api/routes/calculate` when OSRM profiles are empty, gets 500). It comes from existing routing code (`RoutingRequest` validates against `preview_profiles`), which this work did not touch.
+- JavaScript: `npm run test:ui` cannot start on this machine's Node 20.10 because it does not expand the `tests/JavaScript/*.test.js` glob. The same files run through the shell glob (`node --test tests/JavaScript/*.test.js` from Git Bash): **44/44 passed**.
+- `php artisan view:cache`: passed.
+- `npm run build`: passed (68 modules, existing >500 kB chunk warning).
+- `git diff --check`: passed; new files have no trailing whitespace.
+- Browser check: pages rendered for the local admin and served as static files at 1440px and 390px. The sidebar, active states, tables and the legacy quality page fit without horizontal overflow. The mobile drawer opened, set `aria-expanded="true"`, and closed on Escape.
+
+**Limits:** User activation/deactivation, destination or trek editing beyond the existing forms, and transport fare editing are not available in the browser, because no safe existing flow supports them. Settings are read-only by design. Monitoring shows waiting jobs only for the database queue driver. `routes/web.php` still has a pre-existing Pint import-order warning. The two notes above about `npm run test:ui` and the routing test failure are pre-existing and need separate fixes.
+
 
 ## Map-first traveler workspace pass (2026-12-06, evening)
 

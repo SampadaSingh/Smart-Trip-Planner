@@ -49,10 +49,11 @@ class InterfaceNavigationTest extends TestCase
 
         $response = $this->actingAs($user)->get(route('account.password.edit'))->assertOk();
         $dom = $this->dom($response->getContent());
-        $active = $dom->query('//nav[@aria-label="Administrator navigation"]//a[@aria-current="page"]');
+        $this->assertSame(1, $dom->query('//nav[@aria-label="Administrator navigation"]')->length);
+        $active = $dom->query('//nav[@aria-label="Administrator account"]//a[@aria-current="page"]');
         $this->assertSame(1, $active->length);
         $this->assertSame('Account security', trim($active->item(0)->textContent));
-        $this->assertSame(1, $dom->query('//button[@aria-controls="workspaceNavigation"]')->length);
+        $this->assertSame(1, $dom->query('//button[@aria-controls="adminSidebar"]')->length);
         $response->assertSee(route('logout'), false)->assertSee('name="_token"', false);
     }
 

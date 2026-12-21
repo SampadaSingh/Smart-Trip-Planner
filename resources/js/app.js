@@ -8,11 +8,13 @@ import { initializeDestinationPickers } from './destination-picker.js';
 import { initializeWorkspaceCalendar } from './workspace-calendar.js';
 import { initializeWorkspaceForms } from './workspace-forms.js';
 import { initializeExpenses } from './expenses.js';
+import { initializeConfirmForms } from './admin-confirm.js';
 
 initializeNavigation();
 initializeWorkspaceCalendar();
 initializeWorkspaceForms();
 initializeExpenses();
+initializeConfirmForms();
 initializeDestinationPickers();
 initializeTripEditors();
 initializeTripLocations();

@@ -1,6 +1,15 @@
 <?php
 
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\DataManagementController;
+use App\Http\Controllers\Admin\DestinationController as AdminDestinationController;
+use App\Http\Controllers\Admin\PlaceController as AdminPlaceController;
+use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\SettingsController;
+use App\Http\Controllers\Admin\SystemMonitoringController;
+use App\Http\Controllers\Admin\TransportPricingController;
+use App\Http\Controllers\Admin\TrekkingPackageController;
+use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Traveler\DashboardController as TravelerDashboardController;
@@ -73,6 +82,17 @@ Route::middleware(['auth', 'auth.session', 'role:admin'])
     ->name('admin.')
     ->group(function () {
         Route::get('/dashboard', AdminDashboardController::class)->name('dashboard');
+        Route::get('/users', [AdminUserController::class, 'index'])->name('users.index');
+        Route::get('/users/{user}', [AdminUserController::class, 'show'])->whereNumber('user')->name('users.show');
+        Route::get('/destinations', [AdminDestinationController::class, 'index'])->name('destinations.index');
+        Route::get('/places', [AdminPlaceController::class, 'index'])->name('places.index');
+        Route::get('/trekking-packages', [TrekkingPackageController::class, 'index'])->name('trekking-packages.index');
+        Route::get('/trekking-packages/{trek}', [TrekkingPackageController::class, 'show'])->name('trekking-packages.show');
+        Route::get('/transport-pricing', [TransportPricingController::class, 'index'])->name('transport-pricing.index');
+        Route::get('/data-management', [DataManagementController::class, 'index'])->name('data-management.index');
+        Route::get('/system-monitoring', [SystemMonitoringController::class, 'index'])->name('system-monitoring.index');
+        Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+        Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
     });
 
 require __DIR__.'/auth.php';
