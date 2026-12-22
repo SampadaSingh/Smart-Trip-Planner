@@ -20,6 +20,21 @@ final class PackageRecommendationService
     public function __construct(private TravelHistory $history) {}
 
     /**
+     * The traveller's interests that one package matches, strongest first. For display only; it ranks nothing.
+     *
+     * @return list<string>
+     */
+    public function matchedInterests(?User $user, int $packageId): array
+    {
+        $wanted = $user ? $this->profile($user, [])['interests'] : [];
+        $offered = $this->index()[$packageId]['interests'] ?? [];
+        $matched = array_filter(array_intersect_key($offered, $wanted), fn ($share) => $share >= config('package_recommendations.interest_threshold'));
+        uksort($matched, fn ($a, $b) => $wanted[$b] * $matched[$b] <=> $wanted[$a] * $matched[$a] ?: $a <=> $b);
+
+        return array_values(array_map(fn ($tag) => $this->tags()[$tag]['name'], array_keys($matched)));
+    }
+
+    /**
      * Packages that satisfy every filter, as facts keyed by package ID.
      *
      * @param  array{q?: ?string, type?: ?string, region?: ?string, duration?: ?string, budget?: ?numeric, pace?: ?string, interests?: list<int>, saved?: bool}  $filters

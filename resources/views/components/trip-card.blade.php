@@ -7,7 +7,7 @@
 
     chips:  list of ['label' => string, 'tone' => 'kind'|'easy'|'moderate'|'hard'|'alt'|'plain']
     badges: list of ['label' => string, 'tone' => 'accent'|'plain'|'success'|'muted']
-    action: ['label' => string, 'method' => 'get'|'post', 'url' => string, 'fields' => array]
+    action: ['label' => string, 'context' => string (read by screen readers after the label), 'method' => 'get'|'post', 'url' => string, 'fields' => array]
 --}}
 @props([
     'kind' => 'sightseeing',
@@ -76,7 +76,7 @@
                         <button class="trip-card__action" type="submit">{{ $action['label'] }} <span aria-hidden="true">→</span></button>
                     </form>
                 @else
-                    <a class="trip-card__action" href="{{ $action['url'] }}">{{ $action['label'] }} <span aria-hidden="true">→</span></a>
+                    <a class="trip-card__action" href="{{ $action['url'] }}">{{ $action['label'] }}@isset($action['context'])<span class="sr-only">: {{ $action['context'] }}</span>@endisset <span aria-hidden="true">→</span></a>
                 @endif
             @endif
         </div>

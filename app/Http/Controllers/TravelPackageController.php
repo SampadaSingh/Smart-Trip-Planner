@@ -51,7 +51,6 @@ class TravelPackageController extends Controller
             'currency' => $currency,
             'price' => fn (TravelPackage $package) => $this->price($package, $currency),
             'total' => $matching->count(),
-            'reasons' => $reasons,
             'personalized' => $recommended['personalized'] ?? false,
             'filters' => array_filter($filters),
             'regions' => TravelPackage::visible()->whereNotNull('region')->distinct()->orderBy('region')->pluck('region'),
@@ -124,6 +123,7 @@ class TravelPackageController extends Controller
 
         return view('packages.show', [
             'package' => $package,
+            'matches' => $this->recommendations->matchedInterests($traveler, $package->id),
             'currency' => $currency,
             'price' => $this->price($package, $currency),
             'traveler' => $traveler,

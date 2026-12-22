@@ -92,14 +92,6 @@ class TravelPackage extends Model
         return self::TYPES[$this->package_type] ?? ucfirst(str_replace('_', ' ', $this->package_type));
     }
 
-    /** Who published the package and when its page last changed; the import date when the source gave none. */
-    public function sourceText(): ?string
-    {
-        $updated = $this->source_modified_at ?? $this->imported_at;
-
-        return $this->source_name ? 'Source: '.$this->source_name.($updated ? ' · Updated '.$updated->format('j M Y') : '') : null;
-    }
-
     public function isReviewed(): bool
     {
         return $this->review_status === 'reviewed';

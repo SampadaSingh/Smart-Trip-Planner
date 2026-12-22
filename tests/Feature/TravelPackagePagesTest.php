@@ -140,7 +140,7 @@ class TravelPackagePagesTest extends TestCase
         $public = $this->publish($this->package());
 
         $this->get(route('packages.index'))->assertOk()->assertSee('Fixture Ridge')->assertDontSee('Draft Package')->assertDontSee('Unreviewed Package')
-            ->assertSee('Asha Fixture')->assertSee('Source: Fixture Operator · Updated '.now()->format('j M Y'))->assertDontSee('https://operator.test/treks', false);
+            ->assertDontSee('Fixture Operator')->assertDontSee('Updated '.now()->format('j M Y'))->assertDontSee('https://operator.test/treks', false);
         $this->get(route('packages.index', ['type' => 'tour']))->assertOk()->assertDontSee('Fixture Ridge');
         foreach ([$draft, $unreviewed] as $hidden) {
             $this->get(route('packages.show', $hidden))->assertNotFound();
@@ -149,18 +149,30 @@ class TravelPackagePagesTest extends TestCase
         $this->actingAs(User::factory()->create())->get(route('packages.show', $public))->assertOk();
     }
 
-    public function test_package_page_names_the_source_as_text_without_linking_to_it_or_claiming_verification(): void
+    public function test_package_page_shows_no_source_or_update_date_and_claims_no_verification(): void
     {
         $package = $this->publish($this->package());
         $response = $this->get(route('packages.show', $package))->assertOk()
             ->assertSee('Technical')->assertSee('USD 500')->assertSee('per person')->assertSee('Lodges')->assertSee('Synthetic permit')->assertSee('Synthetic insurance')
             ->assertSeeInOrder(['Day 1', 'Gate → Pine Camp', 'Day 2', 'Pine Camp → High Hut'])
-            ->assertSee('Asha Fixture')->assertSee('CC BY-SA 4.0')->assertSee('Source: Fixture Operator · Updated')->assertDontSee($package->source_url)
+            ->assertSee('Asha Fixture')->assertSee('CC BY-SA 4.0')->assertDontSee('Source: ')->assertDontSee('Updated '.now()->format('j M Y'))->assertDontSee($package->source_url)
             ->assertSee('Not listed: distance.');
         $this->assertStringNotContainsString('>Verified<', $response->getContent());
         $response->assertDontSee('data-grouped-days', false);
         $package->update(['duration_days' => 30]);
         $this->get(route('packages.show', $package))->assertSee('30-day package is described in 2 entries');
+    }
+
+    public function test_package_cards_show_image_name_description_and_price_only(): void
+    {
+        $this->publish($this->package(['description' => 'A quiet synthetic ridge walk.']));
+        $this->publish($this->package(['slug' => 'unpriced', 'name' => 'Unpriced Ridge', 'published_price' => null, 'price_currency' => null]));
+
+        $this->get(route('packages.index', ['view' => 'all']))->assertOk()
+            ->assertSee('https://operator.test/upload/ridge.webp')->assertSee('alt="A ridge"', false)->assertSee('loading="lazy"', false)
+            ->assertSee('Fixture Ridge')->assertSee('A quiet synthetic ridge walk.')->assertSee('USD 500')->assertSee('Price not listed')
+            ->assertSee('View package')->assertSee('package-grid', false)
+            ->assertDontSee('Asha Fixture')->assertDontSee('Fixture Operator')->assertDontSee('package-reason', false);
     }
 
     public function test_a_published_package_supplements_its_curated_route_without_becoming_a_trek_route(): void

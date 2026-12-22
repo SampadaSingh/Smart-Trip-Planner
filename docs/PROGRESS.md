@@ -2,6 +2,10 @@
 
 Last updated: **2026-12-22 (Asia/Kathmandu)**.
 
+## Packages page cards redesigned (2026-12-22, uitest)
+
+Cards now show only the photo, name, short description, days and type, price (or "Price not listed") and "View package", in 1 to 4 columns. Filters sit behind a "Filters" button. Source name and updated date are gone from traveller pages; photo creator and licence stay on the package page. Recommendation reasons are no longer on cards; matched interests show as tags on the package page. Longer details there open on demand. Ranking is unchanged.
+
 ## Package prices in other currencies (2026-12-22)
 
 The packages list and package pages have a Currency menu (USD by default; NPR, INR, EUR, GBP, AUD, CAD, CNY, JPY). Prices are converted with Nepal Rastra Bank's daily rate (middle of buy and sell), cached 12 hours; the last good rate is used if the bank cannot be reached, and USD is shown if there is none. The budget filter uses the chosen currency. Saved prices are not changed.
