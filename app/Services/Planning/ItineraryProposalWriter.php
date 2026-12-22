@@ -44,6 +44,7 @@ final class ItineraryProposalWriter
                 'days' => $proposal['days'], 'timeline' => $proposal['timeline'],
                 'validation' => $proposal['validation'], 'locks' => $proposal['locks'] ?? [],
                 'visit_durations' => $proposal['visit_durations'] ?? [],
+                'stop_reasons' => $proposal['stop_reasons'] ?? [], 'stays' => $proposal['stays'] ?? [],
             ], JSON_THROW_ON_ERROR),
         ]);
         $dayNumber = $sum = 0;
@@ -71,9 +72,9 @@ final class ItineraryProposalWriter
         $zone = new DateTimeZone($input['timezone']);
         $dayId = DB::table('itinerary_days')->insertGetId([
             'itinerary_version_id' => $version, 'day_number' => $number, 'itinerary_date' => $date,
-            'day_type' => $day['rest'] ? 'rest' : 'mixed',
+            'day_type' => $day['rest'] ? 'rest' : (! empty($day['transfer']) ? 'travel' : 'mixed'),
             'title' => $input['destinations'][$day['destination']]['label'] ?? 'Rest day',
-            'start_time' => $day['start'], 'end_time' => $day['end'],
+            'start_time' => $day['start'], 'end_time' => $day['end'], 'notes' => $day['note'] ?? null,
         ]);
         $order = $cost = 0;
         $originTime = (new DateTimeImmutable($date.' '.$day['start'], $zone))->getTimestamp();
@@ -132,13 +133,14 @@ final class ItineraryProposalWriter
         $matrix = $proposal['matrix'];
         $leg = $matrix->leg($event['from'], $event['to'], $date);
         $officialId = $leg['official_route_fare_id'] ?? null;
-        $rate = $officialId === null ? $rates[$leg['rate_id']] : [
+        $priced = empty($leg['unpriced']);
+        $rate = $officialId === null ? ($rates[$leg['rate_id'] ?? ''] ?? null) : [
             'basis' => 'per_person', 'cost_kind' => 'passenger_fare', 'is_estimate' => false,
             'source' => $leg['source_url'].' ('.$leg['fare_category'].'; DoTM route #'.$officialId.')',
         ];
-        $ruleType = $officialId === null ? 'transport_rate' : 'official_bus_route';
+        $ruleType = $priced ? ($officialId === null ? 'transport_rate' : 'official_bus_route') : null;
         $ruleId = $officialId ?? $leg['rate_id'];
-        $evidenceType = $officialId !== null ? 'official' : (($rate['is_estimate'] ?? false) ? 'estimated' : 'published');
+        $evidenceType = ! $priced ? null : ($officialId !== null ? 'official' : (($rate['is_estimate'] ?? false) ? 'estimated' : 'published'));
         $a = $proposal['points'][$event['from']];
         $b = $proposal['points'][$event['to']];
         $category = $a['destination'] !== null && $b['destination'] !== null && $a['destination'] !== $b['destination']
@@ -149,10 +151,11 @@ final class ItineraryProposalWriter
             'itinerary_version_id' => $version, 'from_stop_id' => $from, 'to_stop_id' => $to,
             'segment_type' => $input['mode']['code'] === 'walking' ? 'urban_walk' : 'road_vehicle',
             'route_status' => $matrix->source['distance_type'] === 'road' ? 'available' : 'estimated', 'duration_minutes' => $minutes,
-            'distance_km' => $distance, 'estimated_cost' => $this->money($leg['cost_minor']),
+            'distance_km' => $distance, 'estimated_cost' => $priced ? $this->money($leg['cost_minor']) : null,
             'routing_provider' => $matrix->source['provider'], 'routing_profile' => $matrix->source['profile'],
-            'pricing_basis' => $rate['basis'],
-            'notes' => $matrix->source['distance_type'] === 'road' ? null : $matrix->source['assumption'],
+            'pricing_basis' => $rate['basis'] ?? null,
+            'notes' => implode(' ', array_filter([$matrix->source['distance_type'] === 'road' ? null : $matrix->source['assumption'],
+                empty($leg['included']) ? null : 'The fare is counted on the first day of this journey.'])) ?: null,
             'pricing_rule_type' => $ruleType, 'pricing_rule_id' => $ruleId, 'price_evidence_type' => $evidenceType,
             'retrieved_at' => gmdate('Y-m-d H:i:s', strtotime($matrix->source['retrieved_at'])),
         ]);
@@ -160,6 +163,9 @@ final class ItineraryProposalWriter
             'travel_from_previous_minutes' => $minutes, 'travel_distance_from_previous_km' => $distance,
             'transport_mode_id' => DB::table('transport_modes')->where('id', $input['mode']['id'])->value('id'),
         ]);
+        if (! $priced || ! empty($leg['included'])) {
+            return $leg['cost_minor'];
+        }
         $quantity = $rate['basis'] === 'per_person' ? $input['travelers'] : 1;
         $kind = $officialId !== null ? 'Official '.$leg['fare_category'].' bus fare: '
             : (($rate['cost_kind'] ?? 'passenger_fare') === 'operating' ? 'Operating cost estimate: ' : 'Transport estimate: ');

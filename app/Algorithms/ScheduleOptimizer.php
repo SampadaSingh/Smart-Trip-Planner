@@ -25,6 +25,12 @@ final class ScheduleOptimizer
         }
     }
 
+    /** The same limits, checking an order exactly as given. */
+    public function withoutRepairs(): self
+    {
+        return new self($this->maxDays, $this->maxVisits, $this->maxVisitsPerDay, $this->maxBreaksPerDay, $this->maxDayStates, 0);
+    }
+
     /**
      * @param  array<string, list<string>>  $orders  Date => initial visit IDs, including mandatory visits.
      * @param  array  $constraints  The dated planning snapshot documented in docs/ALGORITHMS.md.
@@ -116,7 +122,7 @@ final class ScheduleOptimizer
         if (! isset($orders[$date])) {
             throw new InvalidArgumentException('The selected day is outside the itinerary.');
         }
-        $exact = new self(maxRepairs: 0);
+        $exact = $this->withoutRepairs();
         $best = $exact->optimize($constraints, $orders, $matrix);
         $bestOrders = $orders;
         $tried = [serialize($orders[$date]) => true];

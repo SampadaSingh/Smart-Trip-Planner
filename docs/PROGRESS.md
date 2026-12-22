@@ -2,6 +2,58 @@
 
 Last updated: **2026-12-22 (Asia/Kathmandu)**.
 
+## Shorter stop warning (2026-12-22)
+
+The long "Check before you go" box on each itinerary stop is now a small label that opens to show the details. The printed plan still shows the full text.
+
+## 76 places marked reviewed with assumed values (2026-12-22)
+
+On the owner's decision, for this student project: 76 temples, lakes and city parks in the local database are now "verified". **Nothing was checked.** Each was given assumed values (open 09:00-17:00 daily, free entry, a typical visit length, accessibility "not assessed"), and every source note says so. Travellers no longer see the "Check before you go" warning on them, so this must be undone or really reviewed before any public use. Museums, national parks, durbar squares, caves and ticketed temples were left unreviewed.
+
+Undo: `php storage/app/private/demo_review.php undo` (the script and backup are local and not in git).
+
+## Stuck itinerary requests (2026-12-22)
+
+A Bandipur trip stayed "queued" because no `itineraries` worker was running. Its request was also made by the older planner, and Bandipur has no attractions within 15 km in the catalogue (only 14 of 3,661 active destinations have places of their own).
+
+- "Try again" now replaces a request made by an older planner instead of queueing it again.
+- The trip page says when a destination has no places, before anything is queued.
+- Open: `catalog:promote-nearby --destination=Bandipur` can add 4 imported map places; nothing was added yet.
+
+## Hybrid itinerary generation and package recommendations (2026-12-22)
+
+Two separate pieces of work. Details: [ITINERARY_GENERATION.md](ITINERARY_GENERATION.md) and [SCRAPED_PACKAGE_RECOMMENDATIONS.md](SCRAPED_PACKAGE_RECOMMENDATIONS.md).
+
+**Phase 1: itinerary generation**
+
+- [x] Rank places by interests first, spread across them, with a reason on every stop
+- [x] Use travel history and published packages as small ranking signals only
+- [x] Pace as a maximum; drop, move or replace optional places instead of failing
+- [x] Keep must-visit places, or show the exact reason one does not fit
+- [x] Trips up to 30 days (`PLANNER_MAX_DAYS`) in segments, with travel days and one matrix per segment
+- [x] Legs without a usable fare stay in the plan as "Not priced"
+- [x] Queue limits aligned, failures logged, message after 30 seconds, "Try again" for a lost job
+- [x] Tests
+
+**Phase 2: package recommendations**
+
+- [x] 9 ranked packages with reasons; popularity when nothing matches
+- [x] Search, filters, "View all packages", save a package
+- [x] Source name and last update as plain text on package pages
+- [x] Tests
+
+**Why long trips failed:** a fixed 14-day cap, one all-or-nothing schedule for the whole trip, no travel days, one shared routing matrix, and unpriced legs treated as a failure. No worker was processing the `itineraries` queue either.
+
+**Changed decision:** the brief asks for the source website and update date on packages, so that part of "Source details removed from traveller pages" below no longer applies to packages. There is still no link, button or yellow notice.
+
+**Database:** one new table, `travel_package_activity` (`php artisan migrate`; already run on the local database).
+
+**Files:** new `app/Services/Planning/{AttractionRanker,PackageItineraryEvidence,SegmentSchedule,SegmentTravelMatrix,TripSkeleton}.php`, `app/Services/TravelHistory.php`, `app/Services/Recommendations/PackageRecommendationService.php`, `config/{planner,package_recommendations}.php`, the migration, two test files and two documents. Changed: the planning services, `GenerateItinerary`, `PreferenceScorer`, `ScheduleOptimizer`, `DirectedTravelMatrix`, `AppServiceProvider`, the itinerary, trip and package controllers, `TripDraftRequest`, `TravelPackage`, `routes/web.php`, `config/queue.php`, `composer.json`, the itinerary, trip form, package and privacy views, `itinerary.css`, `packages.css`, `guided-trip.js`, `itinerary-status.js` and existing tests.
+
+**Verification:** 596 of 597 PHP tests and all 49 JavaScript tests pass. The one failure is the older `PlanningReferenceManagementTest::test_transport_choices_only_expose_configured_profiles_and_preserve_legacy_rows` noted in earlier entries. On a throwaway copy of the catalogue, with a local stand-in for the routing server, a 16-day Kathmandu and Pokhara trip was queued in the browser, showed the message after 30 seconds, was left alone by a default-queue worker, and was finished by the `itineraries` worker in 4 seconds. All 200 packages were reachable through "View all".
+
+**Limits:** see the end of both documents. Requests queued before this change end with "please generate again" once a worker runs, because their engine version is old.
+
 ## Internal data-quality details hidden from travellers (2026-12-22)
 
 Place pages, the explore map and trip pages no longer show readiness, quality score, verification or review status, or the missing-data checklist, and the two matching search filters are gone. Empty fields are left out. Travellers still get plain warnings: "Not listed; check before you go" for an unknown fee, "Check before you go" on provisional stops, and a note that a pin may not mark the entrance. Admin pages are unchanged.

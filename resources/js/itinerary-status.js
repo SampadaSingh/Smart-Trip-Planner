@@ -16,9 +16,11 @@ export function initializeItineraryStatus(panel) {
                 return;
             }
             label.textContent = result.status === 'queued' ? 'Generation queued' : 'Generating itinerary';
-            note.textContent = result.status === 'queued'
-                ? 'Waiting for the itinerary worker.'
-                : 'Checking road routes, opening hours, and costs.';
+            note.textContent = result.notice || (result.status === 'queued'
+                ? 'Waiting for the planner to start.'
+                : 'Checking travel times, opening hours, and costs.');
+            const retry = panel.querySelector('[data-itinerary-retry]');
+            if (retry) retry.hidden = !result.stalled;
         } catch {
             if (!stopped) note.textContent = 'Progress is temporarily unavailable. You can refresh this page.';
         }

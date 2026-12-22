@@ -7,6 +7,7 @@ use App\Services\Planning\ItineraryGenerationRuns;
 use App\Services\Planning\ItineraryGenerator;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class GenerateItinerary implements ShouldQueue
@@ -16,9 +17,12 @@ class GenerateItinerary implements ShouldQueue
     // A fourth reservation can close a run after three interrupted attempts.
     public int $tries = 4;
 
-    public int $timeout = 75;
+    public int $timeout;
 
-    public function __construct(public int $tripId, public int $runId) {}
+    public function __construct(public int $tripId, public int $runId)
+    {
+        $this->timeout = (int) config('planner.queue.timeout');
+    }
 
     public function handle(ItineraryGenerationRuns $runs, ItineraryGenerator $generator): void
     {
@@ -42,6 +46,7 @@ class GenerateItinerary implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
+        Log::error('Itinerary generation job stopped.', ['run_id' => $this->runId, 'trip_id' => $this->tripId, 'error' => $exception?->getMessage()]);
         app(ItineraryGenerationRuns::class)->queueExhausted($this->tripId, $this->runId);
     }
 }

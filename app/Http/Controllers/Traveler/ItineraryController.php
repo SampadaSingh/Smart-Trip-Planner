@@ -35,7 +35,9 @@ class ItineraryController extends Controller
         Gate::authorize('view', $trip);
         $run = GenerationRun::where('trip_id', $trip->id)->whereKey($run)->firstOrFail();
         if ($request->expectsJson()) {
-            return response()->json(['status' => $run->status])->header('Cache-Control', 'no-store');
+            $runs = app(ItineraryGenerationRuns::class);
+
+            return response()->json(['status' => $run->status, 'notice' => $runs->notice($run), 'stalled' => $runs->stalled($run)])->header('Cache-Control', 'no-store');
         }
         $version = $run->result_version_id === null ? null : $this->versionQuery($trip)->where('id', $run->result_version_id)->first();
 
@@ -87,16 +89,16 @@ class ItineraryController extends Controller
         $data = $request->validate([
             'input_revision' => ['required', 'integer', 'min:1'],
             'generation_head' => ['present', 'nullable', 'integer', 'min:1'],
-            'orders' => ['required', 'array', 'min:1', 'max:14'],
+            'orders' => ['required', 'array', 'min:1', 'max:'.config('planner.max_days')],
             'orders.*' => ['present', 'array', 'max:12'],
             'orders.*.*' => ['required', 'string', 'regex:/^place-[1-9][0-9]*$/'],
-            'removed' => ['sometimes', 'array', 'max:60'],
+            'removed' => ['sometimes', 'array', 'max:'.config('planner.max_candidates')],
             'removed.*' => ['string', 'regex:/^place-[1-9][0-9]*$/'],
-            'locks' => ['sometimes', 'array', 'max:60'],
+            'locks' => ['sometimes', 'array', 'max:'.config('planner.max_candidates')],
             'locks.*' => ['nullable', 'date_format:H:i'],
-            'durations' => ['sometimes', 'array', 'max:60'],
+            'durations' => ['sometimes', 'array', 'max:'.config('planner.max_candidates')],
             'durations.*' => ['required', 'integer', 'between:1,2880'],
-            'day_starts' => ['sometimes', 'array', 'max:14'],
+            'day_starts' => ['sometimes', 'array', 'max:'.config('planner.max_days')],
             'day_starts.*' => ['required', 'date_format:H:i'],
             'optimize_date' => ['nullable', 'date_format:Y-m-d'],
         ]);
@@ -136,7 +138,10 @@ class ItineraryController extends Controller
             ->whereIn('destination_id', $destinationIds)->orderByDesc('quality_score')->orderBy('id')->limit(100)->get();
 
         return view('traveler.trips.itinerary', compact('trip', 'run', 'version', 'active', 'latest',
-            'days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'describe', 'attractions', 'explore', 'presentation'));
+            'days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'describe', 'attractions', 'explore', 'presentation') + [
+                'notice' => $run === null ? null : app(ItineraryGenerationRuns::class)->notice($run),
+                'stalled' => $run !== null && app(ItineraryGenerationRuns::class)->stalled($run),
+            ]);
     }
 
     /** Saved days, stops, legs and estimates of one itinerary version, shared by the workspace and the print view. */
@@ -181,7 +186,7 @@ class ItineraryController extends Controller
             'optional_budget' => 'The visit was left out by the admission-budget selection.',
             'reserve_exceeds_budget' => 'Mandatory admission and the minimum priced travel reserve exceed the budget.',
             'unknown_cost' => isset($issue['from'])
-                ? 'This road leg has no usable reviewed fare for the itinerary date and party. Per-vehicle estimates currently support at most four travelers; larger parties need a reviewed supported fare.'
+                ? 'This road leg has no usable reviewed fare for the itinerary date and party.'
                 : 'A required cost could not be established.',
             'required_destination' => 'The itinerary could not cover this destination.',
             'opening_window' => 'The visit did not fit a reviewed opening interval.',
@@ -189,7 +194,14 @@ class ItineraryController extends Controller
             'unreachable_leg' => 'The provider found no supported directed road connection.',
             'unknown_leg' => 'No directed road evidence was available for this leg.',
             'budget_exceeded' => 'The planned admissions and road fares exceed the budget.',
-            'schedule_repair' => 'The visit was dropped to fit the route, hours, or budget.',
+            'must_visit_budget' => 'The remaining trip budget does not cover this must-visit place.',
+            'daily_visit_limit' => 'Every suitable day already has the most visits your pace allows.',
+            'segment_capacity' => 'More places were chosen than can be compared for this part of the trip.',
+            'planning_limit' => 'The planner reached its search limit before finding room for this place.',
+            'break_window' => 'The visit would leave no time for the daily rest break.',
+            'break_missing' => 'The visit would leave no time for the daily rest break.',
+            'locked_visit_date' => 'The place is fixed to another date.',
+            'schedule_repair' => 'A better match for your trip took its place.',
             'visit_outside_day' => 'The visit did not fit the daily planning window.',
             'travel_outside_day' => 'The travel did not fit the daily planning window.',
             'day_capacity' => 'The route or visits do not fit the available time.',
@@ -218,7 +230,11 @@ class ItineraryController extends Controller
             $labels[] = $label($issue['from']).' → '.$label($issue['to']);
         }
         $code = $issue['code'];
+        if (in_array($code, ['must_visit_budget', 'optional_budget', 'budget_exceeded'], true) && isset($issue['required'], $issue['available'], $input['currency'])) {
+            $money = fn (int $minor) => $input['currency'].' '.number_format($minor / 100, 2);
+            $amounts = ' Needs '.$money($issue['required']).'; available '.$money(max(0, $issue['available'])).'.';
+        }
 
-        return ($labels ? implode(' · ', $labels).' — ' : '').($issue['message'] ?? $messages[$code] ?? ucfirst(str_replace('_', ' ', $code)).'.');
+        return ($labels ? implode(' · ', $labels).' — ' : '').($issue['message'] ?? $messages[$code] ?? ucfirst(str_replace('_', ' ', $code)).'.').($amounts ?? '');
     }
 }

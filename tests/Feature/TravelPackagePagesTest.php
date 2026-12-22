@@ -140,7 +140,7 @@ class TravelPackagePagesTest extends TestCase
         $public = $this->publish($this->package());
 
         $this->get(route('packages.index'))->assertOk()->assertSee('Fixture Ridge')->assertDontSee('Draft Package')->assertDontSee('Unreviewed Package')
-            ->assertSee('Asha Fixture')->assertDontSee('Fixture Operator');
+            ->assertSee('Asha Fixture')->assertSee('Source: Fixture Operator · Updated '.now()->format('j M Y'))->assertDontSee('https://operator.test/treks', false);
         $this->get(route('packages.index', ['type' => 'tour']))->assertOk()->assertDontSee('Fixture Ridge');
         foreach ([$draft, $unreviewed] as $hidden) {
             $this->get(route('packages.show', $hidden))->assertNotFound();
@@ -149,14 +149,14 @@ class TravelPackagePagesTest extends TestCase
         $this->actingAs(User::factory()->create())->get(route('packages.show', $public))->assertOk();
     }
 
-    public function test_package_page_shows_everything_without_naming_the_source_or_claiming_verification(): void
+    public function test_package_page_names_the_source_as_text_without_linking_to_it_or_claiming_verification(): void
     {
         $package = $this->publish($this->package());
         $response = $this->get(route('packages.show', $package))->assertOk()
             ->assertSee('Technical')->assertSee('USD 500')->assertSee('per person')->assertSee('Lodges')->assertSee('Synthetic permit')->assertSee('Synthetic insurance')
             ->assertSeeInOrder(['Day 1', 'Gate → Pine Camp', 'Day 2', 'Pine Camp → High Hut'])
-            ->assertSee('Asha Fixture')->assertSee('CC BY-SA 4.0')->assertDontSee('Fixture Operator')->assertDontSee($package->source_url)
-            ->assertSee('Not listed: distance.')->assertDontSee('source');
+            ->assertSee('Asha Fixture')->assertSee('CC BY-SA 4.0')->assertSee('Source: Fixture Operator · Updated')->assertDontSee($package->source_url)
+            ->assertSee('Not listed: distance.');
         $this->assertStringNotContainsString('>Verified<', $response->getContent());
         $response->assertDontSee('data-grouped-days', false);
         $package->update(['duration_days' => 30]);

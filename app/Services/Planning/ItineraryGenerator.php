@@ -5,21 +5,23 @@ namespace App\Services\Planning;
 use App\Algorithms\GeographicClusterer;
 use App\Algorithms\Knapsack;
 use App\Algorithms\NearestNeighbor;
-use App\Algorithms\PreferenceScorer;
 use App\Algorithms\ScheduleOptimizer;
 use App\Algorithms\TwoOpt;
 use App\Data\DirectedTravelMatrix;
 use App\Services\Geographic\GeographicException;
-use DateTimeImmutable;
-use DateTimeZone;
 
+/**
+ * Builds the best feasible itinerary from a frozen trip snapshot. The local algorithms decide everything here;
+ * package evidence has already been reduced to ranking hints in the snapshot. See docs/ITINERARY_GENERATION.md.
+ */
 final class ItineraryGenerator
 {
-    public const REVISION = 'transport-estimates-v3';
+    public const REVISION = 'hybrid-segments-v4';
 
     public function __construct(
-        private ItineraryRoadFares $fares,
-        private PreferenceScorer $scorer,
+        private AttractionRanker $ranker,
+        private TripSkeleton $skeletons,
+        private SegmentTravelMatrix $travel,
         private Knapsack $selector,
         private GeographicClusterer $clusterer,
         private NearestNeighbor $router,
@@ -32,264 +34,345 @@ final class ItineraryGenerator
         if (($input['kind'] ?? null) === 'trek') {
             return $this->treks->plan($input);
         }
-        $diagnostics = ['reasons' => [], 'omissions' => [], 'assumptions' => [
+        $diagnostics = ['reasons' => [], 'omissions' => [], 'assumptions' => $this->assumptions($input)];
+        [$visits, $rows] = $this->visits($input, $diagnostics);
+        if (! $visits) {
+            // Nothing can be planned, so the catalog gaps are the reason rather than a list of omissions.
+            return $this->infeasible($diagnostics, array_values(array_filter($diagnostics['omissions'], fn ($entry) => $entry['must_visit'] ?? isset($entry['destination'])))
+                ?: [['code' => 'no_eligible_places']]);
+        }
+
+        try {
+            $skeleton = $this->skeletons->build($input);
+            if ($skeleton['reasons']) {
+                return $this->infeasible($diagnostics, $skeleton['reasons']);
+            }
+            array_push($diagnostics['assumptions'], ...$skeleton['notes']);
+            $transport = array_sum($skeleton['baseline']);
+            if ($transport > $input['budget_minor']) {
+                return $this->infeasible($diagnostics, [['code' => 'budget_exceeded', 'required' => $transport, 'available' => $input['budget_minor'],
+                    'message' => 'Transport between your destinations alone costs more than the trip budget.']]);
+            }
+            $visits = $this->affordable($visits, $input['budget_minor'] - $transport, $diagnostics);
+            [$timeline, $evidence, $points] = $this->segments($input, $skeleton, $visits, $rows, $diagnostics);
+        } catch (GeographicException $exception) {
+            if ($exception->status !== 422) {
+                throw $exception;
+            }
+
+            return $this->infeasible($diagnostics, [['code' => 'unsupported_road_matrix']]);
+        }
+
+        $scheduled = [];
+        foreach ($timeline as $events) {
+            foreach ($events as $event) {
+                if ($event['type'] === 'visit') {
+                    $scheduled[$event['id']] = $visits[$event['id']];
+                }
+            }
+        }
+        if (! $scheduled) {
+            return $this->infeasible($diagnostics, array_slice($diagnostics['omissions'], 0, 5) ?: [['code' => 'no_scheduled_visits']]);
+        }
+
+        // One final check of the whole trip, across every segment.
+        $matrix = $this->travel->matrix($evidence, $skeleton['source']);
+        $validation = $this->scheduler->validate([
+            'timezone' => $input['timezone'], 'days' => $skeleton['days'], 'visits' => $scheduled, 'budget_minor' => $input['budget_minor'],
+            'required_destinations' => array_fill_keys(array_keys($input['destinations']), 1),
+            'location_destinations' => array_filter(array_map(fn ($point) => $point['destination'], $points)),
+        ], $timeline, $matrix);
+        foreach ($validation['reasons'] as $index => $reason) {
+            if ($reason['code'] === 'required_destination') {
+                // Passed through without time for a visit: say so instead of losing the rest of the trip.
+                $diagnostics['omissions'][] = ['code' => 'required_destination', 'destination' => $reason['destination']];
+                unset($validation['reasons'][$index]);
+            }
+        }
+        if (! $validation['reasons'] && $validation['total_cost_minor'] !== null) {
+            $validation['status'] = 'feasible';
+        }
+        if ($validation['status'] !== 'feasible') {
+            return $this->infeasible($diagnostics, array_values($validation['reasons']));
+        }
+        $this->explain($timeline, $matrix, $input, $diagnostics);
+
+        $reasons = [];
+        foreach (array_keys($scheduled) as $id) {
+            $reasons[$id] = $this->ranker->reason($input['attractions'][$id], $rows[$id], $input);
+            $replaced = $diagnostics['replacements'][$id] ?? null;
+            if ($replaced !== null && $visits[$replaced]['tier'] >= 2) {
+                $reasons[$id] .= ' · Nearby alternative to '.$input['attractions'][$replaced]['label'];
+            }
+        }
+
+        return ['status' => 'succeeded', 'diagnostics' => $diagnostics, 'timeline' => $timeline, 'validation' => $validation,
+            'days' => $skeleton['days'], 'points' => $points, 'matrix' => $matrix, 'matrix_evidence' => $evidence,
+            'stop_reasons' => $reasons, 'stays' => $input['package_evidence']['stays'] ?? []];
+    }
+
+    private function assumptions(array $input): array
+    {
+        $assumptions = [
             'The whole-party budget caps reviewed admission fees and transport estimates. Meals, lodging, permits, and personal spending are outside this estimate.',
             'Transport estimates use the effective regional rate for each itinerary day. Cross-destination legs and user-entered endpoints use a global rate. Vehicle prices cover one vehicle up to the configured capacity; confirm actual capacity and prices before travel.',
             ($input['mode']['profile'] ?? null) === null
                 ? 'Travel distance is straight-line distance multiplied by the configured mode factor; time uses its configured average speed. No path, transit service, traffic or route geometry is verified.'
                 : 'Driving routes use directed OSRM road distances and times. Traffic, parking and walking at attractions are outside this estimate.',
             'Overnight routing points use destination coordinates. Arrange lodging independently. Flexible budgets still use the entered amount as a cap.',
-            'The generator searches within fixed limits. A different set of places, dates, or route endpoints may produce a feasible plan.',
-        ]];
-        $visits = [];
-        foreach ($input['catalog_summary'] ?? [] as $destination => $summary) {
-            $hasCandidate = collect($input['attractions'])->contains(fn ($place) => ! $place['issues'] && $place['destination'] === $destination);
-            if (! $hasCandidate) {
-                $diagnostics['reasons'][] = ['code' => 'catalog_evidence', 'destination' => $destination,
-                    'message' => 'No suitable reviewed attraction is available in the bounded destination catalog. '.implode(' ', $summary['missing'])];
-            }
-        }
+            'The generator searches within fixed limits. A different set of places, dates, or route endpoints may produce a better plan.',
+        ];
         if (collect($input['attractions'])->contains(fn ($place) => ! $place['issues'] && ! empty($place['provisional']))) {
-            $diagnostics['assumptions'][] = 'Some attractions are provisional: they are not yet reviewed, so visit length, opening hours or entry fees may be typical estimates. Each affected stop says what was assumed.';
+            $assumptions[] = 'Some attractions are provisional: they are not yet reviewed, so visit length, opening hours or entry fees may be typical estimates. Each affected stop says what was assumed.';
+        }
+        if (array_filter($input['package_evidence']['places'] ?? [])) {
+            $assumptions[] = 'Published itineraries slightly raised the ranking of places they often include. Your interests, dates, hours, budget and travel times decided the plan.';
+        }
+
+        return $assumptions;
+    }
+
+    /** Usable places in ranked order, and their ranking rows. Everything else becomes an explained omission. */
+    private function visits(array $input, array &$diagnostics): array
+    {
+        foreach ($input['catalog_summary'] ?? [] as $destination => $summary) {
+            if (! collect($input['attractions'])->contains(fn ($place) => ! $place['issues'] && $place['destination'] === $destination)) {
+                $diagnostics['omissions'][] = ['code' => 'catalog_evidence', 'destination' => $destination,
+                    'message' => trim('No suitable reviewed attraction is available in the bounded destination catalog. '.implode(' ', $summary['missing']))];
+            }
         }
         foreach ($input['attractions'] as $id => $place) {
-            $mandatory = $place['priority'] === 'must_visit';
             if ($place['issues']) {
-                $diagnostics[$mandatory ? 'reasons' : 'omissions'][] = [
-                    'code' => 'catalog_evidence', 'visit' => $id, 'message' => implode(' ', $place['issues']),
-                ];
+                $diagnostics['omissions'][] = ['code' => 'catalog_evidence', 'visit' => $id, 'message' => implode(' ', $place['issues']),
+                    'must_visit' => $place['priority'] === 'must_visit'];
+            }
+        }
+        $diagnostics['scoring'] = $ranking = $this->ranker->rank($input['attractions'], $input);
+        $visits = $rows = [];
+        foreach ($ranking['ranked'] as $row) {
+            $id = $row['id'];
+            $place = $input['attractions'][$id];
+            $rows[$id] = $row;
+            $visits[$id] = array_intersect_key($place, array_flip(['destination', 'seconds', 'cost_minor', 'hours'])) + [
+                'location' => $id, 'mandatory' => $place['priority'] === 'must_visit', 'utility' => $row['utility'], 'tier' => $row['tier'],
+                'latitude' => (float) $input['points'][$id]['latitude'], 'longitude' => (float) $input['points'][$id]['longitude'],
+            ];
+        }
 
+        return [$visits, $rows];
+    }
+
+    /** Must-visit admissions are reserved first. One that the budget cannot hold is left out with the exact amounts. */
+    private function affordable(array $visits, int $budget, array &$diagnostics): array
+    {
+        foreach ($visits as $id => $visit) {
+            if (! $visit['mandatory']) {
                 continue;
             }
-            $visits[$id] = array_intersect_key($place, array_flip(['destination', 'seconds', 'cost_minor', 'hours']))
-                + ['location' => $id, 'mandatory' => $mandatory];
-        }
-        if ($diagnostics['reasons'] || ! $visits) {
-            $diagnostics['reasons'] = $diagnostics['reasons'] ?: [['code' => 'no_eligible_places']];
-
-            return ['status' => 'infeasible', 'diagnostics' => $diagnostics];
-        }
-
-        $points = $input['points'];
-        [$days, $groupDays, $issue] = $this->days($input, $points);
-        if ($issue !== null) {
-            $diagnostics['reasons'][] = $issue;
-
-            return ['status' => 'infeasible', 'diagnostics' => $diagnostics];
-        }
-        try {
-            [$matrix, $matrixEvidence] = $this->fares->matrix($input, $points, $days);
-        } catch (GeographicException $exception) {
-            if ($exception->status !== 422) {
-                throw $exception;
-            }
-            $diagnostics['reasons'][] = ['code' => 'unsupported_road_matrix'];
-
-            return ['status' => 'infeasible', 'diagnostics' => $diagnostics];
-        }
-        $diagnostics['provider'] = $matrix->source;
-        $diagnostics['scoring'] = $ranking = $this->rankCandidates($input['attractions'], $input);
-        if ($ranking['status'] !== 'ranked') {
-            $diagnostics['reasons'][] = ['code' => $ranking['reason']];
-
-            return ['status' => 'infeasible', 'diagnostics' => $diagnostics];
-        }
-
-        $items = $reserve = [];
-        foreach ($ranking['ranked'] as $rank) {
-            $id = $rank['id'];
-            $visits[$id]['utility'] = max(1, (int) round(1000 * ($rank['score'] ?? 0)));
-            if ($visits[$id]['mandatory']) {
-                $reserve[$id] = $visits[$id]['cost_minor'];
-                $reserve['arrival-'.$id] = $this->minimumInboundFare($id, $matrixEvidence);
-            } else {
-                $items[$id] = array_intersect_key($visits[$id], array_flip(['cost_minor', 'utility']));
-            }
-        }
-        if ($input['endpoint'] !== null) {
-            $reserve['final-arrival'] = $this->minimumInboundFare($input['endpoint'], $matrixEvidence);
-        }
-        $diagnostics['selection'] = $selection = $this->selector->select($items, $input['budget_minor'], $reserve);
-        if ($selection['status'] !== 'selected') {
-            $diagnostics['reasons'][] = ['code' => $selection['reason']];
-
-            return ['status' => 'infeasible', 'diagnostics' => $diagnostics];
-        }
-        $groups = [];
-        foreach ($visits as $id => $visit) {
-            if (! $visit['mandatory'] && ! in_array($id, $selection['selected_ids'], true)) {
-                $diagnostics['omissions'][] = ['code' => 'optional_budget', 'visit' => $id];
+            if ($visit['cost_minor'] > $budget) {
+                $diagnostics['omissions'][] = ['code' => 'must_visit_budget', 'visit' => $id, 'must_visit' => true,
+                    'required' => $visit['cost_minor'], 'available' => $budget];
                 unset($visits[$id]);
 
                 continue;
             }
-            $groups[$id] = $visit + [
-                'latitude' => (float) $points[$id]['latitude'], 'longitude' => (float) $points[$id]['longitude'],
-                'visit_seconds' => $visit['seconds'],
-            ];
+            $budget -= $visit['cost_minor'];
         }
-        $required = array_fill_keys(array_keys($input['destinations']), 1);
-        $diagnostics['grouping'] = $grouping = $this->clusterer->group($groups, $groupDays, $matrix, $required);
-        foreach ($grouping['unassigned'] as $reason) {
-            if (! $reason['mandatory']) {
-                $diagnostics['omissions'][] = $reason;
+
+        return $visits;
+    }
+
+    /** Schedule each segment with its own matrix, passing unplaced visits on to later days in the same destination. */
+    private function segments(array $input, array $skeleton, array $visits, array $rows, array &$diagnostics): array
+    {
+        ['segments' => $segments, 'baseline' => $baseline, 'days' => $days, 'points' => $points] = $skeleton;
+        $pending = $this->distribute($segments, $days, $visits);
+        $reserved = [];
+        foreach ($segments as $index => $segment) {
+            $reserved[$index] = array_sum(array_intersect_key($baseline, array_flip($segment['dates'])))
+                + array_sum(array_map(fn ($id) => $visits[$id]['mandatory'] ? $visits[$id]['cost_minor'] : 0, $pending[$index]));
+        }
+        $openDays = fn (array $segment) => count(array_filter($segment['dates'], fn ($date) => $days[$date]['max_visits'] > 0));
+        $usualOrder = [];
+        foreach ($input['package_evidence']['order'] ?? [] as $id => $position) {
+            $usualOrder['place-'.$id] = $position;
+        }
+        $left = $input['budget_minor'];
+        $checks = (int) config('planner.max_schedule_checks');
+        $timeline = [];
+        $evidence = $this->travel->merge([], []);
+        $unplaced = [];
+        $diagnostics += ['selection' => [], 'grouping' => [], 'initial_routes' => [], 'optimized_routes' => [], 'replacements' => [], 'segments' => []];
+        foreach ($segments as $index => $segment) {
+            $segmentDays = array_intersect_key($days, array_flip($segment['dates']));
+            $ids = $this->capped($pending[$index], $segmentDays, $visits, $unplaced);
+            $candidates = array_intersect_key($visits, array_flip($ids));
+            $future = array_sum(array_slice($reserved, $index + 1));
+            $free = max(0, $left - $future - $reserved[$index]);
+            $openLeft = array_sum(array_map($openDays, array_slice($segments, $index)));
+            $share = $openLeft > 0 ? intdiv($free * $openDays($segment), $openLeft) : 0;
+
+            $ends = array_merge(array_column($segmentDays, 'origin'), array_filter(array_column($segmentDays, 'endpoint')), [$segment['destination']]);
+            $local = [];
+            if (array_diff_key($candidates, $skeleton['evidence'])) {
+                [$local] = $this->travel->legs($input, array_intersect_key($points, array_flip([...$ends, ...$ids])), $segmentDays);
+            }
+            $legs = $this->travel->merge($local, $skeleton['evidence']);
+            $matrix = $this->travel->matrix($legs, $skeleton['source']);
+
+            $schedule = new SegmentSchedule($this->scheduler, $matrix, $input['timezone'], $segmentDays, $candidates,
+                $reserved[$index] + $share, $left - $future, $checks);
+            $schedule->plan($this->propose($candidates, $segmentDays, $share, $points, $matrix, $diagnostics));
+            $diagnostics['optimized_routes'] += $schedule->improve(new TwoOpt(maxPasses: 2, maxMoves: 12), $usualOrder);
+            $checks = max(0, $checks - $schedule->checks);
+            $left -= $schedule->cost();
+            $diagnostics['replacements'] += $schedule->replacements;
+            $diagnostics['segments'][] = ['destination' => $segment['destination'], 'from' => $segment['dates'][0], 'to' => end($segment['dates']),
+                'matrix_points' => count(array_unique([...$ends, ...$ids])), 'candidates' => count($ids),
+                'visits' => count(array_merge(...array_values($schedule->orders))), 'moved' => $schedule->moved, 'schedule_checks' => $schedule->checks];
+
+            $part = array_map(fn ($result) => $result['events'], $schedule->results);
+            $timeline += $part;
+            $evidence = $this->travel->merge($evidence, $this->travel->used($legs, $part));
+            $next = ($segments[$index + 1]['destination'] ?? null) === $segment['destination'] ? $index + 1 : null;
+            foreach ($schedule->rejected as $id => $issue) {
+                $unplaced[$id] = $issue;
+            }
+            foreach (array_keys($unplaced) as $id) {
+                if ($next !== null && $visits[$id]['destination'] === $segment['destination'] && ! in_array($id, $pending[$next], true)) {
+                    $pending[$next][] = $id;
+                    $reserved[$next] += $visits[$id]['mandatory'] ? $visits[$id]['cost_minor'] : 0;
+                }
+            }
+            if ($next !== null) {
+                // Keep ranked order, so carried-over must-visits come before new optional places.
+                $pending[$next] = array_values(array_intersect(array_keys($visits), $pending[$next]));
             }
         }
+        ksort($timeline);
+        $placed = [];
+        foreach ($timeline as $events) {
+            foreach ($events as $event) {
+                $placed[$event['id'] ?? ''] = true;
+            }
+        }
+        foreach (array_diff_key($unplaced, $placed) as $id => $issue) {
+            $diagnostics['omissions'][] = ['visit' => $id, 'must_visit' => $visits[$id]['mandatory']] + $issue;
+        }
+        usort($diagnostics['omissions'], fn ($a, $b) => ($b['must_visit'] ?? false) <=> ($a['must_visit'] ?? false));
+        $diagnostics['provider'] = $skeleton['source'];
+        $diagnostics['scheduling'] = ['status' => 'feasible', 'segments' => $diagnostics['segments']];
+
+        return [$timeline, $evidence, $points];
+    }
+
+    /**
+     * Deal the ranked places of a destination over its segments, so a long stay has good places throughout.
+     * A place that opens on few dates goes to a segment where it is open.
+     */
+    private function distribute(array $segments, array $days, array $visits): array
+    {
+        $pending = array_fill(0, count($segments), []);
+        $turn = [];
+        foreach ($visits as $id => $visit) {
+            $options = array_keys(array_filter($segments, fn ($segment) => $segment['destination'] === $visit['destination']
+                && array_filter($segment['dates'], fn ($date) => $days[$date]['max_visits'] > 0)))
+                ?: array_keys(array_filter($segments, fn ($segment) => $segment['destination'] === $visit['destination']));
+            if (! $options) {
+                continue;
+            }
+            $open = array_values(array_filter($options, fn ($index) => array_filter($segments[$index]['dates'],
+                fn ($date) => $days[$date]['max_visits'] > 0 && ! empty($visit['hours']['dates'][$date]))));
+            $options = $open ?: $options;
+            $next = $turn[$visit['destination']] = ($turn[$visit['destination']] ?? -1) + 1;
+            $pending[$options[$next % count($options)]][] = $id;
+        }
+
+        return $pending;
+    }
+
+    /** Keep one segment inside the routing limit. Must-visits lead the ranked list, so optional places drop out first. */
+    private function capped(array $ids, array $days, array $visits, array &$unplaced): array
+    {
+        $slots = min(57, (int) config('geographic.max_matrix_points') - 3);
+        foreach (array_splice($ids, max(0, $slots)) as $id) {
+            $unplaced[$id] = ['code' => 'segment_capacity'];
+        }
+        if (! array_filter($days, fn ($day) => $day['max_visits'] > 0)) {
+            foreach ($ids as $id) {
+                $unplaced[$id] = ['code' => 'no_compatible_day'];
+            }
+
+            return [];
+        }
+
+        return $ids;
+    }
+
+    /** First proposal: budget selection, then geographic day groups, then a nearest-neighbour order per day. */
+    private function propose(array $visits, array $days, int $budget, array $points, DirectedTravelMatrix $matrix, array &$diagnostics): array
+    {
+        if (! $visits) {
+            return [];
+        }
+        $items = array_map(fn ($visit) => array_intersect_key($visit, array_flip(['cost_minor', 'utility'])),
+            array_filter($visits, fn ($visit) => ! $visit['mandatory']));
+        $diagnostics['selection'][] = $selection = $this->selector->select($items, min($budget, 100_000_000), []);
+        $affordable = $selection['status'] === 'selected' ? array_flip($selection['selected_ids']) : $items;
+        $capacity = array_sum(array_column($days, 'max_visits'));
+        $groups = [];
+        foreach ($visits as $id => $visit) {
+            if (count($groups) < $capacity && ($visit['mandatory'] || isset($affordable[$id]))) {
+                $groups[$id] = array_diff_key($visit, ['hours' => true]) + ['visit_seconds' => $visit['seconds']];
+            }
+        }
+        $open = count(array_filter($days, fn ($day) => $day['max_visits'] > 0 && ! $day['transfer'])) ?: 1;
+        $even = (int) ceil(count($groups) / $open);
+        $groupDays = [];
+        foreach ($days as $date => $day) {
+            $minutes = fn (string $time) => 60 * (int) substr($time, 0, 2) + (int) substr($time, 3, 2);
+            $length = $minutes($day['end']) - $minutes($day['start']);
+            $groupDays[$date] = [
+                'start' => $day['origin'], 'end' => $day['endpoint'],
+                'capacity_seconds' => max(0, 60 * ($length < 0 ? $length + 1440 : $length) - array_sum(array_column($day['breaks'], 'seconds'))),
+                'max_visits' => min($day['max_visits'], $even), 'destination' => $day['destination'],
+                'start_destination' => $points[$day['origin']]['destination'], 'end_destination' => $points[$day['endpoint'] ?? '']['destination'] ?? null,
+            ];
+        }
+        $diagnostics['grouping'][] = $grouping = $this->clusterer->group($groups, $groupDays, $matrix);
         $orders = [];
         foreach ($grouping['groups'] as $date => $group) {
             $locations = array_map(fn ($id) => $visits[$id]['location'], array_combine($group['order'], $group['order']));
-            $route = $this->router->order($locations, $matrix, $days[$date]['origin'], $days[$date]['endpoint']);
-            $diagnostics['initial_routes'][$date] = $route;
+            $diagnostics['initial_routes'][$date] = $route = $this->router->order($locations, $matrix, $days[$date]['origin'], $days[$date]['endpoint']);
             $orders[$date] = $route['status'] === 'complete' ? $route['order'] : $group['order'];
         }
-        $constraints = [
-            'timezone' => $input['timezone'], 'days' => $days, 'visits' => $visits,
-            'budget_minor' => $input['budget_minor'], 'required_destinations' => $required,
-            'location_destinations' => array_filter(array_map(fn ($point) => $point['destination'], $points)),
-        ];
-        $schedule = $this->scheduler->optimize($constraints, $orders, $matrix);
-        foreach ($schedule['removed'] as $removed) {
-            $diagnostics['omissions'][] = ['code' => 'schedule_repair', 'visit' => $removed['visit']];
-        }
-        $diagnostics['scheduling'] = array_diff_key($schedule, array_flip(['timeline', 'days', 'orders', 'removed']));
-        if ($schedule['status'] !== 'feasible') {
-            $diagnostics['reasons'] = array_merge($schedule['reasons'], $grouping['reasons']);
 
-            return ['status' => 'infeasible', 'diagnostics' => $diagnostics];
-        }
-        [$timeline, $validation] = $this->improveAndValidate($constraints, $schedule, $matrix, $diagnostics);
-        if ($validation['status'] !== 'feasible' || ! array_filter($schedule['orders'])) {
-            $diagnostics['reasons'] = $validation['reasons'] ?: [['code' => 'no_scheduled_visits']];
-
-            return ['status' => 'infeasible', 'diagnostics' => $diagnostics];
-        }
-        $scheduled = array_merge(...array_values($schedule['orders']));
-        $diagnostics['omissions'] = array_values(array_filter($diagnostics['omissions'], fn ($entry) => ! in_array($entry['visit'], $scheduled, true)));
-
-        return ['status' => 'succeeded', 'diagnostics' => $diagnostics, 'timeline' => $timeline, 'validation' => $validation,
-            'days' => $days, 'points' => $points, 'matrix' => $matrix, 'matrix_evidence' => $matrixEvidence];
+        return $orders;
     }
 
-    private function days(array $input, array &$points): array
+    /** Tell the traveller about unpriced legs and days left free. */
+    private function explain(array $timeline, DirectedTravelMatrix $matrix, array $input, array &$diagnostics): void
     {
-        $regions = array_keys($input['destinations']);
-        $available = array_keys(array_filter($input['days'], fn ($day) => ! $day['rest']));
-        $lastPlanning = end($available);
-        $lastDate = array_key_last($input['days']);
-        $maxVisits = match ($input['pace']) {
-            'relaxed' => 3,
-            'packed' => 8,
-            default => 5,
-        };
-        $regionByDay = [];
-        foreach ($available as $index => $date) {
-            $regionByDay[$date] = $regions[intdiv($index * count($regions), count($available))];
+        $unpriced = $free = 0;
+        foreach ($timeline as $date => $events) {
+            foreach ($events as $event) {
+                $unpriced += (int) ($event['type'] === 'travel' && ! empty($matrix->leg($event['from'], $event['to'], $date)['unpriced']));
+            }
+            $free += (int) (! $input['days'][$date]['rest'] && ! in_array('visit', array_column($events, 'type'), true)
+                && ! in_array('travel', array_column($events, 'type'), true));
         }
-
-        $zone = new DateTimeZone($input['timezone']);
-        $days = $groupDays = [];
-        $origin = 'start';
-        foreach ($input['days'] as $date => $day) {
-            $region = $regionByDay[$date] ?? null;
-            $endpoint = $origin;
-            if ($region !== null) {
-                $endpoint = $date === $lastPlanning && ($input['endpoint'] !== null || $date === $lastDate)
-                    ? $input['endpoint'] : $region;
-                if ($endpoint === $region) {
-                    $point = $input['destinations'][$region];
-                    if ($point['latitude'] === null || $point['longitude'] === null) {
-                        return [[], [], ['code' => 'overnight_coordinates', 'destination' => $region]];
-                    }
-                    $points[$region] = array_replace($point, ['label' => $point['label'].' overnight routing point', 'destination' => $region]);
-                }
-            }
-            $start = new DateTimeImmutable($date.' '.$day['start'], $zone);
-            $end = new DateTimeImmutable($date.' '.$day['end'], $zone);
-            if ($day['end'] < $day['start']) {
-                $end = $end->modify('+1 day');
-            }
-            $duration = max(0, $end->getTimestamp() - $start->getTimestamp());
-            $breaks = [];
-            if (! $day['rest'] && $duration >= 6 * 3600) {
-                $breaks['rest'] = ['earliest' => $start->modify('+2 hours')->format('H:i'),
-                    'latest' => $end->modify('-1 hour')->format('H:i'), 'seconds' => 1800, 'cost_minor' => 0];
-                $duration -= 1800;
-            }
-            $days[$date] = $day + ['origin' => $origin, 'endpoint' => $endpoint, 'destination' => $region,
-                'max_visits' => $day['rest'] ? 0 : $maxVisits, 'breaks' => $breaks];
-            $groupDays[$date] = [
-                'start' => $origin, 'end' => $endpoint, 'capacity_seconds' => $duration,
-                'max_visits' => $days[$date]['max_visits'], 'destination' => $region,
-                'start_destination' => $points[$origin]['destination'], 'end_destination' => $points[$endpoint]['destination'] ?? null,
-            ];
-            $origin = $endpoint;
+        if ($unpriced > 0) {
+            $diagnostics['assumptions'][] = $unpriced.($unpriced === 1 ? ' journey is' : ' journeys are')
+                .' marked "Not priced": no usable reviewed fare matches the date, party size or budget currency. '
+                .'The plan keeps them, but the estimated total does not include their cost.';
         }
-
-        return [$days, $groupDays, null];
+        if ($free > 0) {
+            $diagnostics['assumptions'][] = $free.($free === 1 ? ' day is' : ' days are').' free: no more suitable places fit your settings.';
+        }
     }
 
-    private function scoreInput(array $place, array $input, bool $mandatory): array
+    private function infeasible(array $diagnostics, array $reasons): array
     {
-        $factors = [
-            'priority' => $mandatory ? 1 : 0.75,
-            'quality' => $place['quality'] === null ? null : min(1.0, max(0.0, (float) $place['quality'] / 100)),
-            'budget' => 1 - min(1, $place['cost_minor'] / max(1, $input['budget_minor'])),
-        ];
-        if (in_array($input['environment'], ['indoor', 'outdoor'], true) && in_array($place['environment'], ['indoor', 'outdoor', 'mixed'], true)) {
-            $factors['environment'] = $input['environment'] === $place['environment'] ? 1 : ($place['environment'] === 'mixed' ? 0.5 : 0);
-        }
-
-        return ['interests' => $place['interests'], 'factors' => $factors];
-    }
-
-    public function rankCandidates(array $places, array $input): array
-    {
-        $candidates = [];
-        foreach ($places as $id => $place) {
-            if (! $place['issues']) {
-                $candidates[$id] = $this->scoreInput($place, $input, $place['priority'] === 'must_visit');
-            }
-        }
-
-        return $this->scorer->rank($candidates, $input['interests']);
-    }
-
-    private function minimumInboundFare(string $target, array $matrixEvidence): int
-    {
-        $prices = [];
-        foreach ($matrixEvidence as $row) {
-            foreach ($row[$target]['dated_fares'] ?? [] as $fare) {
-                $prices[] = $fare['cost_minor'];
-            }
-        }
-
-        return $prices ? min($prices) : 0;
-    }
-
-    private function improveAndValidate(array $constraints, array $schedule, DirectedTravelMatrix $matrix, array &$diagnostics): array
-    {
-        $orders = $schedule['orders'];
-        $timeline = $schedule['timeline'];
-        $exactOrder = new ScheduleOptimizer(maxRepairs: 0);
-        $optimizer = new TwoOpt(maxPasses: 2, maxMoves: 12);
-        foreach ($orders as $date => $order) {
-            $day = $constraints['days'][$date];
-            $locations = array_map(fn ($id) => $constraints['visits'][$id]['location'], array_combine($order, $order));
-            $improvement = $optimizer->improve($order, $locations, $matrix, $day['origin'], $day['endpoint'],
-                function ($candidate) use (&$orders, &$timeline, $date, $exactOrder, $constraints, $matrix) {
-                    $result = $exactOrder->optimize($constraints, array_replace($orders, [$date => $candidate]), $matrix);
-                    if ($result['status'] === 'feasible') {
-                        $timeline = $result['timeline'];
-
-                        return true;
-                    }
-
-                    return false;
-                });
-            $orders[$date] = $improvement['order'];
-            $diagnostics['optimized_routes'][$date] = $improvement;
-        }
-
-        return [$timeline, $this->scheduler->validate($constraints, $timeline, $matrix)];
+        return ['status' => 'infeasible', 'diagnostics' => array_replace($diagnostics, ['reasons' => $reasons])];
     }
 }

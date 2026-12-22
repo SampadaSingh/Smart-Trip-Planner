@@ -17,7 +17,7 @@
             <ul class="mt-2 list-disc pl-5">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
         </div>
     @endif
-    <form method="POST" action="{{ route('traveler.trips.store') }}" data-trip-editor data-guided-form novalidate class="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-12">
+    <form method="POST" action="{{ route('traveler.trips.store') }}" data-trip-editor data-guided-form data-max-days="{{ config('planner.max_days') }}" novalidate class="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-12">
         @csrf
         <input type="hidden" name="guided_create" value="1">
         <div class="min-w-0">
@@ -46,7 +46,7 @@
             </section>
 
             <section data-trip-step="1" aria-labelledby="step-dates-title" class="space-y-7">
-                <div><p class="text-xs font-semibold uppercase tracking-widest text-sky">Step 02 / 03</p><h2 id="step-dates-title" class="mt-1 text-2xl font-semibold text-brand-deep">When, and with whom?</h2><p class="mt-2 text-sm text-muted">Set the time you actually have each day. Dates are limited to 14 calendar days for itinerary generation.</p></div>
+                <div><p class="text-xs font-semibold uppercase tracking-widest text-sky">Step 02 / 03</p><h2 id="step-dates-title" class="mt-1 text-2xl font-semibold text-brand-deep">When, and with whom?</h2><p class="mt-2 text-sm text-muted">Set the time you actually have each day. A trip can be up to {{ config('planner.max_days') }} calendar days.</p></div>
                 <div class="grid gap-5 sm:grid-cols-2">
                     <div class="form-field"><label for="start_date">Departure date <span class="text-error">*</span></label><input id="start_date" name="start_date" type="date" value="{{ old('start_date', $prefill['start_date'] ?? '') }}" required @if($errors->has('start_date')) aria-invalid="true" @endif>@error('start_date')<p class="text-sm text-error">{{ $message }}</p>@enderror</div>
                     <div class="form-field"><label for="end_date">Return date <span class="text-error">*</span></label><input id="end_date" name="end_date" type="date" value="{{ old('end_date', $prefill['end_date'] ?? '') }}" required @if($errors->has('end_date')) aria-invalid="true" @endif>@error('end_date')<p class="text-sm text-error">{{ $message }}</p>@enderror</div>

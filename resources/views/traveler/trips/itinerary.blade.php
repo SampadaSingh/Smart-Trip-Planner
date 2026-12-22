@@ -65,8 +65,15 @@
     @if($pending)
         <section class="dashboard-section" data-itinerary-progress="{{ route('traveler.itineraries.run', [$trip, $run]) }}">
             <h2 aria-live="polite" data-itinerary-label>{{ $run->status === 'queued' ? 'Generation queued' : 'Generating itinerary' }}</h2>
-            <p class="mt-2" data-itinerary-note>{{ $run->status === 'queued' ? 'Waiting for the itinerary worker.' : 'Checking travel, opening hours, and costs.' }}</p>
+            <p class="mt-2" data-itinerary-note>{{ $notice ?? ($run->status === 'queued' ? 'Waiting for the planner to start.' : 'Checking travel times, opening hours, and costs.') }}</p>
             <a class="text-link mt-3 inline-block" href="{{ route('traveler.itineraries.run', [$trip, $run]) }}">Refresh status</a>
+            @can('update', $trip)
+                @unless($stale)
+                    <div class="mt-4" data-itinerary-retry @if(! $stalled) hidden @endif>
+                        @include('traveler.trips.generate-form', ['head' => $latest, 'label' => 'Try again'])
+                    </div>
+                @endunless
+            @endcan
         </section>
     @elseif($run && ! $version)
         <section class="dashboard-section">
@@ -102,6 +109,7 @@
             @else
             <h2>Trip estimate</h2>
             <p class="mt-2 text-lg font-semibold">{{ $version->currency }} {{ number_format((float) $version->total_estimated_cost, 2) }}</p>
+            @if($unpriced = $routes->flatten(1)->whereNull('estimated_cost')->count())<p class="field-hint mt-1">{{ $unpriced }} {{ $unpriced === 1 ? 'journey is' : 'journeys are' }} not priced and not in this total.</p>@endif
             <p class="mt-2">{{ $version->total_distance_km }} km {{ ($run?->input_snapshot['mode']['profile'] ?? null) === null ? 'estimated' : 'by road' }} · {{ $version->total_travel_minutes }} min travel</p>
             <p class="field-hint mt-2">Estimated admissions and transport only; lodging and meals are not included. Your actual spending is kept separately: <a class="text-link" href="{{ route('traveler.expenses.show', $trip) }}">record and review expenses</a>.</p>
             @if($totals->isNotEmpty())
@@ -129,15 +137,39 @@
             </details>
         @endif
     @endif
-    @if($omissions = ($run?->diagnostics['omissions'] ?? []))
+    @if($stays = ($presentation['stays'] ?? []))
         <section class="dashboard-section mt-6">
-            <h2>Omitted places</h2>
+            <h2>Where to stay</h2>
+            <p class="field-hint mt-2">Areas that similar published itineraries often use. Nothing is booked, and lodging is not in the estimate.</p>
             <ul class="mt-3 list-disc space-y-2 pl-5">
-                @foreach($omissions as $issue)
-                    <li>{{ $describe($issue) }}</li>
+                @foreach($stays as $stay)
+                    <li>{{ $stay['area'] }}: most often a {{ mb_strtolower($stay['kind']) }}</li>
                 @endforeach
             </ul>
         </section>
+    @endif
+    @if($omissions = collect($run?->diagnostics['omissions'] ?? []))
+        @php([$missedMust, $missedOther] = $omissions->partition(fn ($issue) => $issue['must_visit'] ?? false))
+        @if($missedMust->isNotEmpty())
+            <section class="notice notice-error mt-6" id="missed-must-visits">
+                <h2 class="font-semibold">Must-visit places that did not fit</h2>
+                <ul class="mt-3 list-disc space-y-2 pl-5">
+                    @foreach($missedMust as $issue)
+                        <li>{{ $describe($issue) }}</li>
+                    @endforeach
+                </ul>
+            </section>
+        @endif
+        @if($missedOther->isNotEmpty())
+            <details class="dashboard-section mt-6" @if($missedOther->count() <= 5) open @endif>
+                <summary class="cursor-pointer font-semibold">Omitted places ({{ $missedOther->count() }})</summary>
+                <ul class="mt-3 list-disc space-y-2 pl-5">
+                    @foreach($missedOther as $issue)
+                        <li>{{ $describe($issue) }}</li>
+                    @endforeach
+                </ul>
+            </details>
+        @endif
     @endif
     @if($assumptions = ($run?->diagnostics['assumptions'] ?? []))
         <section class="dashboard-section mt-6">

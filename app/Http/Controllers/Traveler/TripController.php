@@ -10,6 +10,7 @@ use App\Models\InterestTag;
 use App\Models\TransportMode;
 use App\Models\TrekkingRoute;
 use App\Models\Trip;
+use App\Services\Planning\ItineraryInput;
 use App\Services\Planning\TrekPlanner;
 use App\Services\TripDraftService;
 use Illuminate\Http\Request;
@@ -88,6 +89,9 @@ class TripController extends Controller
             if ($trip->destinations->isEmpty() && $trip->primaryDestination === null) {
                 $setupIssues[] = 'Choose a destination.';
             }
+            foreach (app(ItineraryInput::class)->destinationsWithoutPlaces($trip) as $name) {
+                $setupIssues[] = "We have no places to visit listed for {$name} yet, so a plan cannot be made. Choose another destination.";
+            }
             if ($trip->start_latitude === null || $trip->start_longitude === null) {
                 $setupIssues[] = 'Search and select a starting location.';
             }
@@ -106,8 +110,8 @@ class TripController extends Controller
             if (! in_array($trip->trip_type, ['city', 'intercity'], true)) {
                 $setupIssues[] = 'Choose a city or intercity trip for road itinerary generation.';
             }
-            if ($trip->start_date->diffInDays($trip->end_date) >= 14) {
-                $setupIssues[] = 'Shorten the trip to 14 calendar days or fewer for generation.';
+            if ($trip->start_date->diffInDays($trip->end_date) >= config('planner.max_days')) {
+                $setupIssues[] = 'Shorten the trip to '.config('planner.max_days').' calendar days or fewer for generation.';
             }
             $planningDays = (int) $trip->start_date->diffInDays($trip->end_date) + 1 - $days->where('is_rest_day', true)->count();
             if ($planningDays < max(1, $trip->destinations->count())) {

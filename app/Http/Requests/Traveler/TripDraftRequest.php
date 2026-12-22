@@ -99,7 +99,7 @@ class TripDraftRequest extends FormRequest
             'days.*.ends_at' => ['required', 'date_format:H:i', 'after:days.*.starts_at'],
             'days.*.is_rest_day' => ['required', 'boolean'],
             'rest_days_enabled' => ['sometimes', 'boolean'],
-            'rest_days' => ['sometimes', 'array', 'max:14'],
+            'rest_days' => ['sometimes', 'array', 'max:'.config('planner.max_days')],
             'rest_days.*' => ['date_format:Y-m-d', 'distinct', 'after_or_equal:start_date', 'before_or_equal:end_date'],
         ];
         foreach (['start', 'end'] as $end) {
@@ -133,8 +133,8 @@ class TripDraftRequest extends FormRequest
                     $validator->errors()->add('traveler_count', 'Solo trips require one traveller; couple trips require two.');
                 }
                 if (! $validator->errors()->hasAny(['start_date', 'end_date'])
-                    && Carbon::parse($this->input('start_date'))->diffInDays(Carbon::parse($this->input('end_date'))) >= 14) {
-                    $validator->errors()->add('end_date', 'Choose at most 14 calendar days to generate an itinerary.');
+                    && Carbon::parse($this->input('start_date'))->diffInDays(Carbon::parse($this->input('end_date'))) >= config('planner.max_days')) {
+                    $validator->errors()->add('end_date', 'Choose at most '.config('planner.max_days').' calendar days to generate an itinerary.');
                 }
                 if ($this->boolean('rest_days_enabled') && (! is_array($this->input('rest_days')) || count($this->input('rest_days')) === 0)) {
                     $validator->errors()->add('rest_days', 'Select at least one rest date or turn rest days off.');

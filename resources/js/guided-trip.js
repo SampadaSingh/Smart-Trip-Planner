@@ -73,9 +73,10 @@ export function initializeGuidedTrip(root = document) {
     const updateDates = () => {
         const start = dates[0].value ? new Date(`${dates[0].value}T12:00:00`) : null;
         const end = dates[1].value ? new Date(`${dates[1].value}T12:00:00`) : null;
+        const maxDays = Number(form.dataset.maxDays) || 30;
         dates[1].min = dates[0].value;
         if (start && !Number.isNaN(start.valueOf())) {
-            const max = new Date(start); max.setDate(max.getDate() + 13);
+            const max = new Date(start); max.setDate(max.getDate() + maxDays - 1);
             dates[1].max = `${max.getFullYear()}-${String(max.getMonth() + 1).padStart(2, '0')}-${String(max.getDate()).padStart(2, '0')}`;
         }
         const valid = start && end && !Number.isNaN(start.valueOf()) && !Number.isNaN(end.valueOf()) && end >= start;
@@ -84,7 +85,7 @@ export function initializeGuidedTrip(root = document) {
         form.querySelector('[data-summary-days]').textContent = count ? String(count) : '—';
         const prior = selectedRest();
         restDates.replaceChildren();
-        if (count > 0 && count <= 14) for (let i = 0; i < count; i++) {
+        if (count > 0 && count <= maxDays) for (let i = 0; i < count; i++) {
             const day = new Date(start); day.setDate(day.getDate() + i);
             const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
             const label = document.createElement('label'); label.className = 'cursor-pointer';

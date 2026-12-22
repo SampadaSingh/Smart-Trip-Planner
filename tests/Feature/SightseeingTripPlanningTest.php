@@ -2,8 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\Attraction;
-use App\Models\AttractionCategory;
 use App\Models\Destination;
 use App\Models\GenerationRun;
 use App\Models\InterestTag;
@@ -17,9 +15,9 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Tests\Support\ItineraryFixture;
-use Tests\Support\PlanningCatalogFixture;
 use Tests\TestCase;
 
 /**
@@ -44,6 +42,7 @@ class SightseeingTripPlanningTest extends TestCase
         Cache::flush();
         Http::swap(new Factory);
         Http::preventStrayRequests();
+        Sleep::fake(syncWithCarbon: true);
         Http::fake([self::MATRIX => function (Request $request) {
             $points = explode(';', urldecode(basename(parse_url($request->url(), PHP_URL_PATH))));
 
@@ -54,34 +53,6 @@ class SightseeingTripPlanningTest extends TestCase
         $trek = TrekkingRoute::create(['name' => 'Fixture Valley Trek', 'slug' => 'fixture-valley', 'route_type' => 'trek', 'difficulty' => 'moderate', 'is_active' => true]);
         $trek->stages()->create(['stage_order' => 1, 'day_number' => 1, 'travel_mode' => 'walk', 'from_name' => 'Bandipur', 'to_name' => 'Ramkot',
             'from_latitude' => 27.94, 'from_longitude' => 84.41, 'to_latitude' => 27.96, 'to_longitude' => 84.39, 'walking_duration_minutes' => 180]);
-    }
-
-    private function destination(string $name, string $type, float $lat, float $lng, int $places, ?InterestTag $tag = null): Destination
-    {
-        $destination = Destination::create(['name' => $name, 'slug' => Str::slug($name), 'destination_type' => $type, 'country_code' => 'NP',
-            'is_active' => true, 'latitude' => $lat, 'longitude' => $lng]);
-        $category = AttractionCategory::firstOrCreate(['slug' => 'fixture-sights'], ['name' => 'Fixture sights', 'is_active' => true]);
-        foreach (range(1, $places) as $i) {
-            $place = Attraction::create([
-                'name' => "{$name} sight {$i} (synthetic)", 'slug' => Str::slug($name).'-sight-'.$i, 'place_type' => 'attraction',
-                'destination_id' => $destination->id, 'category_id' => $category->id, 'is_active' => true,
-                'verification_status' => 'verified', 'last_verified_at' => today(),
-                'latitude' => $lat + 0.004 * $i, 'longitude' => $lng + ($i % 2 ? 0.003 : -0.003) * $i, 'coordinate_source' => 'administrator',
-                'coordinate_notes' => PlanningCatalogFixture::EVIDENCE, 'coordinates_verified_at' => today(),
-                'description' => PlanningCatalogFixture::EVIDENCE, 'estimated_visit_minutes' => 60, 'duration_source_notes' => PlanningCatalogFixture::EVIDENCE,
-                'entrance_fee' => '100.00', 'fee_currency' => 'NPR', 'fee_basis' => 'per_person', 'fee_source_notes' => PlanningCatalogFixture::EVIDENCE,
-                'accessibility_notes' => PlanningCatalogFixture::EVIDENCE, 'hours_status' => 'reviewed', 'hours_timezone' => 'Asia/Kathmandu',
-                'hours_source_notes' => PlanningCatalogFixture::EVIDENCE, 'hours_verified_at' => today(), 'quality_score' => 90 - $i,
-            ]);
-            if ($tag) {
-                $place->tags()->attach($tag->id, ['weight' => '0.9000']);
-            }
-            foreach (range(0, 6) as $day) {
-                $place->weeklyHours()->create(['day_of_week' => $day, 'opens_at' => '08:00', 'closes_at' => '18:00']);
-            }
-        }
-
-        return $destination;
     }
 
     private function plan(User $traveler, Destination $destination, string $start, string $end, array $overrides = []): array
@@ -124,7 +95,7 @@ class SightseeingTripPlanningTest extends TestCase
 
     public function test_kathmandu_multi_day_trip_spreads_places_across_days_within_the_pace_limit(): void
     {
-        $kathmandu = $this->destination('Kathmandu', 'city', 27.7000, 85.3200, 8);
+        $kathmandu = ItineraryFixture::destination('Kathmandu', 'city', 27.7000, 85.3200, 8);
 
         [$trip, $version] = $this->plan(ItineraryFixture::traveler(), $kathmandu, '2026-12-10', '2026-12-11');
 
@@ -150,7 +121,7 @@ class SightseeingTripPlanningTest extends TestCase
     public function test_pokhara_relaxed_trip_keeps_three_places_a_day_and_matches_interests(): void
     {
         $lakes = InterestTag::create(['name' => 'Fixture lakes', 'slug' => 'fixture-lakes', 'is_active' => true]);
-        $pokhara = $this->destination('Pokhara', 'city', 28.2100, 83.9600, 10, $lakes);
+        $pokhara = ItineraryFixture::destination('Pokhara', 'city', 28.2100, 83.9600, 10, $lakes);
 
         [, $version, $run] = $this->plan(ItineraryFixture::traveler(), $pokhara, '2026-12-10', '2026-12-12', [
             'travel_pace' => 'relaxed', 'interests' => [['tag_id' => $lakes->id, 'weight' => '1']],
@@ -168,7 +139,7 @@ class SightseeingTripPlanningTest extends TestCase
 
     public function test_bandipur_short_trip_fits_in_one_day_and_respects_a_tight_budget(): void
     {
-        $bandipur = $this->destination('Bandipur', 'town', 27.9400, 84.4100, 6);
+        $bandipur = ItineraryFixture::destination('Bandipur', 'town', 27.9400, 84.4100, 6);
 
         [$trip, $version] = $this->plan(ItineraryFixture::traveler(), $bandipur, '2026-12-10', '2026-12-10', [
             'budget_amount' => '900.00', 'budget_flexibility' => 'strict', 'traveler_count' => 2,

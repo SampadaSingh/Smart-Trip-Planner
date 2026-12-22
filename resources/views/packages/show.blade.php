@@ -6,7 +6,7 @@
     $main = $gallery->first();
 @endphp
 <article @class(['packages-page package-detail', 'site-container geographic-page' => !auth()->check()])>
-    <a class="text-link" href="{{ route('packages.index') }}">← All packages</a>
+    <a class="text-link" href="{{ route('packages.index') }}">← Travel packages</a>
     <header class="package-head">
         <div>
             <p class="eyebrow">{{ $package->typeLabel() }}@if($package->region) · {{ $package->region }}@endif</p>
@@ -19,6 +19,12 @@
                 @if($package->price_valid_until)<small>Offer until {{ $package->price_valid_until->format('j M Y') }}</small>@endif
             @else
                 <span>Price not listed</span>
+            @endif
+            @if($traveler)
+                <form method="POST" action="{{ $saved ? route('packages.unsave', $package) : route('packages.save', $package) }}">
+                    @csrf @if($saved) @method('DELETE') @endif
+                    <button class="button button-secondary button-small" type="submit">{{ $saved ? 'Remove from saved' : 'Save package' }}</button>
+                </form>
             @endif
         </div>
     </header>
@@ -86,5 +92,6 @@
         <div><h2>Included</h2><ul>@forelse($package->inclusions ?? [] as $item)<li>{{ $item }}</li>@empty<li>Not listed</li>@endforelse</ul></div>
         <div><h2>Not included</h2><ul>@forelse($package->exclusions ?? [] as $item)<li>{{ $item }}</li>@empty<li>Not listed</li>@endforelse</ul></div>
     </section>
+    @if($package->sourceText())<p class="package-source">{{ $package->sourceText() }}</p>@endif
 </article>
 @endsection

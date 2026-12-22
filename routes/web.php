@@ -38,6 +38,8 @@ Route::middleware(['auth', 'auth.session', 'role:traveler'])->group(function () 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    Route::post('/packages/{package}/save', [TravelPackageController::class, 'save'])->name('packages.save')->middleware('throttle:30,1');
+    Route::delete('/packages/{package}/save', [TravelPackageController::class, 'unsave'])->name('packages.unsave')->middleware('throttle:30,1');
 });
 
 Route::middleware(['auth', 'auth.session', 'role:traveler,admin'])->group(function () {

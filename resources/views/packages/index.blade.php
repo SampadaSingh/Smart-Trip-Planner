@@ -9,19 +9,50 @@
             <p>Treks, expeditions and tours with a day-by-day itinerary. Use them as a reference when you plan; prices and conditions can change.</p>
         </div>
     </header>
+    @php
+        $with = fn (array $changes) => route('packages.index', array_filter(array_replace($filters, $changes)));
+        $filtering = \Illuminate\Support\Arr::except($filters, ['view', 'type']) !== [];
+    @endphp
     <nav class="trek-filter-tabs" aria-label="Package type">
-        <a href="{{ route('packages.index', \Illuminate\Support\Arr::except($filters, 'type')) }}" @if(empty($filters['type'])) aria-current="page" @endif>All packages</a>
+        <a href="{{ $with(['type' => null]) }}" @if(empty($filters['type'])) aria-current="page" @endif>All types</a>
         @foreach(\App\Models\TravelPackage::TYPES as $type => $label)
-            <a href="{{ route('packages.index', ['type' => $type] + $filters) }}" @if(($filters['type'] ?? null) === $type) aria-current="page" @endif>{{ Str::plural($label) }}</a>
+            <a href="{{ $with(['type' => $type]) }}" @if(($filters['type'] ?? null) === $type) aria-current="page" @endif>{{ Str::plural($label) }}</a>
         @endforeach
-        <span>{{ $packages->total() }} {{ Str::plural('package', $packages->total()) }}</span>
+        <span>{{ $total }} {{ Str::plural('package', $total) }}</span>
     </nav>
     <form method="GET" action="{{ route('packages.index') }}" class="package-search" role="search">
-        @if(!empty($filters['type']))<input type="hidden" name="type" value="{{ $filters['type'] }}">@endif
-        <label>Name<input type="search" name="q" value="{{ $filters['q'] ?? '' }}" maxlength="120"></label>
-        <label>Region<select name="region"><option value="">All regions</option>@foreach($regions as $region)<option value="{{ $region }}" @selected(($filters['region'] ?? '') === $region)>{{ $region }}</option>@endforeach</select></label>
-        <button class="button button-secondary" type="submit">Search</button>
+        @foreach(['type', 'view'] as $kept)@if(!empty($filters[$kept]))<input type="hidden" name="{{ $kept }}" value="{{ $filters[$kept] }}">@endif @endforeach
+        <label>Search<input type="search" name="q" value="{{ $filters['q'] ?? '' }}" maxlength="120" placeholder="Package or place"></label>
+        <label>Destination<select name="region"><option value="">Anywhere</option>@foreach($regions as $region)<option value="{{ $region }}" @selected(($filters['region'] ?? '') === $region)>{{ $region }}</option>@endforeach</select></label>
+        <label>Duration<select name="duration"><option value="">Any length</option>@foreach(config('package_recommendations.durations') as $key => [$low, $high])<option value="{{ $key }}" @selected(($filters['duration'] ?? '') === $key)>{{ $high ? $low.'–'.$high.' days' : $low.' days or more' }}</option>@endforeach</select></label>
+        <label>Budget per person (USD)<input type="number" name="budget" value="{{ $filters['budget'] ?? '' }}" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Any"></label>
+        <label>Pace<select name="pace"><option value="">Any pace</option>@foreach(config('package_recommendations.pace') as $difficulty => $pace)<option value="{{ $pace }}" @selected(($filters['pace'] ?? '') === $pace)>{{ ucfirst($pace) }} ({{ $difficulty }})</option>@endforeach</select></label>
+        @if($interests->isNotEmpty())
+            <details class="package-interests" @if(!empty($filters['interests'])) open @endif>
+                <summary>Interests{{ !empty($filters['interests']) ? ' ('.count($filters['interests']).')' : '' }}</summary>
+                <fieldset><legend class="sr-only">Interests</legend>
+                    @foreach($interests as $interest)<label><input type="checkbox" name="interests[]" value="{{ $interest->id }}" @checked(in_array($interest->id, $filters['interests'] ?? [], true))> {{ $interest->name }}</label>@endforeach
+                </fieldset>
+            </details>
+        @endif
+        <div class="package-search-actions">
+            <button class="button button-primary button-small" type="submit">Apply</button>
+            @if($filtering)<a class="text-link" href="{{ route('packages.index', \Illuminate\Support\Arr::only($filters, ['view', 'type'])) }}">Clear filters</a>@endif
+        </div>
     </form>
+    <div class="package-heading">
+        <div>
+            <h2>{{ !empty($filters['saved']) ? 'Saved packages' : ($all ? ($filtering ? 'Matching packages' : 'All packages') : ($personalized ? 'Recommended for you' : 'Good places to start')) }}</h2>
+            @unless($all)
+                <p>@if($personalized)Ranked by your interests, trips and saved packages.@elseif(auth()->check())No close match to your preferences yet, so these are popular and easy to start with. <a class="text-link" href="{{ auth()->user()->hasRole('traveler') ? route('traveler.profile') : route('dashboard') }}">Update your interests</a>@else Popular and easy to start with. <a class="text-link" href="{{ route('login') }}">Sign in</a> for suggestions based on your interests.@endif</p>
+            @endunless
+        </div>
+        <p class="package-heading-links">
+            @if($hasSaved && empty($filters['saved']))<a class="text-link" href="{{ route('packages.index', ['saved' => 1]) }}">Saved packages</a>@endif
+            @if($all)<a class="text-link" href="{{ $with(['view' => null, 'saved' => null]) }}">See recommended</a>
+            @elseif($total > 0)<a class="button button-outline button-small" href="{{ $with(['view' => 'all']) }}">View all {{ $total }} {{ Str::plural('package', $total) }}</a>@endif
+        </p>
+    </div>
     <ul class="trip-card-grid">
         @forelse($packages as $package)
             @php
@@ -36,12 +67,17 @@
                     :image="$image?->thumbnail_url ?? $image?->image_url" :image-alt="$image?->alt_text ?? $image?->caption" :image-credit="$image?->creditText()"
                     :price-lead="$package->priceText() ? 'From' : 'Price'" :price="$package->priceText()" :price-note="$package->priceText() ? $package->price_basis : 'not listed'"
                     :action="['label' => 'View package', 'method' => 'get', 'url' => route('packages.show', $package)]">
+                    @isset($reasons[$package->id])<p class="package-reason">{{ $reasons[$package->id] }}</p>@endisset
+                    @if($package->sourceText())<p class="package-source">{{ $package->sourceText() }}</p>@endif
                 </x-trip-card>
             </li>
         @empty
-            <li class="empty-state"><div><h2>No packages to show</h2><p>Packages appear here after they have been reviewed. You can already explore the mapped routes.</p><a class="text-link" href="{{ route('treks.index') }}">See treks &amp; hikes →</a></div></li>
+            <li class="empty-state"><div>
+                @if($filtering || !empty($filters['type']))<h2>No packages match these filters</h2><p>Try a longer duration, a higher budget or fewer interests.</p><a class="text-link" href="{{ route('packages.index', ['view' => 'all']) }}">View all packages →</a>
+                @else<h2>No packages to show</h2><p>Packages appear here after they have been reviewed. You can already explore the mapped routes.</p><a class="text-link" href="{{ route('treks.index') }}">See treks &amp; hikes →</a>@endif
+            </div></li>
         @endforelse
     </ul>
-    <div class="mt-6">{{ $packages->links() }}</div>
+    @if($all)<div class="mt-6">{{ $packages->links() }}</div>@endif
 </article>
 @endsection

@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Algorithms\ScheduleOptimizer;
 use App\Contracts\Geographic\DistanceMatrixProviderInterface;
 use App\Contracts\Geographic\GeocodingProviderInterface;
 use App\Contracts\Geographic\RoutingProviderInterface;
@@ -23,6 +24,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(GeocodingProviderInterface::class, GeocodingService::class);
         $this->app->bind(RoutingProviderInterface::class, RoutingService::class);
         $this->app->bind(DistanceMatrixProviderInterface::class, DistanceMatrixService::class);
+        $this->app->bind(ScheduleOptimizer::class, fn () => new ScheduleOptimizer(
+            maxDays: (int) config('planner.max_days'), maxVisits: 12 * (int) config('planner.max_days')));
     }
 
     public function boot(): void

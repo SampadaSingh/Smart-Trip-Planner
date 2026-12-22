@@ -182,6 +182,7 @@
                     <li>Available {{ substr($day->start_time ?? '', 0, 5) }}–{{ substr($day->end_time ?? '', 0, 5) }}</li>
                     <li>{{ round($dayRoutes->sum('distance_km'), 1) }} km · {{ round($dayRoutes->sum('duration_minutes')) }} min travel by {{ $run?->input_snapshot['mode']['label'] ?? 'saved transport mode' }}</li>
                     <li>{{ $dayStops->where('stop_type', 'attraction')->sum('visit_duration_minutes') }} min visiting</li>
+                    @if($day->notes)<li>{{ $day->notes }}</li>@endif
                     @if($day->day_type !== 'rest')<li>Overnight base: {{ $day->title }} (lodging and meals arranged by you)</li>@endif
                 </ul>
                 <table class="stops">
@@ -194,12 +195,13 @@
                             <td>{{ $stop->stop_order }}</td>
                             <td><strong>{{ $stop->title_override ?? ucfirst($stop->stop_type) }}</strong>
                                 @if($place?->description)<p class="note">{{ \Illuminate\Support\Str::limit($place->description, 160) }}</p>@endif
+                                @if($stop->stop_type === 'attraction' && ($reason = $presentation['stop_reasons']['place-'.$stop->attraction_id] ?? null))<p class="note">{{ $reason }}</p>@endif
                                 @if($stop->stop_type === 'attraction' && filled($stop->notes))<p class="note">Check before you go: {{ $stop->notes }}</p>@endif
                             </td>
                             <td>{{ $time($stop->planned_arrival, $day->itinerary_date) }}</td>
                             <td>{{ $time($stop->planned_departure, $day->itinerary_date) }}</td>
                             <td class="num">{{ $stop->stop_type === 'attraction' ? $stop->visit_duration_minutes.' min' : '' }}</td>
-                            <td>@if($incoming){{ $incoming->distance_km }} km · {{ round((float) $incoming->duration_minutes) }} min · {{ $run?->input_snapshot['mode']['label'] ?? 'Transport' }} · {{ $money($incoming->estimated_cost) }}@endif</td>
+                            <td>@if($incoming){{ $incoming->distance_km }} km · {{ round((float) $incoming->duration_minutes) }} min · {{ $run?->input_snapshot['mode']['label'] ?? 'Transport' }} · {{ $incoming->estimated_cost === null ? 'Not priced' : $money($incoming->estimated_cost) }}@endif</td>
                             <td class="num">{{ $stop->stop_type === 'attraction' ? ($stop->estimated_cost === null ? 'Unknown' : $money($stop->estimated_cost)) : '' }}</td>
                         </tr>
                     @endforeach

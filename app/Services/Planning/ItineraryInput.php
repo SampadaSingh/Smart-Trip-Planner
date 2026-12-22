@@ -7,19 +7,20 @@ use App\Models\Destination;
 use App\Models\TransportRate;
 use App\Models\TransportRouteFare;
 use App\Models\Trip;
+use App\Services\TravelHistory;
 use DateTimeImmutable;
 use DateTimeZone;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class ItineraryInput
 {
-    public const MAX_DAYS = 14;
-
     /** Selected village destinations ('region-{id}' => true) for the trip being captured. */
     private array $villages = [];
 
-    public function __construct(private PlanningSnapshotFactory $factory, private PlanningReadinessService $readiness, private TrekPlanner $treks) {}
+    public function __construct(private PlanningSnapshotFactory $factory, private PlanningReadinessService $readiness, private TrekPlanner $treks,
+        private AttractionRanker $ranker, private PackageItineraryEvidence $packages, private TravelHistory $history) {}
 
     public function capture(Trip $trip, array $includeAttractionIds = []): array
     {
@@ -74,7 +75,7 @@ final class ItineraryInput
         $this->require($trip->route_type === 'return_to_start' || $trip->end_latitude !== null || blank($trip->end_location_text),
             'Set coordinates for the named end location or clear it to leave the route open.');
         $this->require($trip->timezone && in_array($trip->timezone, timezone_identifiers_list(), true), 'Choose a supported trip timezone.');
-        $this->require($trip->start_date->diffInDays($trip->end_date) < self::MAX_DAYS, 'Generation supports up to 14 calendar days.');
+        $this->require($trip->start_date->diffInDays($trip->end_date) < (int) config('planner.max_days'), 'Generation supports up to '.config('planner.max_days').' calendar days.');
         $this->require($rates->count() <= 256, 'Too many reviewed fares match these trip settings. Narrow the trip dates or ask the catalog administrator to review the fares.');
         $this->require($officialFares->count() <= 256, 'Too many confirmed bus route fares match these destinations.');
 
@@ -115,8 +116,9 @@ final class ItineraryInput
         }
         $choices = $trip->attractions->sortBy('id');
         $includeAttractionIds = array_values(array_unique(array_map('intval', $includeAttractionIds)));
-        $this->require(count($includeAttractionIds) <= 60 && count($choices) + count(array_diff($includeAttractionIds, $choices->modelKeys())) <= 60,
-            'The editor supports at most 60 attractions.');
+        $most = (int) config('planner.max_candidates');
+        $this->require(count($choices) + count(array_diff($includeAttractionIds, $choices->modelKeys())) <= $most,
+            "A trip supports at most {$most} attractions.");
         $additional = Attraction::with(['destination', 'category', 'tags', 'weeklyHours', 'dateExceptions'])
             ->whereIn('id', $includeAttractionIds)
             ->where('is_active', true)
@@ -137,24 +139,15 @@ final class ItineraryInput
         }
         $interests = $trip->interests->filter(fn ($tag) => $tag->is_active && $tag->pivot->importance_weight !== null)
             ->mapWithKeys(fn ($tag) => ['tag-'.$tag->id => (float) $tag->pivot->importance_weight])->sortKeys()->all();
+        $interestLabels = $trip->interests->mapWithKeys(fn ($tag) => ['tag-'.$tag->id => $tag->name])->only(array_keys($interests))->all();
         $catalogSummary = [];
         $automatic = [];
         // Bound the catalog pool fairly across destinations before ranking. Explicit choices are never silently removed.
-        $quota = max(1, intdiv(max(0, 60 - count($attractions)), count($destinations)));
+        $quota = min((int) config('planner.candidates_per_destination'),
+            max(1, intdiv(max(0, $most - count($attractions)), count($destinations))));
         foreach (array_keys($destinations) as $destination) {
-            $pool = Attraction::with(['destination', 'category', 'tags', 'weeklyHours', 'dateExceptions'])
-                // Catalog attractions are linked to cities and towns; a village draws on everything around it.
-                ->when(isset($this->villages[$destination]),
-                    fn ($query) => $this->withinRadius($query, $destinations[$destination]),
-                    // A town also covers remote attractions catalogued under the villages around it.
-                    fn ($query) => $query->whereIn('destination_id', Destination::where('parent_id', substr($destination, 7))
-                        ->where('destination_type', 'village')->pluck('id')->push((int) substr($destination, 7))))
-                ->where('is_active', true)
-                ->where('is_stale', false)
-                ->whereNull('merged_into_attraction_id')
-                ->whereIn('readiness_status', $this->provisionalEnabled()
-                    ? array_merge(['verified', 'published'], $this->provisionalStates())
-                    : ['verified', 'published'])
+            $pool = $this->catalog($destination, $destinations[$destination], isset($this->villages[$destination]))
+                ->with(['destination', 'category', 'tags', 'weeklyHours', 'dateExceptions'])
                 ->whereNotIn('id', $choices->modelKeys())
                 // Reviewed attractions always fill the pool before provisional ones.
                 ->orderByRaw("CASE WHEN readiness_status IN ('verified', 'published') THEN 0 ELSE 1 END")
@@ -170,56 +163,34 @@ final class ItineraryInput
                 }
             }
         }
-        $max = (int) config('geographic.max_matrix_points');
-        $slots = max(0, $max - count($points) - min(count($days) - 1, count($destinations)));
-        $ranking = app(ItineraryGenerator::class)->rankCandidates($automatic, ['interests' => $interests, 'budget_minor' => $budget, 'environment' => $preference]);
-        $ranked = array_column($ranking['ranked'] ?? [], 'id');
-        $chosen = [];
-        // Preserve an opportunity to visit every destination, then fill remaining matrix capacity by score.
-        foreach (array_keys($destinations) as $destination) {
-            if (collect($attractions)->contains(fn ($place) => ! $place['issues'] && $place['destination'] === $destination)) {
-                continue;
-            }
-            foreach ($ranked as $id) {
-                if ($automatic[$id]['destination'] === $destination) {
-                    $chosen[] = $id;
-                    break;
-                }
-            }
-        }
+        // Hints only: what the traveller has liked before, and which places published itineraries often include.
+        $history = array_intersect_key($this->history->for($trip->user, $trip->id), ['visited' => true, 'interests' => true]);
+        $evidence = $this->packages->forTrip($destinations, count($days),
+            array_column([...array_values($attractions), ...array_values($automatic)], 'id'), $trip->attractions->modelKeys());
+        $ranking = $this->ranker->rank($automatic, ['interests' => $interests, 'budget_minor' => $budget, 'environment' => $preference,
+            'history' => $history, 'package_evidence' => $evidence]);
         // Offer each destination about as many places as its days can hold (plus a small reserve for
         // repairs). Sending far more lets the day grouping drop well-ranked places purely by geography.
-        $perDay = match ($trip->travel_pace) { 'relaxed' => 3, 'packed' => 8, default => 5 };
-        $available = array_keys(array_filter($days, fn ($day) => ! $day['rest']));
+        $perDay = (int) (config('planner.pace_max_visits')[$trip->travel_pace] ?? config('planner.pace_max_visits.balanced'));
         $regions = array_keys($destinations);
-        $capacity = array_fill_keys($regions, 0);
-        foreach ($available as $index => $date) {
-            $capacity[$regions[intdiv($index * count($regions), count($available))]] += $perDay;
-        }
+        $usable = array_count_values(array_column(array_filter([...$attractions, ...$automatic], fn ($place) => ! $place['issues']), 'destination'));
+        $destinationDays = TripSkeleton::allocate($planningDays, array_replace(array_fill_keys($regions, 0), array_intersect_key($usable, $destinations)));
+        $capacity = array_map(fn ($count) => $count * $perDay, $destinationDays);
         foreach ($attractions as $place) {
             if (! $place['issues'] && isset($capacity[$place['destination']])) {
                 $capacity[$place['destination']]--;
             }
         }
-        $taken = array_count_values(array_map(fn ($id) => $automatic[$id]['destination'], $chosen));
-        foreach ($ranked as $id) {
+        $taken = [];
+        foreach (array_column($ranking['ranked'], 'id') as $id) {
             $region = $automatic[$id]['destination'];
-            if (! in_array($id, $chosen, true) && ($taken[$region] ?? 0) < (int) ceil(max(0, $capacity[$region] ?? 0) * 1.2) + 2) {
-                $chosen[] = $id;
+            if (($taken[$region] ?? 0) < (int) ceil(max(0, $capacity[$region] ?? 0) * 1.2) + 2) {
                 $taken[$region] = ($taken[$region] ?? 0) + 1;
+                $attractions[$id] = $automatic[$id];
+                // Coordinates are captured with each automatic candidate, never inferred from the destination.
+                $points[$id] = $automatic[$id]['point'];
             }
         }
-        $chosen = array_slice(array_values(array_unique($chosen)), 0, $slots);
-        foreach ($chosen as $id) {
-            $attractions[$id] = $automatic[$id];
-            $place = $automatic[$id];
-            // Coordinates are captured with each automatic candidate, never inferred from the destination.
-            $points[$id] = $place['point'];
-        }
-        // The generator adds at most one overnight routing point per destination.
-        $max = (int) config('geographic.max_matrix_points');
-        $this->require(count($points) + min(count($days) - 1, count($destinations)) <= $max,
-            "The road matrix supports {$max} locations including trip endpoints and overnight bases. Select fewer attractions or split the trip.");
 
         return [
             'revision' => $trip->input_revision, 'timezone' => $trip->timezone,
@@ -227,7 +198,7 @@ final class ItineraryInput
             'currency' => $trip->budget_currency, 'budget_minor' => $budget, 'budget_flexibility' => $trip->budget_flexibility,
             'travelers' => (int) $trip->traveler_count, 'pace' => $trip->travel_pace, 'environment' => $preference,
             'endpoint' => $endpoint, 'points' => $points, 'attractions' => $attractions, 'interests' => $interests,
-            'catalog_summary' => $catalogSummary,
+            'destination_days' => $destinationDays, 'catalog_summary' => $catalogSummary, 'interest_labels' => $interestLabels, 'history' => $history, 'package_evidence' => $evidence,
             'mode' => ['id' => $mode->id, 'code' => $mode->mode_code, 'label' => $mode->name, 'profile' => $mode->routing_profile,
                 'estimated_speed_kph' => $mode->estimated_speed_kph, 'distance_factor' => $mode->distance_factor],
             'bus_category' => 'normal',
@@ -251,6 +222,34 @@ final class ItineraryInput
                 'source' => $rate->source_notes, 'verified' => $rate->verified_at->toDateString(),
             ])->all(),
         ];
+    }
+
+    /** @return list<string> names of the trip destinations that have no place to plan with */
+    public function destinationsWithoutPlaces(Trip $trip): array
+    {
+        $destinations = $trip->destinations->isNotEmpty() ? $trip->destinations : collect([$trip->primaryDestination])->filter();
+
+        return $destinations->filter(fn ($destination) => $this->catalog('region-'.$destination->id,
+            ['latitude' => $destination->latitude, 'longitude' => $destination->longitude], $destination->destination_type === 'village')->doesntExist())
+            ->pluck('name')->values()->all();
+    }
+
+    /** Places the planner may use for one destination. */
+    private function catalog(string $key, array $destination, bool $village): Builder
+    {
+        return Attraction::query()
+            // Catalog attractions are linked to cities and towns; a village draws on everything around it.
+            ->when($village,
+                fn ($query) => $this->withinRadius($query, $destination),
+                // A town also covers remote attractions catalogued under the villages around it.
+                fn ($query) => $query->whereIn('destination_id', Destination::where('parent_id', substr($key, 7))
+                    ->where('destination_type', 'village')->pluck('id')->push((int) substr($key, 7))))
+            ->where('is_active', true)
+            ->where('is_stale', false)
+            ->whereNull('merged_into_attraction_id')
+            ->whereIn('readiness_status', $this->provisionalEnabled()
+                ? array_merge(['verified', 'published'], $this->provisionalStates())
+                : ['verified', 'published']);
     }
 
     private function attraction(Attraction $place, Trip $trip, array $destinations, DateTimeImmutable $from, DateTimeImmutable $until): array
@@ -284,7 +283,7 @@ final class ItineraryInput
 
         return [
             'id' => $place->id, 'label' => $place->name, 'destination' => $destination, 'priority' => $priority,
-            'stop_order' => $place->pivot?->stop_order, 'issues' => $issues,
+            'chosen' => $place->pivot !== null, 'stop_order' => $place->pivot?->stop_order, 'issues' => $issues,
             'provisional' => false, 'warnings' => [],
             'point' => $issues ? null : $this->point($place->name, $place->latitude, $place->longitude, $destination),
             'cost_minor' => $cost, 'fee' => $place->entrance_fee, 'fee_basis' => $place->fee_basis,
@@ -437,7 +436,7 @@ final class ItineraryInput
 
         return [
             'id' => $place->id, 'label' => $place->name, 'destination' => $destination, 'priority' => $priority,
-            'stop_order' => $place->pivot?->stop_order, 'issues' => [],
+            'chosen' => $place->pivot !== null, 'stop_order' => $place->pivot?->stop_order, 'issues' => [],
             'provisional' => true, 'warnings' => $warnings,
             'point' => $this->point($place->name, $place->latitude, $place->longitude, $destination),
             'cost_minor' => $cost, 'fee' => $feeKnown ? $place->entrance_fee : null,
