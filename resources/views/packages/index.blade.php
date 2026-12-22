@@ -25,7 +25,7 @@
         <label>Search<input type="search" name="q" value="{{ $filters['q'] ?? '' }}" maxlength="120" placeholder="Package or place"></label>
         <label>Destination<select name="region"><option value="">Anywhere</option>@foreach($regions as $region)<option value="{{ $region }}" @selected(($filters['region'] ?? '') === $region)>{{ $region }}</option>@endforeach</select></label>
         <label>Duration<select name="duration"><option value="">Any length</option>@foreach(config('package_recommendations.durations') as $key => [$low, $high])<option value="{{ $key }}" @selected(($filters['duration'] ?? '') === $key)>{{ $high ? $low.'–'.$high.' days' : $low.' days or more' }}</option>@endforeach</select></label>
-        <label>Budget per person (USD)<input type="number" name="budget" value="{{ $filters['budget'] ?? '' }}" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Any"></label>
+        <label>Budget per person ({{ $currency }})<input type="number" name="budget" value="{{ $filters['budget'] ?? '' }}" min="1" max="1000000" step="1" inputmode="numeric" placeholder="Any"></label>
         <label>Pace<select name="pace"><option value="">Any pace</option>@foreach(config('package_recommendations.pace') as $difficulty => $pace)<option value="{{ $pace }}" @selected(($filters['pace'] ?? '') === $pace)>{{ ucfirst($pace) }} ({{ $difficulty }})</option>@endforeach</select></label>
         @if($interests->isNotEmpty())
             <details class="package-interests" @if(!empty($filters['interests'])) open @endif>
@@ -47,11 +47,12 @@
                 <p>@if($personalized)Ranked by your interests, trips and saved packages.@elseif(auth()->check())No close match to your preferences yet, so these are popular and easy to start with. <a class="text-link" href="{{ auth()->user()->hasRole('traveler') ? route('traveler.profile') : route('dashboard') }}">Update your interests</a>@else Popular and easy to start with. <a class="text-link" href="{{ route('login') }}">Sign in</a> for suggestions based on your interests.@endif</p>
             @endunless
         </div>
-        <p class="package-heading-links">
+        <div class="package-heading-links">
+            @include('packages.partials.currency')
             @if($hasSaved && empty($filters['saved']))<a class="text-link" href="{{ route('packages.index', ['saved' => 1]) }}">Saved packages</a>@endif
             @if($all)<a class="text-link" href="{{ $with(['view' => null, 'saved' => null]) }}">See recommended</a>
             @elseif($total > 0)<a class="button button-outline button-small" href="{{ $with(['view' => 'all']) }}">View all {{ $total }} {{ Str::plural('package', $total) }}</a>@endif
-        </p>
+        </div>
     </div>
     <ul class="trip-card-grid">
         @forelse($packages as $package)
@@ -60,12 +61,13 @@
                 if ($package->difficultyText()) { $chips[] = ['label' => $package->difficultyText(), 'tone' => $package->difficulty ?? 'plain']; }
                 if ($package->max_altitude_m) { $chips[] = ['label' => number_format($package->max_altitude_m).' m', 'tone' => 'alt']; }
                 $image = $package->primaryImage;
+                $shown = $price($package);
             @endphp
             <li>
                 <x-trip-card :kind="in_array($package->package_type, ['trek', 'expedition'], true) ? 'trek' : 'sightseeing'" :title="$package->name" :href="route('packages.show', $package)" heading-level="2"
                     :place="$package->region" :days="$package->duration_days" :chips="$chips" :excerpt="$package->description"
                     :image="$image?->thumbnail_url ?? $image?->image_url" :image-alt="$image?->alt_text ?? $image?->caption" :image-credit="$image?->creditText()"
-                    :price-lead="$package->priceText() ? 'From' : 'Price'" :price="$package->priceText()" :price-note="$package->priceText() ? $package->price_basis : 'not listed'"
+                    :price-lead="$shown ? (($shown['note'] ?? null) ? 'From about' : 'From') : 'Price'" :price="$shown['text'] ?? null" :price-note="$shown ? $package->price_basis : 'not listed'"
                     :action="['label' => 'View package', 'method' => 'get', 'url' => route('packages.show', $package)]">
                     @isset($reasons[$package->id])<p class="package-reason">{{ $reasons[$package->id] }}</p>@endisset
                     @if($package->sourceText())<p class="package-source">{{ $package->sourceText() }}</p>@endif

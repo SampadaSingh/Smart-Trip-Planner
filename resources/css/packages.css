@@ -70,3 +70,5 @@
     .package-days > li:has(figure) { grid-template-columns: minmax(0, 1fr) 13rem; }
     .package-lists { grid-template-columns: 1fr 1fr; }
 }
+.package-currency label { display: flex; align-items: center; gap: 8px; color: #68766f; font-size: 13px; font-weight: 600; }
+.package-currency select { min-height: 36px; padding: 5px 9px; border: 1px solid #dce5de; border-radius: 8px; background: #fff; color: #26352f; }

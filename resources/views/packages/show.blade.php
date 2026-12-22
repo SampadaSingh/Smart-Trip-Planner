@@ -14,12 +14,14 @@
             @if($package->description)<p>{{ $package->description }}</p>@endif
         </div>
         <div class="package-price">
-            @if($package->priceText())
-                <span>From</span><strong>{{ $package->priceText() }}</strong><span>{{ $package->price_basis ?? '' }}</span>
+            @if($price)
+                <span>{{ $price['note'] ? 'From about' : 'From' }}</span><strong>{{ $price['text'] }}</strong><span>{{ $package->price_basis ?? '' }}</span>
+                @if($price['note'])<small>{{ $price['note'] }}</small>@endif
                 @if($package->price_valid_until)<small>Offer until {{ $package->price_valid_until->format('j M Y') }}</small>@endif
             @else
                 <span>Price not listed</span>
             @endif
+            @if($price)@include('packages.partials.currency')@endif
             @if($traveler)
                 <form method="POST" action="{{ $saved ? route('packages.unsave', $package) : route('packages.save', $package) }}">
                     @csrf @if($saved) @method('DELETE') @endif

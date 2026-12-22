@@ -2,6 +2,10 @@
 
 Last updated: **2026-12-22 (Asia/Kathmandu)**.
 
+## Package prices in other currencies (2026-12-22)
+
+The packages list and package pages have a Currency menu (USD by default; NPR, INR, EUR, GBP, AUD, CAD, CNY, JPY). Prices are converted with Nepal Rastra Bank's daily rate (middle of buy and sell), cached 12 hours; the last good rate is used if the bank cannot be reached, and USD is shown if there is none. The budget filter uses the chosen currency. Saved prices are not changed.
+
 ## Route evidence removed from the plan (2026-12-22)
 
 The "Travel legs and route evidence" section is gone from each day. Distance, time, price and "Not priced" still show between stops.

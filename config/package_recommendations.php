@@ -5,6 +5,9 @@
  * read by the planner. See docs/SCRAPED_PACKAGE_RECOMMENDATIONS.md.
  */
 return [
+    // Currencies a visitor can view prices in. The first is the default.
+    'display_currencies' => ['USD', 'NPR', 'INR', 'EUR', 'GBP', 'AUD', 'CAD', 'CNY', 'JPY'],
+
     'limit' => 9, // recommended cards shown first (6 to 12)
     'per_group' => 3, // variety: at most this many cards from one region, or of one type when nothing matches strongly, while others are available
     'cache_minutes' => 1440,

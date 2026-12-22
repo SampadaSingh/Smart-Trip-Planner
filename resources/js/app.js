@@ -12,6 +12,7 @@ import { initializeConfirmForms } from './admin-confirm.js';
 import { initializeAdminModals, initializeAdminShell } from './admin-modal.js';
 
 initializeNavigation();
+document.addEventListener('change', event => { if (event.target.matches?.('[data-auto-submit]')) event.target.form.requestSubmit(); });
 initializeWorkspaceCalendar();
 initializeWorkspaceForms();
 initializeExpenses();
