@@ -154,7 +154,6 @@
     .password-toggle { @apply absolute inset-y-0.5 right-1 min-h-11 min-w-12 rounded-md px-2 text-xs font-semibold text-brand-deep hover:bg-sage; }
     .checkbox-field { @apply flex min-h-11 items-start gap-3 text-sm leading-6 text-muted; }
     .checkbox-field input { @apply mt-1 size-4 shrink-0 accent-brand; }
-    .checkbox-terms a { @apply font-medium text-brand-deep underline underline-offset-2; }
     .auth-note a { @apply font-semibold text-brand-deep underline-offset-4 hover:underline; }
     .auth-note { @apply mt-4 text-center text-sm text-muted; }
     .notice { @apply my-5 rounded-xl border p-4 text-sm leading-6; }

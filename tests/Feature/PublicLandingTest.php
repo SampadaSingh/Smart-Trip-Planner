@@ -96,7 +96,7 @@ class PublicLandingTest extends TestCase
 
         $this->get($url)->assertRedirect(route('login'));
         $this->post(route('register'), ['name' => 'New Traveler', 'email' => 'new@example.com', 'password' => 'password',
-            'password_confirmation' => 'password', 'terms' => '1'])->assertRedirect($url);
+            'password_confirmation' => 'password'])->assertRedirect($url);
     }
 
     public function test_login_ignores_a_remembered_page_outside_the_traveler_area(): void

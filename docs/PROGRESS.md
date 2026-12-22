@@ -2,6 +2,10 @@
 
 Last updated: **2026-12-22 (Asia/Kathmandu)**.
 
+## Minimal login and signup pages (2026-12-22)
+
+The photo panel is gone from the login, register, forgot/reset/confirm password and verify email pages. They now show one white card centred on pale green, using only the `design.md` palette. The privacy/terms checkbox was removed from signup (owner's decision; acceptance was never stored), so signup now differs from `design.md` P-04. The privacy page and its footer link remain. Spacing is compact, and on short wide windows the signup fields sit in pairs, so signup fits without scrolling. Password hints sit above the input so a phone keyboard does not cover them, input borders are darker, and after a failed submit the cursor starts in the first field with an error. Other fields, validation and routes are unchanged. Files: `auth/register.blade.php`, `RegisterRequest`, `layouts/guest.blade.php`, `components/auth/field.blade.php`, `resources/css/landing.css`.
+
 ## Traveler interests (2026-12-22)
 
 Added 15 interests (Culture & Heritage to Camping & Outdoor Activities) through `InterestTagSeeder`, shown in the profile and the trip form. The seeder is safe to rerun and never renames an existing tag. To add them elsewhere: `php artisan db:seed --class=InterestTagSeeder`.

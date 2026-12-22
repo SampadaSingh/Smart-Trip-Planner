@@ -1,6 +1,6 @@
 /* Public home page, shared public navigation, and the login/registration pages. */
 .landing-page, .auth-page { --font-sans: "Plus Jakarta Sans Variable", "Inter Variable", system-ui, sans-serif; --lp-paper: #fbfaf6; font-family: var(--font-sans); background: var(--lp-paper); }
-.landing-page em, .auth-page em { font-family: "Fraunces Variable", Georgia, serif; font-weight: 460; font-style: italic; letter-spacing: -.02em; }
+.landing-page em { font-family: "Fraunces Variable", Georgia, serif; font-weight: 460; font-style: italic; letter-spacing: -.02em; }
 
 /* Navigation */
 .site-navbar { background: #fff; border-bottom: 1px solid var(--color-line); }
@@ -164,30 +164,33 @@
 .lp-cta :focus-visible, .lp-hero .lp-pill:focus-visible { outline-color: #fff; }
 .landing-page .site-footer { background: #0c3b32; }
 
-/* Login, registration and password pages */
-.auth-page { display: grid; min-height: 100svh; }
-.auth-photo { display: none; }
-.auth-side { display: flex; flex-direction: column; min-width: 0; padding: 1.5rem 1.25rem 3rem; }
-.auth-card { flex: none; width: 100%; max-width: 26rem; margin: auto; padding-top: 2.5rem; }
-.auth-card h1 { margin: 0; color: var(--color-brand-deep); font-size: clamp(1.85rem, 5vw, 2.35rem); font-weight: 600; line-height: 1.15; letter-spacing: -.03em; }
-.auth-card__intro { margin: .6rem 0 0; color: var(--color-muted); }
-.auth-card .auth-form { margin-top: 1.9rem; }
-.auth-card .form-field input { border-color: #cbd8d0; border-radius: .8rem; }
+/* Login, registration and password pages: one card, centred on pale green */
+.auth-page { align-items: center; justify-content: safe center; gap: 1rem; min-height: 100svh; padding: 1rem; background: var(--color-sage); }
+.auth-card { flex: none; width: 100%; max-width: 27rem; padding: 1.25rem 1.25rem .5rem; border: 1px solid var(--color-line); border-radius: 1.25rem; background: #fff; box-shadow: var(--shadow-soft); }
+.auth-card h1, .auth-card__intro { text-align: center; }
+.auth-card h1 { margin: 0; color: var(--color-brand-deep); font-size: 1.6rem; font-weight: 650; line-height: 1.2; letter-spacing: -.025em; }
+.auth-card__intro { margin: .25rem 0 0; color: var(--color-muted); font-size: .95rem; line-height: 1.5; }
+.auth-card .auth-form { gap: .85rem; margin-top: 1rem; }
+.auth-card .form-field { gap: .3rem; }
+.auth-label { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 .75rem; }
+/* Darker than --color-line, so the edge of each input is easy to see. */
+.auth-card .form-field input { border-color: color-mix(in srgb, var(--color-muted) 80%, #fff); border-radius: .75rem; min-height: 44px; padding-block: .5rem; }
+.auth-card .form-field input:focus { border-color: var(--color-brand); }
 .auth-card .form-field input[aria-invalid="true"] { border-color: var(--color-error); }
-.auth-card .field-hint { margin: 0; font-size: .85rem; }
-.auth-card .button { width: 100%; border-radius: 999px; }
-.auth-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; font-size: .9rem; }
+.auth-card .field-hint { margin: 0; font-size: .8rem; line-height: 1.25rem; }
+.auth-card .button { width: 100%; margin-top: .25rem; border-radius: 999px; font-size: 1rem; }
+.auth-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; margin-block: -.5rem; font-size: .9rem; }
 .auth-row .checkbox-field { align-items: center; }
 .auth-row .checkbox-field input { margin-top: 0; }
+.auth-row a, .auth-switch a { display: inline-flex; align-items: center; min-height: 44px; }
 .auth-row a, .auth-switch a, .auth-switch button { color: var(--color-brand-deep); font-weight: 650; text-underline-offset: 4px; }
 .auth-row a:hover, .auth-switch a:hover, .auth-switch button:hover { text-decoration: underline; }
-.auth-switch { margin: 1.75rem 0 0; color: var(--color-muted); font-size: .95rem; text-align: center; }
+.auth-switch { margin: 1rem 0 0; padding-top: .5rem; border-top: 1px solid var(--color-line); color: var(--color-muted); font-size: .95rem; text-align: center; }
 .auth-switch button { min-height: 44px; border: 0; background: none; }
-@media (min-width: 60rem) {
-    .auth-page { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
-    .auth-photo { position: sticky; top: .75rem; display: block; height: calc(100svh - 1.5rem); margin: .75rem 0 .75rem .75rem; overflow: hidden; border-radius: 1.5rem; background: #1d4f8d; color: #fff; }
-    .auth-photo img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
-    .auth-photo::after { content: ""; position: absolute; inset: 45% 0 0; background: linear-gradient(transparent, rgb(9 38 31 / .88)); }
-    .auth-photo p { position: absolute; z-index: 1; inset: auto 2.25rem 2rem; margin: 0; font-size: clamp(1.75rem, 2.6vw, 2.5rem); font-weight: 600; line-height: 1.2; letter-spacing: -.03em; }
-    .auth-side { padding: 2rem 2.5rem; }
+@media (min-width: 40rem) { .auth-card { padding: 1.5rem 2rem .5rem; } }
+/* Laptop-height windows: signup fields sit in pairs, so the page fits without scrolling. */
+@media (min-width: 48rem) and (max-height: 45rem) {
+    .auth-card:has(.auth-form--signup) { max-width: 40rem; }
+    .auth-form--signup { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+    .auth-form--signup .button { grid-column: 1 / -1; }
 }
