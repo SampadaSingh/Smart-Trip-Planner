@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\TransportPricingController;
 use App\Http\Controllers\Admin\TrekkingPackageController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Auth\PasswordController;
+use App\Http\Controllers\LandingController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Traveler\DashboardController as TravelerDashboardController;
 use App\Http\Controllers\Traveler\ItineraryController;
@@ -22,7 +23,7 @@ use App\Http\Controllers\Traveler\ExpenseMemberController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::view('/', 'pages.landing')->name('landing');
+Route::get('/', LandingController::class)->name('landing');
 Route::view('/privacy', 'pages.privacy')->name('privacy');
 
 Route::get('/dashboard', function (Request $request) {

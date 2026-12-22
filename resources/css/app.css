@@ -1,4 +1,6 @@
 @import "@fontsource-variable/inter";
+@import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource-variable/fraunces/wght-italic.css";
 @import "tailwindcss" source(none);
 @import "./planner.css";
 @import "./itinerary.css";
@@ -7,6 +9,7 @@
 @import "./trip-cards.css";
 @import "./expenses.css";
 @import "./admin.css";
+@import "./landing.css";
 
 @source "../views/**/*.blade.php";
 @source "../js/**/*.js";
@@ -123,86 +126,13 @@
     .quiet-button { @apply inline-flex min-h-11 items-center justify-center rounded-lg px-3 py-2 text-sm font-semibold text-brand-deep hover:bg-sage; }
     .text-link { @apply inline-flex items-center gap-2 text-sm font-semibold text-brand-deep underline-offset-4 hover:underline; }
     .eyebrow { @apply mb-3 flex items-center gap-2 text-xs font-bold tracking-[0.12em] text-brand uppercase; }
-    .eyebrow-dot, .route-status-dot { @apply inline-block size-2 shrink-0 rounded-full bg-brand; }
     .section-space { @apply py-14 sm:py-20 lg:py-22; }
     .display-heading { @apply m-0 text-brand-deep; font-size: clamp(1.85rem, 3.8vw, 3rem); font-weight: 620; letter-spacing: -0.055em; line-height: 1.15; }
     .section-lead { @apply m-0 text-base leading-7 text-muted; }
     .section-heading-row { @apply mb-9 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between lg:gap-10; }
     .section-heading-row > div { @apply max-w-2xl; }
     .section-heading-row .section-lead { @apply max-w-md; }
-    .source-note, .hero-note { @apply mt-5 text-xs leading-relaxed text-muted; }
-    .landing-hero { @apply pt-12 pb-8 lg:pt-20; }
-    .landing-hero h1 { @apply m-0 text-brand-deep; font-size: clamp(2.45rem, 5.2vw, 4.25rem); font-weight: 650; letter-spacing: -0.065em; line-height: 1.08; }
-    .landing-hero h1 span { @apply text-brand; }
-    .landing-hero-copy { @apply mt-6 max-w-xl text-base leading-7 text-muted sm:text-lg; }
-    .landing-hero-actions { @apply mt-7 flex flex-col flex-wrap gap-3 sm:flex-row; }
-    .hero-photo { @apply relative m-0 min-w-0 overflow-hidden rounded-2xl bg-ice shadow-soft; }
-    .hero-photo img { @apply h-[300px] w-full object-cover sm:h-[380px] lg:h-[480px]; object-position: center 54%; }
-    .hero-photo figcaption { @apply absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-linear-to-t from-brand-deep/90 to-transparent px-4 pt-10 pb-4 text-white sm:flex-row sm:items-end sm:justify-between sm:gap-4; }
-    .hero-photo figcaption span { @apply text-sm font-semibold; }
-    .hero-photo figcaption a, .image-credit a { @apply text-[0.7rem] leading-relaxed underline underline-offset-2; }
-    .trip-type-strip { @apply mt-10 flex flex-col gap-3 border-y border-line py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6; }
-    .trip-type-strip > span { @apply text-sm text-muted; }
-    .trip-type-strip ul { @apply m-0 flex list-none flex-wrap gap-2 p-0; }
-    .trip-type-strip li { @apply rounded-full bg-sage px-3 py-1 text-xs font-semibold text-brand-deep; }
-    .feature-row { @apply mt-10 grid border-y border-line lg:grid-cols-3; }
-    .feature-item { @apply grid grid-cols-[2rem_minmax(0,1fr)] gap-3 py-6 lg:pr-5; }
-    .feature-item + .feature-item { @apply border-t border-line lg:border-t-0 lg:border-l lg:pl-5; }
-    .feature-index { @apply text-xs font-bold tracking-wider text-brand; }
-    .feature-item h3, .step-item h3 { @apply m-0 text-base font-semibold tracking-tight text-ink; }
-    .feature-item p, .step-item p { @apply mt-2 text-sm leading-6 text-muted; }
-    .destination-section { @apply bg-[#fbfdfb]; }
-    .destination-grid article { @apply h-full; }
-    .destination-feature { @apply relative min-h-[380px] overflow-hidden rounded-xl bg-brand-deep text-white sm:min-h-[430px]; }
-    .destination-feature::after { @apply pointer-events-none absolute inset-x-0 top-[20%] bottom-0 bg-linear-to-t from-brand-deep/95 via-brand-deep/50 to-transparent; content: ""; }
-    .destination-feature > img { @apply absolute inset-0 h-full w-full object-cover; }
-    .destination-feature .destination-copy { @apply absolute right-5 bottom-12 left-5 z-10 max-w-xl sm:right-8 sm:left-8; }
-    .destination-copy h3 { @apply m-0 text-2xl font-semibold tracking-tight sm:text-3xl; }
-    .destination-copy p:not(.destination-kicker) { @apply mt-3 max-w-lg text-sm leading-6; }
-    .destination-kicker { @apply mb-2 text-xs font-bold tracking-widest text-sunshine uppercase; }
-    .destination-copy a { @apply mt-4 inline-flex gap-2 text-sm font-semibold underline-offset-4 hover:underline; }
-    .destination-feature .image-credit { @apply absolute right-4 bottom-3 left-4 z-10 m-0 text-white/90; }
-    .destination-side { @apply flex flex-col overflow-hidden rounded-xl border border-line bg-white; }
-    .destination-side > img { @apply h-[210px] w-full object-cover; }
-    .destination-side .image-credit { @apply m-0 px-4 pt-2 text-muted; }
-    .destination-side .destination-copy { @apply px-5 pt-3 pb-6; }
-    .destination-side .destination-copy h3, .destination-side .destination-copy a { @apply text-brand-deep; }
-    .destination-side .destination-kicker { @apply text-brand; }
-    .destination-side .destination-copy p:not(.destination-kicker) { @apply text-muted; }
-    .how-section { @apply bg-sage; }
-    .steps-row { @apply mt-10 grid gap-7 md:grid-cols-3; }
-    .step-item { @apply border-t border-brand/20 pt-5; }
-    .step-number { @apply mb-4 grid size-9 place-items-center rounded-full bg-white text-sm font-bold text-brand-deep; }
-    .itinerary-preview { @apply ml-auto w-full max-w-2xl rounded-2xl border border-line bg-white p-5 shadow-soft sm:p-8; }
-    .preview-topline { @apply flex flex-wrap items-start justify-between gap-3 border-b border-line pb-5; }
-    .preview-label, .preview-days { @apply text-xs text-muted; }
-    .preview-topline h3 { @apply mt-1 text-xl font-semibold tracking-tight text-brand-deep; }
-    .preview-days { @apply rounded-md bg-ice px-2.5 py-1.5 text-brand-deep; }
-    .preview-stops { @apply m-0 list-none p-0; }
-    .preview-stops li { @apply flex items-center gap-4 border-b border-line py-4; }
-    .preview-stops li > span:last-child { @apply grid min-w-0 gap-1; }
-    .preview-stops strong { @apply text-sm font-semibold; }
-    .preview-stops small { @apply text-xs text-muted; }
-    .stop-count { @apply grid size-8 shrink-0 place-items-center rounded-full bg-sage text-xs font-bold text-brand-deep; }
-    .preview-footnote { @apply pt-4 text-xs text-muted; }
-    .route-preview-section { @apply bg-ice; }
-    .route-preview-panel { @apply w-full max-w-xl rounded-2xl border border-sky/20 bg-white p-5 sm:p-6; }
-    .route-preview-header { @apply flex flex-wrap items-center gap-2.5 border-b border-line pb-4 text-sm font-semibold text-brand-deep; }
-    .route-status { @apply ml-auto rounded-md bg-ice px-2 py-1 text-xs font-medium text-brand-deep; }
-    .route-preview-body { @apply py-6; }
-    .route-stop { @apply flex items-center gap-4 text-sm; }
-    .route-stop > span { @apply grid size-9 shrink-0 place-items-center rounded-full bg-sage text-xs font-bold text-brand-deep; }
-    .route-stop strong { @apply font-semibold; }
-    .route-connector { @apply my-2 ml-4 h-6 border-l-2 border-dashed border-brand/30; }
-    .route-preview-note { @apply border-t border-line pt-4 text-xs leading-relaxed text-muted; }
-    .faq-heading { @apply mb-8 max-w-2xl; }
-    .faq-list { @apply max-w-4xl border-t border-line; }
-    .faq-list details { @apply border-b border-line; }
-    .faq-list summary { @apply relative min-h-14 list-none py-5 pr-9 text-base font-semibold text-ink; }
-    .faq-list summary::-webkit-details-marker { display: none; }
-    .faq-list summary::after { @apply absolute right-1 text-xl font-normal text-brand; content: "+"; }
-    .faq-list details[open] summary::after { content: "−"; }
-    .faq-list details p { @apply mb-5 max-w-3xl text-sm leading-6 text-muted; }
+    .source-note { @apply mt-5 text-xs leading-relaxed text-muted; }
     .site-footer { @apply mt-auto bg-brand pt-11 pb-5 text-white/90; }
     .site-footer :focus-visible { @apply outline-white; }
     .footer-main { @apply flex flex-col items-start justify-between gap-7 md:flex-row; }
@@ -210,11 +140,6 @@
     .footer-links { @apply flex flex-wrap gap-x-6 gap-y-2 text-sm text-white; }
     .footer-links a { @apply inline-flex min-h-11 items-center underline-offset-4 hover:underline; }
     .footer-bottom { @apply mt-8 flex flex-col gap-2 border-t border-white/25 pt-5 text-xs sm:flex-row sm:justify-between sm:gap-6; }
-    .guest-header { @apply border-b border-line py-5; }
-    .auth-section { @apply bg-[#fbfdfb] py-12 sm:py-16; }
-    .auth-panel { @apply mx-auto w-full max-w-lg rounded-2xl border border-line bg-white p-6 shadow-soft sm:p-10; }
-    .auth-panel h1 { @apply text-3xl leading-tight font-semibold tracking-tight text-brand-deep; }
-    .auth-intro { @apply mt-3 mb-6 text-sm leading-6 text-muted; }
     .auth-form { @apply grid gap-5; }
     .form-field { @apply grid min-w-0 gap-2; }
     .form-field label { @apply text-sm font-medium text-ink; }
@@ -229,9 +154,7 @@
     .checkbox-field { @apply flex min-h-11 items-start gap-3 text-sm leading-6 text-muted; }
     .checkbox-field input { @apply mt-1 size-4 shrink-0 accent-brand; }
     .checkbox-terms a { @apply font-medium text-brand-deep underline underline-offset-2; }
-    .auth-submit { @apply w-full; }
-    .auth-switch { @apply mt-6 text-center text-sm text-muted; }
-    .auth-switch a, .auth-note a { @apply font-semibold text-brand-deep underline-offset-4 hover:underline; }
+    .auth-note a { @apply font-semibold text-brand-deep underline-offset-4 hover:underline; }
     .auth-note { @apply mt-4 text-center text-sm text-muted; }
     .notice { @apply my-5 rounded-xl border p-4 text-sm leading-6; }
     .notice-success { @apply border-success/25 bg-sage text-brand-deep; }

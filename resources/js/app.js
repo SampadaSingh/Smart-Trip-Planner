@@ -40,6 +40,14 @@ if (itineraryProgress) {
     import('./itinerary-status').then(({ initializeItineraryStatus }) => initializeItineraryStatus(itineraryProgress));
 }
 
+// Home page trip form: the return date cannot be before the departure date.
+const tripStart = document.querySelector('[data-trip-start]');
+const tripEnd = document.querySelector('[data-trip-end]');
+tripStart?.addEventListener('change', () => {
+    tripEnd.min = tripStart.value || tripStart.min;
+    if (tripEnd.value && tripEnd.value < tripEnd.min) tripEnd.value = '';
+});
+
 document.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target : null;
     const button = target?.closest('[data-password-toggle]');

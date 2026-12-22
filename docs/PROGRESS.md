@@ -1,6 +1,15 @@
 # Development progress and next steps
 
-Last updated: **2026-12-21 (Asia/Kathmandu)**.
+Last updated: **2026-12-22 (Asia/Kathmandu)**.
+
+## Landing, login and register redesign (2026-12-22)
+
+**Scope:** New public home page and account pages, on **`sampada`**, not committed.
+
+- **Landing (`LandingController`, `pages/landing.blade.php`, `resources/css/landing.css`):** photo hero with a trip form, benefits, region cards, temple cards, trek list, how it works, FAQ and a closing call to action. Photos come from `attractions.commons_image_url` and load from Wikimedia at a reduced width, without on-page credits (owner's decision). Trek facts come from `trekking_routes`. Cards whose photo is missing are left out; the hero, Kathmandu Valley and Pokhara fall back to `public/images/destinations`.
+- **Trip form:** opens `traveler.trips.create` with destination, dates and travellers filled in. Guests log in or register first, then return to it (`App\Support\PostLoginRedirect`, limited to `/app/` pages). Invalid values in the link are ignored.
+- **Account pages:** login, register, forgot/reset/confirm password and verify email share one layout (`layouts/guest.blade.php`) and one field component (`components/auth/field.blade.php`) with show/hide password and inline errors. The Laravel logo is replaced by a mountain mark, also used in the shared brand.
+- **Fonts:** `@fontsource-variable/plus-jakarta-sans` and `@fontsource-variable/fraunces`, used only on these pages. Run `npm install` after pulling.
 
 ## Itinerary cards in a package-card format (2026-12-21, fourth pass)
 

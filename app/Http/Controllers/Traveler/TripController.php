@@ -16,6 +16,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class TripController extends Controller
 {
@@ -43,6 +45,7 @@ class TripController extends Controller
             'daily_start_time' => '08:00', 'daily_end_time' => '18:00']);
 
         return view('traveler.trips.edit', $this->formData($trip) + [
+            'prefill' => $this->prefill($request),
             'preference' => $defaults?->indoor_outdoor_preference ?? 'mixed',
             'selectedInterests' => $request->user()->defaultInterests->mapWithKeys(fn ($tag) => [$tag->id => $tag->pivot->weight])->all(),
             'selectedModes' => $defaults?->defaultTransportMode?->isSupported() ? [$defaults->default_transport_mode_id] : [],
@@ -129,6 +132,17 @@ class TripController extends Controller
             'selectedInterests' => $trip->interests->mapWithKeys(fn ($tag) => [$tag->id => $tag->pivot->importance_weight])->all(),
             'selectedModes' => $trip->transportModes->modelKeys(),
         ]);
+    }
+
+    /** Starting values from the home page trip form. Anything invalid is dropped rather than reported. */
+    private function prefill(Request $request): array
+    {
+        return Validator::make($request->query(), [
+            'destination_id' => ['integer', Rule::exists('destinations', 'id')->where('is_active', true)],
+            'start_date' => ['date_format:Y-m-d', 'after_or_equal:today'],
+            'end_date' => ['date_format:Y-m-d', 'after_or_equal:start_date'],
+            'traveler_count' => ['integer', 'between:1,100'],
+        ])->valid();
     }
 
     private function formData(Trip $trip): array

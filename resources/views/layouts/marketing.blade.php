@@ -8,7 +8,7 @@
     <title>@yield('title', 'Smart Trip Planner')</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body>
+<body class="@yield('body_class')">
     <a href="#main-content" class="skip-link">Skip to main content</a>
     <x-navbar />
 
