@@ -8,7 +8,7 @@ use InvalidArgumentException;
 
 /**
  * Imports treks, expeditions, tours and cultural tours from Nepal Himalayan Hiker as unpublished travel
- * packages. Review and publish them in Admin › Trekking Packages › Imported packages.
+ * packages. Review and publish them in Admin › Travel Packages.
  */
 class ImportNepalHimalayanHiker extends Command
 {

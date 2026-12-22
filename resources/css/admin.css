@@ -143,7 +143,7 @@ html:has(body.admin-page), .admin-page * { scrollbar-width: thin; scrollbar-colo
 
 /* ---------- Statistic cards ---------- */
 .admin-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 20px; }
-@media (min-width: 80rem) { .admin-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } .admin-stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 80rem) { .admin-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } .admin-stats-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } .admin-stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .admin-stat { display: grid; gap: 4px; padding: 18px 20px; background: var(--a-card); border: 1px solid var(--a-line); border-radius: var(--a-radius); box-shadow: var(--a-shadow); }
 .admin-stat-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .admin-stat-label { padding-top: 4px; font-size: 13.5px; font-weight: 600; color: #4a5a52; }

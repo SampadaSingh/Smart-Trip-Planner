@@ -302,7 +302,7 @@ class TripDraftWorkflowTest extends TestCase
         $trip = $this->draft(User::factory()->create());
         $row = ['attraction_id' => $a->id, 'preference_type' => 'preferred', 'is_selected' => true];
         $this->choices($trip, [$row])->assertOk()->assertJsonPath('stops.0.readiness.ready', false);
-        $this->get(route('traveler.trips.show', $trip))->assertOk()->assertSee('Incomplete planning data');
+        $this->get(route('traveler.trips.show', $trip))->assertOk()->assertSee('Some details are missing.')->assertDontSee('administrator review');
         $a->update(['is_active' => false]);
         $this->choices($trip, [])->assertOk()->assertJsonCount(0, 'stops');
     }

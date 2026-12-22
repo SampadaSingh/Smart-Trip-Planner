@@ -22,8 +22,8 @@ class TravelPackageImage extends Model
         return $this->belongsTo(TravelPackage::class, 'travel_package_id');
     }
 
-    public function creditText(): string
+    public function creditText(): ?string
     {
-        return ($this->creator ?? 'Creator not stated').' · '.($this->license ?? 'Licence not stated').' · via '.$this->provider;
+        return $this->creator || $this->license ? ($this->creator ?? 'Creator not stated').' · '.($this->license ?? 'Licence not stated') : null;
     }
 }

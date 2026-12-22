@@ -38,7 +38,7 @@ class GeographicInterfaceTest extends TestCase
         $this->get(route('geographic.explore', ['catalog' => 'attractions']))->assertOk()->assertSee('OpenStreetMap contributors')->assertSee($place->name)->assertDontSee($place->name, false)->assertSee('data-map-root', false)
             ->assertSee('data-planner-view="explore"', false)->assertSee('data-planner-view="route"', false)
             ->assertSee('class="planner-map-tab" data-planner-view="map"', false);
-        $this->get(route('geographic.places.show', $place))->assertOk()->assertSee('A description has not been verified')->assertDontSee('href="javascript:', false)->assertSee('Unavailable');
+        $this->get(route('geographic.places.show', $place))->assertOk()->assertDontSee('not been verified')->assertDontSee('href="javascript:', false)->assertDontSee('Unavailable')->assertDontSee('Quality score');
     }
 
     public function test_public_search_returns_local_destination_matches_and_hides_inactive_places_and_destinations(): void

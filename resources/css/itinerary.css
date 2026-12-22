@@ -110,8 +110,6 @@
 button.trip-plan-stop-number:hover { background:var(--color-brand-deep); }
 .trip-plan-stop-description { margin:.4rem 0; font-size:.8rem; line-height:1.5; overflow-wrap:anywhere; }
 .trip-plan-stop-photo { width:100%; max-height:9rem; margin:.35rem 0; border-radius:.4rem; object-fit:cover; }
-.trip-plan-readiness { color:var(--color-muted); font-size:.74rem; }
-.trip-plan-readiness p { margin:.35rem 0; }
 .trip-plan-stop-actions { display:flex; flex-wrap:wrap; align-items:end; gap:.35rem .6rem; margin-top:.65rem; }
 .trip-plan-stop-actions label { display:grid; gap:.1rem; color:var(--color-muted); font-size:.73rem; }
 .trip-plan-stop-actions select { min-height:38px; max-width:100%; padding:.2rem .35rem; border:1px solid var(--color-line); border-radius:.35rem; background:white; color:var(--color-ink); }

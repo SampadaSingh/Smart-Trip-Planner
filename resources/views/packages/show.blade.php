@@ -2,7 +2,7 @@
 @section('title', $package->name.' | Smart Trip Planner')
 @section('content')
 @php
-    $stated = fn ($value) => filled($value) ? $value : 'Not stated by the source';
+    $stated = fn ($value) => filled($value) ? $value : 'Not listed';
     $main = $gallery->first();
 @endphp
 <article @class(['packages-page package-detail', 'site-container geographic-page' => !auth()->check()])>
@@ -15,16 +15,13 @@
         </div>
         <div class="package-price">
             @if($package->priceText())
-                <span>From</span><strong>{{ $package->priceText() }}</strong><span>{{ $package->price_basis ?? 'price basis not stated' }}</span>
+                <span>From</span><strong>{{ $package->priceText() }}</strong><span>{{ $package->price_basis ?? '' }}</span>
                 @if($package->price_valid_until)<small>Offer until {{ $package->price_valid_until->format('j M Y') }}</small>@endif
             @else
-                <span>Price not stated by the source</span>
+                <span>Price not listed</span>
             @endif
-            <a class="button button-primary" href="{{ $package->source_url }}" target="_blank" rel="noopener noreferrer nofollow">See it at {{ $package->source_name }}</a>
         </div>
     </header>
-
-    <p class="package-notice" data-unverified-notice>This package was imported from {{ $package->source_name }}@if($package->imported_at) on {{ $package->imported_at->format('j M Y') }}@endif. Prices, times and altitudes have not been verified. Confirm them with the operator before you book.</p>
 
     @if($main)
         <section class="package-gallery" aria-label="Photos">
@@ -55,7 +52,7 @@
 
     <section>
         <h2>Day by day</h2>
-        @if($package->groupedDaysNote())<p class="package-notice" data-grouped-days>{{ $package->groupedDaysNote() }}</p>@endif
+        @if($package->groupedDaysNote())<p class="field-hint" data-grouped-days>{{ $package->groupedDaysNote() }}</p>@endif
         <ol class="package-days">
             @foreach($package->days as $day)
                 @php
@@ -72,7 +69,7 @@
                         @if($facts)<p class="package-day-facts">{{ implode(' · ', $facts) }}</p>@endif
                         @if($day->description)<p>{{ $day->description }}</p>@endif
                         @if($day->accommodation || $day->meals)<p class="field-hint">@if($day->accommodation)Stay: {{ $day->accommodation }}@endif @if($day->accommodation && $day->meals) · @endif @if($day->meals)Meals: {{ $day->meals }}@endif</p>@endif
-                        @if($absent)<p class="field-hint" data-missing-day>Not stated by the source: {{ implode(', ', $absent) }}.</p>@endif
+                        @if($absent)<p class="field-hint" data-missing-day>Not listed: {{ implode(', ', $absent) }}.</p>@endif
                     </div>
                     @if($photo)
                         <figure>
@@ -86,16 +83,8 @@
     </section>
 
     <section class="package-lists">
-        <div><h2>Included</h2><ul>@forelse($package->inclusions ?? [] as $item)<li>{{ $item }}</li>@empty<li>Not stated by the source</li>@endforelse</ul></div>
-        <div><h2>Not included</h2><ul>@forelse($package->exclusions ?? [] as $item)<li>{{ $item }}</li>@empty<li>Not stated by the source</li>@endforelse</ul></div>
-    </section>
-
-    <section class="package-source" data-source-attribution>
-        <h2>Source and missing details</h2>
-        <p>{{ $package->attribution }} <a class="text-link" href="{{ $package->source_url }}" target="_blank" rel="noopener noreferrer nofollow">Original page</a></p>
-        @if($missing)<p data-missing-fields>Not stated by the source: {{ implode(', ', array_map('mb_strtolower', $missing)) }}.</p>@endif
-        <p>The source does not publish elevation gain or loss for each day.</p>
-        @if($package->images->isNotEmpty())<p>Photos load from the source site and belong to the people credited beside them.</p>@endif
+        <div><h2>Included</h2><ul>@forelse($package->inclusions ?? [] as $item)<li>{{ $item }}</li>@empty<li>Not listed</li>@endforelse</ul></div>
+        <div><h2>Not included</h2><ul>@forelse($package->exclusions ?? [] as $item)<li>{{ $item }}</li>@empty<li>Not listed</li>@endforelse</ul></div>
     </section>
 </article>
 @endsection

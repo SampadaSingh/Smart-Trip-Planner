@@ -161,19 +161,18 @@ export function initializeDiscovery(root, manager) {
                 details.append(textElement('p', place.description, 'planner-detail-description'));
             }
         } else if (place.fact_summary) {
-            details.append(textElement('p', `Fact summary: ${place.fact_summary}`, 'field-hint'));
+            details.append(textElement('p', place.fact_summary, 'planner-detail-description'));
         }
-        if (place.opening_hours) details.append(textElement('p', `Opening hours: ${place.opening_hours}${place.hours_status === 'reviewed' ? ' (reviewed)' : ' (raw OSM, unverified)'}`));
+        if (place.opening_hours) details.append(textElement('p', `Opening hours: ${place.opening_hours}${place.hours_status === 'reviewed' ? '' : ' (check before you go)'}`));
         if (place.estimated_visit_minutes) details.append(textElement('p', `${place.estimated_visit_minutes} min visit${place.duration_is_estimated ? ' (estimated)' : ''}`));
         if (place.entrance_fee !== null && place.entrance_fee !== undefined) {
             details.append(textElement('p', `Entry fee: ${place.entrance_fee} ${place.fee_currency || 'NPR'}`));
         }
         if (place.image_attribution) details.append(textElement('p', `Photo: ${place.image_attribution}`, 'field-hint'));
-        details.append(textElement('p', place.record_type === 'source_place' ? 'Imported source · Unreviewed. Saving requires promotion to an attraction.' : `Attraction catalog · Quality ${place.quality_score ?? 0}% · ${place.last_verified_at ? 'Last verified ' + place.last_verified_at.slice(0, 10) : 'Unverified'}`, 'field-hint'));
+        if (place.record_type === 'source_place') details.append(textElement('p', 'This place cannot be saved to a trip yet.', 'field-hint'));
         if (place.distance_meters !== null && place.distance_meters !== undefined) details.append(textElement('p', `${(place.distance_meters / 1000).toFixed(2)} km straight-line distance`, 'field-hint'));
-        const coordinateLabel = { osm_point: 'OSM point; not a verified entrance', osm_node: 'OSM point; not a verified entrance', osm_center: 'representative map center', osm_bbox_midpoint: 'approximate source bounding-box midpoint', administrator: 'administrator supplied coordinates' }[place.coordinate_source] || 'unverified coordinates';
-        details.append(textElement('p', `Location: ${coordinateLabel}. Review: ${(place.verification_status || 'unverified').replaceAll('_', ' ')}.`, 'field-hint'));
-        if (place.url) { const link = textElement('a', place.record_type === 'source_place' ? 'Full source details' : 'Full attraction details', 'text-link'); link.href = place.url; details.append(link); }
+        if (place.coordinate_source !== 'administrator') details.append(textElement('p', 'The map pin may not mark the exact entrance.', 'field-hint'));
+        if (place.url) { const link = textElement('a', 'Full details', 'text-link'); link.href = place.url; details.append(link); }
         if (manager.config.routeUrl && place.latitude !== null && place.longitude !== null && (!trip || place.record_type === 'attraction')) {
             let addDate = activeDate;
             if (dates.length) {
@@ -208,9 +207,8 @@ export function initializeDiscovery(root, manager) {
             const copy = textElement('div', '', 'planner-place-copy');
             const symbol = textElement('span', '⌖', 'planner-place-symbol'); symbol.setAttribute('aria-hidden', 'true');
             copy.append(textElement('span', place.category || 'Place', 'eyebrow'));
-            copy.append(textElement('small', place.record_type === 'source_place' ? 'Imported · Unreviewed' : `${(place.readiness_status || 'draft').replaceAll('_', ' ')} · Quality ${place.quality_score ?? 0}%`));
             const heading = textElement('h2', ''); const buttonName = textElement('button', place.name, 'place-name-button'); buttonName.type = 'button'; buttonName.dataset.selectPlace = placeKey(place); heading.append(buttonName); copy.append(heading);
-            copy.append(textElement('p', `${place.destination || ''}${place.last_verified_at ? ' · Verified ' + place.last_verified_at.slice(0, 10) : ''}`));
+            copy.append(textElement('p', `${place.destination || ''}`));
             if (place.description) {
                 copy.append(textElement('p', place.description.slice(0, 180)));
             } else if (place.fact_summary) {
@@ -263,7 +261,7 @@ export function initializeDiscovery(root, manager) {
         try {
             const result = await streams.places.get(queryUrl(manager.config.searchUrl, { ...filters(), page }));
             if (!result) return;
-            renderPlaces(result.data, result.meta.total === undefined ? `${result.data.length} imported places on this page${result.meta.has_more ? '; more available' : ''}.` : `${result.meta.total} catalog places.`, result.meta);
+            renderPlaces(result.data, result.meta.total === undefined ? `${result.data.length} places on this page${result.meta.has_more ? '; more available' : ''}.` : `${result.meta.total} places.`, result.meta);
             fitPlaces(); suggestions.hidden = true;
             const stateUrl = queryUrl(search.action, { ...filters(), page }); history.replaceState({}, '', stateUrl);
             if (!result.data.length && result.destinations?.length) {
@@ -338,7 +336,7 @@ export function initializeDiscovery(root, manager) {
     async function addRoutePoint(place, visitDate = activeDate) {
         if (saving || conflicted) return;
         if (trip) {
-            if (place.record_type !== 'attraction') { routeStatus.textContent = 'Imported sources require administrator promotion before they can be saved to a trip. Use the attraction catalog.'; return; }
+            if (place.record_type !== 'attraction') { routeStatus.textContent = 'This place cannot be saved to a trip yet. Choose one from Attractions.'; return; }
             if (tripChoices.some((stop) => stop.id === place.id && stop.is_selected)) { routeStatus.textContent = 'This stop is already selected.'; return; }
             if (tripChoices.some((stop) => stop.id === place.id && stop.preference_type === 'excluded')) { routeStatus.textContent = 'This attraction is excluded. Change its priority on the trip page before adding it.'; return; }
             const choices = tripChoices.filter((stop) => stop.id !== place.id);
@@ -375,7 +373,7 @@ export function initializeDiscovery(root, manager) {
         const empty = root.querySelector('[data-route-empty]');
         if (empty) empty.hidden = routePoints.length > 0;
         routePoints.forEach((point, index) => {
-            const label = `${point.name}${point.record_type === 'source_place' ? ' · Imported/unreviewed' : ''} (${index === 0 ? 'Origin' : index === routePoints.length - 1 ? 'Destination' : 'Stop'}) `;
+            const label = `${point.name} (${index === 0 ? 'Origin' : index === routePoints.length - 1 ? 'Destination' : 'Stop'}) `;
             const item = textElement('li', '');
             item.draggable = !saving && !conflicted;
             item.dataset.routeIndex = index;
@@ -433,7 +431,7 @@ export function initializeDiscovery(root, manager) {
                     }); item.append(move);
                 }
                 const choice = tripChoices.find((stop) => placeKey(stop) === point.id);
-                if (choice && !choice.readiness.ready) item.append(textElement('small', 'Incomplete planning data · review on trip page', 'field-hint'));
+                if (choice && !choice.readiness.ready) item.append(textElement('small', 'Some details are missing · check before you go', 'field-hint'));
                 if (choice?.preference_type === 'must_visit') item.append(textElement('small', 'Mandatory', 'field-hint'));
                 if (dates.length > 1) {
                     const moveDay = document.createElement('select');

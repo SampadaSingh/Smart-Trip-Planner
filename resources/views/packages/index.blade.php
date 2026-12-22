@@ -4,9 +4,9 @@
 <article @class(['packages-page', 'site-container geographic-page' => !auth()->check()])>
     <header class="workspace-welcome">
         <div>
-            <p class="eyebrow">Published by local operators</p>
+            <p class="eyebrow">Trip ideas across Nepal</p>
             <h1>Travel packages</h1>
-            <p>Treks, expeditions and tours as their operators publish them, with every day of the itinerary. Use them as a reference; bookings are made with the operator.</p>
+            <p>Treks, expeditions and tours with a day-by-day itinerary. Use them as a reference when you plan; prices and conditions can change.</p>
         </div>
     </header>
     <nav class="trek-filter-tabs" aria-label="Package type">
@@ -34,9 +34,8 @@
                 <x-trip-card :kind="in_array($package->package_type, ['trek', 'expedition'], true) ? 'trek' : 'sightseeing'" :title="$package->name" :href="route('packages.show', $package)" heading-level="2"
                     :place="$package->region" :days="$package->duration_days" :chips="$chips" :excerpt="$package->description"
                     :image="$image?->thumbnail_url ?? $image?->image_url" :image-alt="$image?->alt_text ?? $image?->caption" :image-credit="$image?->creditText()"
-                    :price-lead="$package->priceText() ? 'From' : 'Price'" :price="$package->priceText()" :price-note="$package->priceText() ? $package->price_basis : 'not stated'"
+                    :price-lead="$package->priceText() ? 'From' : 'Price'" :price="$package->priceText()" :price-note="$package->priceText() ? $package->price_basis : 'not listed'"
                     :action="['label' => 'View package', 'method' => 'get', 'url' => route('packages.show', $package)]">
-                    <p class="trip-card__note">Source: {{ $package->source_name }}</p>
                 </x-trip-card>
             </li>
         @empty

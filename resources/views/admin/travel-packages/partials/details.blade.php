@@ -93,7 +93,7 @@
                 <img src="{{ $image->thumbnail_url ?? $image->image_url }}" alt="{{ $image->alt_text ?? $image->caption ?? '' }}" loading="lazy" decoding="async" referrerpolicy="no-referrer">
                 <div>
                     <span>{{ $image->caption ?? 'No caption' }}@if ($image->is_primary) <strong>(main photo)</strong>@endif</span>
-                    <small>@include('packages.partials.credit', ['image' => $image])</small>
+                    <small>@include('packages.partials.credit', ['image' => $image, 'showSource' => true])</small>
                     <small><a href="{{ $image->image_url }}" target="_blank" rel="noopener noreferrer nofollow">Original image</a>@if ($image->day_number) · day {{ $image->day_number }}@endif · {{ $image->local_storage_permitted ? 'licence allows a local copy (none stored)' : 'local copy not permitted' }}</small>
                 </div>
             </li>

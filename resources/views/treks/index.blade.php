@@ -45,8 +45,8 @@
                 <li class="empty-state"><div><h2>No routes available yet</h2><p>The route catalog is being prepared. Try another route type or explore destinations while more routes are added.</p><a class="text-link" href="{{ route('geographic.explore') }}">Explore places →</a></div></li>
             @endforelse
         </ul>
-        <aside class="trek-map-panel" aria-label="Route overview"><div class="trek-map-heading"><h2>Explore the routes</h2><p>Select a route on the map to see its stages.</p></div><x-maps.interactive-map :config="$mapConfig" /><p class="field-hint">Solid lines show sourced paths. Dashed lines connect stage locations and do not establish a walkable trail.</p></aside>
+        <aside class="trek-map-panel" aria-label="Route overview"><div class="trek-map-heading"><h2>Explore the routes</h2><p>Select a route on the map to see its stages.</p></div><x-maps.interactive-map :config="$mapConfig" /><p class="field-hint">Solid lines show mapped paths. Dashed lines connect stage locations and do not establish a walkable trail.</p></aside>
     </div>
-    <p class="source-note">Stage times, altitudes, permits and seasonal notes are unverified planning references; confirm current conditions locally. Route paths © OpenStreetMap contributors (ODbL). Dashed lines are straight-line estimates where no mapped path is available.</p>
+    <p class="source-note">Stage times, altitudes, permits and seasonal notes are for planning only; confirm current conditions locally. Route paths © OpenStreetMap contributors (ODbL). Dashed lines are straight-line estimates where no mapped path is available.</p>
 </article>
 @endsection

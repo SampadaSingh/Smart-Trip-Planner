@@ -7,7 +7,7 @@
     <div class="trek-package-reference" data-trek-package>
         <h3>Published package (reference)</h3>
         <p>
-            {{ $package['name'] }}@if($package['source_name']) · {{ $package['source_name'] }}@endif
+            {{ $package['name'] }}
             @if($price !== null)
                 · <strong>{{ $package['currency'] }} {{ number_format($price, 2) }}</strong> per person
                 @if($travelers > 1) ({{ $package['currency'] }} {{ number_format($price * $travelers, 2) }} for {{ $travelers }} travellers) @endif
@@ -28,6 +28,5 @@
                 </div>
             </details>
         @endif
-        @if($package['source_url'])<p class="field-hint mt-2">Source: <a class="text-link" href="{{ $package['source_url'] }}" target="_blank" rel="noopener nofollow">{{ $package['source_url'] }}</a>@if($package['verified_at']) · checked {{ $package['verified_at'] }}@endif</p>@endif
     </div>
 @endif

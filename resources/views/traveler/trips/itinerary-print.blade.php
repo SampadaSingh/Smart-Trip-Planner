@@ -7,7 +7,6 @@
     $destinations = $trip->destinations->isNotEmpty() ? $trip->destinations->pluck('name') : collect([$trip->primaryDestination?->name])->filter();
     $dayCount = $days->count();
     $status = match ($version->status) { 'active' => 'Active itinerary', 'draft' => 'Itinerary proposal', default => 'Previous itinerary' };
-    $sources = $attractions->map(fn ($place) => $place->source_name)->filter()->unique()->values();
     $provider = $run?->diagnostics['provider'] ?? null;
     $money = fn ($value) => $currency.' '.number_format((float) $value, 2);
     // Plain letters, digits and simple punctuation only: the title is placed inside a CSS string.
@@ -127,7 +126,7 @@
     @if($isTrek && $package)
         <div class="package">
             <h3>Published package: {{ $package['name'] }}</h3>
-            <p class="note">{{ $package['source_name'] }}@if($package['basis']) · {{ $package['basis'] }}@endif. If you book this package, its included items are already paid for; do not record them again as expenses.</p>
+            <p class="note">@if($package['basis']){{ $package['basis'] }}. @endif If you book this package, its included items are already paid for; do not record them again as expenses.</p>
             @if(!empty($package['inclusions']))<p class="note"><strong>Included:</strong></p><ul>@foreach($package['inclusions'] as $item)<li>{{ $item }}</li>@endforeach</ul>@endif
             @if(!empty($package['exclusions']))<p class="note"><strong>Not included:</strong></p><ul>@foreach($package['exclusions'] as $item)<li>{{ $item }}</li>@endforeach</ul>@endif
         </div>
@@ -195,7 +194,7 @@
                             <td>{{ $stop->stop_order }}</td>
                             <td><strong>{{ $stop->title_override ?? ucfirst($stop->stop_type) }}</strong>
                                 @if($place?->description)<p class="note">{{ \Illuminate\Support\Str::limit($place->description, 160) }}</p>@endif
-                                @if($stop->stop_type === 'attraction' && filled($stop->notes))<p class="note">Unverified details: {{ $stop->notes }}</p>@endif
+                                @if($stop->stop_type === 'attraction' && filled($stop->notes))<p class="note">Check before you go: {{ $stop->notes }}</p>@endif
                             </td>
                             <td>{{ $time($stop->planned_arrival, $day->itinerary_date) }}</td>
                             <td>{{ $time($stop->planned_departure, $day->itinerary_date) }}</td>
@@ -226,15 +225,7 @@
     @endif
 
     <footer class="attribution">
-        <p><strong>Sources.</strong>
-            @if($isTrek)
-                Route stages: {{ $route['source_name'] ?? 'typical published itinerary (unverified)' }}@if(!empty($route['source_url'])) ({{ $route['source_url'] }})@endif.
-                @if($package) Package details: {{ $package['source_name'] }}@if($package['source_url']) ({{ $package['source_url'] }})@endif, checked by an administrator{{ $package['verified_at'] ? ' on '.$package['verified_at'] : '' }}. @endif
-            @else
-                Attractions: Smart Trip Planner catalog{{ $sources->isNotEmpty() ? ' ('.$sources->take(5)->implode('; ').')' : '' }}.
-                @if($provider) Travel times: {{ strtoupper($provider['provider'] ?? '') }} {{ $provider['profile'] ?? '' }}, calculated {{ isset($provider['retrieved_at']) ? CarbonImmutable::parse($provider['retrieved_at'])->setTimezone($timezone)->format('M j, Y') : '' }}. @endif
-            @endif
-            Map data © OpenStreetMap contributors. Times, prices and conditions change; confirm them locally before you travel.
+        <p>Map data © OpenStreetMap contributors. Times, prices and conditions change; confirm them locally before you travel.
         </p>
     </footer>
 </main>

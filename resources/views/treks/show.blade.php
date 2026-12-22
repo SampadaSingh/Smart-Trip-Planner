@@ -13,7 +13,6 @@
                 <span class="rounded bg-slate-100 px-2 py-1">Difficulty: {{ ucfirst($route->difficulty ?? 'moderate') }}</span>
                 @if($route->max_altitude_m)<span class="rounded bg-slate-100 px-2 py-1">Max altitude {{ number_format($route->max_altitude_m) }} m</span>@endif
                 @if($route->total_distance_km)<span class="rounded bg-slate-100 px-2 py-1">~{{ round($route->total_distance_km) }} km of mapped walking path</span>@endif
-                <span class="rounded bg-amber-100 px-2 py-1 text-amber-900">Unverified route facts</span>
             </div>
         </div>
         @auth
@@ -75,6 +74,6 @@
             </ol>
         </aside>
     </div>
-    <p class="source-note">{{ $route->source_name }}. Paths © OpenStreetMap contributors (ODbL). Dashed lines are straight-line estimates, not walkable paths.</p>
+    <p class="source-note">Confirm times, permits and conditions locally before you go. Paths © OpenStreetMap contributors (ODbL). Dashed lines are straight-line estimates, not walkable paths.</p>
 </article>
 @endsection

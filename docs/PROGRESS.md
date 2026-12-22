@@ -2,6 +2,20 @@
 
 Last updated: **2026-12-22 (Asia/Kathmandu)**.
 
+## Internal data-quality details hidden from travellers (2026-12-22)
+
+Place pages, the explore map and trip pages no longer show readiness, quality score, verification or review status, or the missing-data checklist, and the two matching search filters are gone. Empty fields are left out. Travellers still get plain warnings: "Not listed; check before you go" for an unknown fee, "Check before you go" on provisional stops, and a note that a pin may not mark the entrance. Admin pages are unchanged.
+
+## Source details removed from traveller pages (2026-12-22)
+
+On the owner's decision, traveller pages no longer say where package, route or place data came from: no link to the operator's site, no yellow "imported / not verified" notice, and no source rows, links or sentences (packages, treks, trip plans, the printed plan, place pages). Admin still shows all of it. Kept because the licences require them: photo creator and licence, and the OpenStreetMap map credit.
+
+## Imported travel packages published (2026-12-22)
+
+All 200 imported packages were marked reviewed and published on the owner's decision with `php artisan catalog:publish-packages [--admin=email] [--dry-run]`. **They were published in bulk, not checked one by one**, so no reviewer is recorded; the previous state of each is in `admin_activity_logs` (`travel.package.bulk_published`). A later import still adds new packages as "Needs review", and flags changed ones as "Source changed" without overwriting them. This replaces the "unpublished" status in the import section below.
+
+Admin: "Travel Packages" now has its own sidebar entry and a dashboard card with total and published counts.
+
 ## Minimal login and signup pages (2026-12-22)
 
 The photo panel is gone from the login, register, forgot/reset/confirm password and verify email pages. They now show one white card centred on pale green, using only the `design.md` palette. The privacy/terms checkbox was removed from signup (owner's decision; acceptance was never stored), so signup now differs from `design.md` P-04. The privacy page and its footer link remain. Spacing is compact, and on short wide windows the signup fields sit in pairs, so signup fits without scrolling. Password hints sit above the input so a phone keyboard does not cover them, input borders are darker, and after a failed submit the cursor starts in the first field with an error. Other fields, validation and routes are unchanged. Files: `auth/register.blade.php`, `RegisterRequest`, `layouts/guest.blade.php`, `components/auth/field.blade.php`, `resources/css/landing.css`.

@@ -105,6 +105,25 @@ class TravelPackagePagesTest extends TestCase
         $this->post(route('admin.travel-packages.review', $empty), ['decision' => 'reviewed'])->assertSessionHasErrors('review');
     }
 
+    public function test_bulk_publish_command_publishes_every_package_with_an_itinerary_and_logs_it(): void
+    {
+        $package = $this->package();
+        $empty = $this->package(['slug' => 'empty'], days: false);
+        $this->artisan('catalog:publish-packages')->assertExitCode(2);
+        $this->admin();
+
+        $this->artisan('catalog:publish-packages --dry-run')->assertSuccessful();
+        $this->assertFalse($package->fresh()->is_published);
+
+        $this->artisan('catalog:publish-packages')->assertSuccessful();
+        $this->get(route('packages.show', $package))->assertOk();
+        $this->assertNull($package->fresh()->reviewed_by_user_id);
+        $this->assertFalse($empty->fresh()->is_published);
+        $this->assertSame(1, AdminActivityLog::where('action', 'travel.package.bulk_published')->count());
+        $this->artisan('catalog:publish-packages')->assertSuccessful();
+        $this->assertSame(1, AdminActivityLog::count());
+    }
+
     public function test_admin_sees_import_history_and_errors(): void
     {
         OsmImportRun::create(['operation' => 'import', 'source_provider' => config('travel_packages.source.key'), 'scope' => [], 'fingerprint' => str_repeat('b', 64), 'status' => 'partial',
@@ -121,7 +140,7 @@ class TravelPackagePagesTest extends TestCase
         $public = $this->publish($this->package());
 
         $this->get(route('packages.index'))->assertOk()->assertSee('Fixture Ridge')->assertDontSee('Draft Package')->assertDontSee('Unreviewed Package')
-            ->assertSee('Asha Fixture')->assertSee('Source: Fixture Operator');
+            ->assertSee('Asha Fixture')->assertDontSee('Fixture Operator');
         $this->get(route('packages.index', ['type' => 'tour']))->assertOk()->assertDontSee('Fixture Ridge');
         foreach ([$draft, $unreviewed] as $hidden) {
             $this->get(route('packages.show', $hidden))->assertNotFound();
@@ -130,18 +149,18 @@ class TravelPackagePagesTest extends TestCase
         $this->actingAs(User::factory()->create())->get(route('packages.show', $public))->assertOk();
     }
 
-    public function test_package_page_shows_everything_with_attribution_and_is_not_presented_as_verified(): void
+    public function test_package_page_shows_everything_without_naming_the_source_or_claiming_verification(): void
     {
         $package = $this->publish($this->package());
         $response = $this->get(route('packages.show', $package))->assertOk()
             ->assertSee('Technical')->assertSee('USD 500')->assertSee('per person')->assertSee('Lodges')->assertSee('Synthetic permit')->assertSee('Synthetic insurance')
             ->assertSeeInOrder(['Day 1', 'Gate → Pine Camp', 'Day 2', 'Pine Camp → High Hut'])
-            ->assertSee('Asha Fixture')->assertSee('CC BY-SA 4.0')->assertSee('via')->assertSee($package->source_url)
-            ->assertSee('have not been verified')->assertSee('Not stated by the source: distance.')->assertSee('best season');
+            ->assertSee('Asha Fixture')->assertSee('CC BY-SA 4.0')->assertDontSee('Fixture Operator')->assertDontSee($package->source_url)
+            ->assertSee('Not listed: distance.')->assertDontSee('source');
         $this->assertStringNotContainsString('>Verified<', $response->getContent());
         $response->assertDontSee('data-grouped-days', false);
         $package->update(['duration_days' => 30]);
-        $this->get(route('packages.show', $package))->assertSee('30-day package in 2 entries');
+        $this->get(route('packages.show', $package))->assertSee('30-day package is described in 2 entries');
     }
 
     public function test_a_published_package_supplements_its_curated_route_without_becoming_a_trek_route(): void

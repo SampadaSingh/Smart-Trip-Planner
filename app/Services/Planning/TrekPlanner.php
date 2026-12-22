@@ -128,8 +128,8 @@ final class TrekPlanner
             $diagnostics['assumptions'][] = 'Difficulty: this route is graded '.$input['route']['difficulty'].', above the '.$input['preferred_difficulty'].' level in your profile. Train for long walking days before you go.';
         }
         if ($package = ($input['package'] ?? null)) {
-            $diagnostics['assumptions'][] = 'Lodging and meals shown on each day come from the published itinerary of '.$package['name'].' ('.$package['source_name'].'), checked by an administrator'
-                .($package['verified_at'] ? ' on '.$package['verified_at'] : '').'. They describe that package; on an independent trek, lodges and meals are arranged and paid locally.';
+            $diagnostics['assumptions'][] = 'Lodging and meals shown on each day come from the published itinerary of '.$package['name']
+                .'. They describe that package; on an independent trek, lodges and meals are arranged and paid locally.';
         }
 
         $timeline = $days = $points = [];

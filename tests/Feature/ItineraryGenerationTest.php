@@ -337,7 +337,7 @@ class ItineraryGenerationTest extends TestCase
         $this->assertStringContainsString('Provisional', $stop->notes);
         $this->assertTrue((bool) DB::table('expense_estimates')->where('category', 'entrance_fee')->value('is_assumption'));
         $this->get(route('traveler.itineraries.show', [$trip, $version->id]))
-            ->assertSee('Unverified details')->assertSee('Opening hours are unknown');
+            ->assertSee('Check before you go')->assertSee('Opening hours are unknown');
     }
 
     public function test_rejected_or_stale_attractions_are_never_used_provisionally(): void

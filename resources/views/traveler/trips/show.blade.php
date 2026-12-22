@@ -113,10 +113,7 @@
                                     <p class="trip-plan-stop-description">{{ Str::limit($description, 150) }}</p>
                                 @endif
                                 @unless($stop['readiness']['ready'])
-                                    <details class="trip-plan-readiness">
-                                        <summary>Incomplete planning data</summary>
-                                        <p>{{ collect($stop['readiness']['missing'])->pluck('message')->join(' ') }}</p>
-                                    </details>
+                                    <p class="field-hint">Some details are missing. Check opening hours and fees before you go.</p>
                                 @endunless
                                 @can('update', $trip)
                                     <input type="hidden" name="stops[{{ $index }}][attraction_id]" value="{{ $stop['id'] }}">

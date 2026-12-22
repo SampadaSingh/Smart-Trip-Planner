@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Attraction;
 use App\Models\Destination;
+use App\Models\TravelPackage;
 use App\Models\TrekkingRoute;
 use App\Models\Trip;
 use App\Models\User;
@@ -24,6 +25,7 @@ class DashboardController extends Controller
                 ['key' => 'destinations', 'label' => 'Total Destinations', 'value' => Destination::count(), 'note' => $provinces ? 'Across '.$provinces.' '.str('province')->plural($provinces) : 'Cities, towns and regions', 'icon' => 'map-pin', 'tone' => 'blue', 'route' => 'admin.destinations.index'],
                 ['key' => 'attractions', 'label' => 'Places & Attractions', 'value' => Attraction::whereNull('merged_into_attraction_id')->count(), 'note' => 'Curated catalog records', 'icon' => 'landmark', 'tone' => 'yellow', 'route' => 'admin.places.index'],
                 ['key' => 'trekking-packages', 'label' => 'Trekking Packages', 'value' => TrekkingRoute::count(), 'note' => number_format($published).' published', 'icon' => 'mountain', 'tone' => 'coral', 'route' => 'admin.trekking-packages.index'],
+                ['key' => 'travel-packages', 'label' => 'Travel Packages', 'value' => TravelPackage::count(), 'note' => number_format(TravelPackage::visible()->count()).' published', 'icon' => 'route', 'tone' => 'green', 'route' => 'admin.travel-packages.index'],
             ],
             'recentUsers' => User::latest('id')->limit(5)->get(['id', 'name', 'email', 'role', 'is_active', 'created_at']),
             'recentTrips' => Trip::with(['user:id,name', 'primaryDestination:id,name', 'destinations:id,name'])

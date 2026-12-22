@@ -25,6 +25,7 @@ class AdminWorkspaceTest extends TestCase
             'destinations' => ['admin.destinations.index', '/admin/destinations', 'Destinations'],
             'places' => ['admin.places.index', '/admin/places', 'Places & Attractions'],
             'trekking' => ['admin.trekking-packages.index', '/admin/trekking-packages', 'Trekking Packages'],
+            'travel packages' => ['admin.travel-packages.index', '/admin/travel-packages', 'Travel Packages'],
             'transport' => ['admin.transport-pricing.index', '/admin/transport-pricing', 'Transport & Pricing'],
             'data' => ['admin.data-management.index', '/admin/data-management', 'Data Management'],
             'system' => ['admin.system-monitoring.index', '/admin/system-monitoring', 'System Monitoring'],
@@ -63,7 +64,7 @@ class AdminWorkspaceTest extends TestCase
         $links = collect(iterator_to_array($dom->query('//nav[@aria-label="Administrator navigation"]//a')))
             ->map(fn ($node) => trim($node->textContent))->all();
         $this->assertSame([
-            'Dashboard', 'Users', 'Destinations', 'Places & Attractions', 'Trekking Packages', 'Transport & Pricing',
+            'Dashboard', 'Users', 'Destinations', 'Places & Attractions', 'Trekking Packages', 'Travel Packages', 'Transport & Pricing',
             'Data Management', 'System Monitoring', 'Reports & Analytics', 'Settings',
         ], $links);
 
@@ -107,7 +108,7 @@ class AdminWorkspaceTest extends TestCase
         $dom = $this->dom($response->getContent());
         $metric = fn (string $key) => trim($dom->query('//*[@data-metric="'.$key.'"]/strong')->item(0)->textContent);
 
-        $this->assertSame(4, $dom->query('//section[@aria-label="Platform totals"]/*[@data-metric]')->length, 'The dashboard shows exactly four statistic cards.');
+        $this->assertSame(5, $dom->query('//section[@aria-label="Platform totals"]/*[@data-metric]')->length, 'The dashboard shows exactly five statistic cards.');
         $this->assertSame('3', $metric('total-users'));
         $this->assertSame('1', $metric('destinations'));
         $this->assertSame('0', $metric('attractions'));

@@ -212,7 +212,7 @@ class TrekPlanningSafetyTest extends TestCase
             ->assertSee('Print or save as PDF')->assertSee('Day-by-day plan')->assertSee('Safety Ridge Trek')
             ->assertSee('Extra acclimatisation day at High Hut')->assertSee('Mountain lodge')->assertSee('Breakfast, lunch and dinner')
             ->assertSee('Published package')->assertSee('USD 500.00')->assertSee('not estimated')
-            ->assertSee('Fixture Operator (published itinerary)')->assertSee('data-print-day', false);
+            ->assertDontSee('Fixture Operator')->assertSee('data-print-day', false);
         $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
         $this->assertSame(5, substr_count($response->getContent(), 'data-print-day'));
 

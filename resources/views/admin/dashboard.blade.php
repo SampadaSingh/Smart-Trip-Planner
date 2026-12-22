@@ -12,7 +12,7 @@
         </div>
     </section>
 
-    <section class="admin-stats" aria-label="Platform totals">
+    <section class="admin-stats admin-stats-5" aria-label="Platform totals">
         @foreach ($metrics as $metric)
             <x-admin.stat-card :metric="$metric['key']" :label="$metric['label']" :value="$metric['value']" :icon="$metric['icon']" :tone="$metric['tone']" :note="$metric['note']" />
         @endforeach

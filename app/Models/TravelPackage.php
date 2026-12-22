@@ -108,7 +108,7 @@ class TravelPackage extends Model
         $entries = $this->days->count();
 
         return $entries > 0 && $this->duration_days > $entries
-            ? 'The source describes this '.$this->duration_days.'-day package in '.$entries.' entries, so one entry can cover several days.' : null;
+            ? 'This '.$this->duration_days.'-day package is described in '.$entries.' entries, so one entry can cover several days.' : null;
     }
 
     public function priceText(): ?string
