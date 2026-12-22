@@ -336,7 +336,7 @@ class HybridItineraryPlanningTest extends TestCase
         }
         $this->assertCount(5, $reasons);
         $this->assertContains('Fills free time in Kathmandu', $reasons);
-        $this->get(route('traveler.itineraries.run', [$run->trip_id, $run]))->assertSee('Matches: Culture and Heritage');
+        $this->get(route('traveler.itineraries.run', [$run->trip_id, $run]))->assertDontSee('Why this stop');
     }
 
     public function test_the_order_alternates_between_selected_interests(): void
@@ -405,7 +405,7 @@ class HybridItineraryPlanningTest extends TestCase
         $this->assertSame(0, DB::table('expense_estimates')->where('itinerary_version_id', $run->result_version_id)->where('category', 'local_transport')->count());
         $page = $this->get(route('traveler.itineraries.run', [$run->trip_id, $run]))->assertOk()
             ->assertSee('Not priced')->assertSee('not in this total');
-        $this->assertStringContainsString('no usable reviewed fare', $page->getContent());
+        $this->assertStringNotContainsString('route evidence', $page->getContent());
         $this->get(route('traveler.itineraries.print', [$run->trip_id, $run->result_version_id]))->assertSee('Not priced');
     }
 

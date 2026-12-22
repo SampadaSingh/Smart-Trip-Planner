@@ -63,7 +63,7 @@ class ItineraryGenerationTest extends TestCase
         $this->assertDatabaseHas('itinerary_route_segments', ['itinerary_version_id' => $version->id, 'routing_provider' => 'osrm', 'routing_profile' => 'driving']);
         $this->assertDatabaseHas('expense_estimates', ['category' => 'entrance_fee', 'quantity' => 2, 'unit_cost' => 100, 'total_cost' => 200]);
         $this->get(route('traveler.itineraries.run', [$trip, $job]))->assertOk()->assertSee('Itinerary proposal')
-            ->assertSee('Fixture Museum (synthetic)')->assertSee('Day 1')->assertSee('Travel legs')->assertSee('Omitted places')->assertSee('Planning assumptions');
+            ->assertSee('Fixture Museum (synthetic)')->assertSee('Day 1')->assertSee('Omitted places')->assertSee('Planning assumptions');
         $this->activate($trip, $version->id)->assertRedirect();
         $this->activate($trip, $version->id)->assertRedirect();
         $this->get(route('traveler.itineraries.show', [$trip, $version->id]))->assertOk()->assertSee('Active itinerary')->assertDontSee('Activate itinerary');
@@ -106,7 +106,7 @@ class ItineraryGenerationTest extends TestCase
         $this->assertGreaterThan(0, (clone $legs)->whereNull('estimated_cost')->count(), 'The leg stays in the plan without a price.');
         $this->assertGreaterThan(0, (clone $legs)->whereNotNull('estimated_cost')->count());
         $this->assertEquals($partial->total_estimated_cost, DB::table('expense_estimates')->where('itinerary_version_id', $partial->id)->sum('total_cost'));
-        $this->get(route('traveler.itineraries.run', [$trip, $unpriced]))->assertSee('no usable reviewed fare')->assertSee('Not priced');
+        $this->get(route('traveler.itineraries.run', [$trip, $unpriced]))->assertSee('Not priced');
         $catalog['rate']->replicate()->fill(['effective_from' => '2026-12-11', 'effective_to' => null, 'base_fare' => '60.00'])->save();
         $run = $this->requestRun($trip);
         $version = $this->versionAfterWork($run);
@@ -119,7 +119,7 @@ class ItineraryGenerationTest extends TestCase
         $this->get(route('traveler.itineraries.show', [$trip, $version->id]))
             ->assertSee('Day 1')->assertSee('Day 2')->assertSee('Dec 11, 2026')
             ->assertSee('Visited')->assertSee('Explore Attractions')
-            ->assertSee('Road geometry was not saved')->assertSee('data-itinerary-panel="map"', false)
+            ->assertSee('data-itinerary-panel="map"', false)
             ->assertSee('--day-color: #8054b3', false)
             ->assertSee('saved schedule')->assertSee('Current road preview (not saved)')
             ->assertSee('data-itinerary-panel="day" aria-pressed="true">Plan', false);
@@ -311,7 +311,7 @@ class ItineraryGenerationTest extends TestCase
         $version = $this->versionAfterWork($run);
         // Five people do not fit the reviewed vehicle rate, so no price is invented for any leg.
         $this->assertSame(0, DB::table('itinerary_route_segments')->where('itinerary_version_id', $version->id)->whereNotNull('estimated_cost')->count());
-        $this->get(route('traveler.itineraries.run', [$trip, $run]))->assertSee('no usable reviewed fare')->assertSee('Not priced');
+        $this->get(route('traveler.itineraries.run', [$trip, $run]))->assertSee('Not priced');
         // Strict mode: without provisional attractions, unreviewed hours block generation.
         config(['travel.provisional_attractions.enabled' => false]);
         foreach ($catalog['places'] as $place) {
@@ -411,7 +411,7 @@ class ItineraryGenerationTest extends TestCase
         $this->assertSame('manual_edit', $proposal->version_reason);
         $this->assertDatabaseHas('itinerary_versions', ['id' => $active->id, 'status' => 'active']);
         $this->get(route('traveler.itineraries.show', [$trip, $proposal->id]))->assertOk()
-            ->assertSee('Edit this itinerary')->assertSee('Optimize this day')->assertSee('Move '.$added->name.' up');
+            ->assertSee('Edit this itinerary')->assertSee('Optimize this day')->assertSee('Reorder '.$added->name.':');
         $orders = $this->orders($proposal);
         $this->assertContains('place-'.$added->id, $orders[$date]);
         $orders[$date] = array_reverse($orders[$date]);
@@ -556,7 +556,7 @@ class ItineraryGenerationTest extends TestCase
         $this->assertSame(0, DB::table('expense_estimates')->where('itinerary_version_id', $version->id)
             ->whereIn('category', ['local_transport', 'intercity_transport'])->sum('total_cost'));
         $this->get(route('traveler.itineraries.show', [$trip, $version->id]))->assertOk()
-            ->assertSee('No verified route')->assertSee('Travel estimate')->assertSee('Visit minutes');
+            ->assertDontSee('route evidence')->assertSee('Travel estimate')->assertSee('or use the arrow keys')->assertDontSee('Visit minutes');
         Http::assertNothingSent();
     }
 

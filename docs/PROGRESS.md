@@ -2,6 +2,18 @@
 
 Last updated: **2026-12-22 (Asia/Kathmandu)**.
 
+## Route evidence removed from the plan (2026-12-22)
+
+The "Travel legs and route evidence" section is gone from each day. Distance, time, price and "Not priced" still show between stops.
+
+## Less text on each stop (2026-12-22)
+
+The on-screen plan no longer shows "Planned" or "Why this stop" (owner's decision; the reasons are still saved and printed). The drag and remove icons sit beside the place name.
+
+## Simpler itinerary editing (2026-12-22)
+
+Each visit now has only two small icons: drag (or arrow keys) and remove. Drag onto a day in the side rail to move it there. The Up, Down, Day and Remove buttons, visit minutes and fixed start time are gone.
+
 ## Shorter stop warning (2026-12-22)
 
 The long "Check before you go" box on each itinerary stop is now a small label that opens to show the details. The printed plan still shows the full text.
