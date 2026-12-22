@@ -2,6 +2,7 @@
 
 namespace App\Services\Planning;
 
+use App\Models\TravelPackage;
 use App\Models\TrekkingRoute;
 use App\Models\TrekkingStage;
 use App\Models\Trip;
@@ -201,7 +202,7 @@ final class TrekPlanner
     }
 
     /**
-     * The verified reference package for a route (the route itself when it is one), with its lodging and
+     * The verified reference or published travel package for a route (the route itself when it is one), with its lodging and
      * meals matched to the route's stages by overnight stop, keeping published order.
      */
     private function reference(TrekkingRoute $route): array
@@ -210,7 +211,8 @@ final class TrekPlanner
             return [$route->isVerified() ? $route : null, []];
         }
         $package = TrekkingRoute::where('linked_route_id', $route->id)->where('source_type', 'web_reference')
-            ->where('readiness_status', 'verified')->with('stages')->orderBy('id')->first();
+            ->where('readiness_status', 'verified')->with('stages')->orderBy('id')->first()
+            ?? TravelPackage::visible()->where('linked_route_id', $route->id)->with('stages')->orderBy('id')->first();
         if ($package === null) {
             return [null, []];
         }

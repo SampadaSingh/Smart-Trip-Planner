@@ -32,6 +32,9 @@
                 <div><dt>Best season</dt><dd>{{ $route->season_notes ?? 'Unknown' }}</dd></div>
                 <div><dt>Getting there</dt><dd>{{ $route->access_notes ?? 'Unknown' }}</dd></div>
             </dl>
+            @if($packages->isNotEmpty())
+                <p class="mb-3 text-sm">Published packages on this route: @foreach($packages as $package)<a class="text-link" href="{{ route('packages.show', $package) }}">{{ $package->name }}</a>@if(! $loop->last), @endif @endforeach</p>
+            @endif
             <h2 class="mb-3 text-lg font-semibold">Day by day</h2>
             <ol class="m-0 grid list-none gap-3 p-0">
                 @foreach($days as $day => $stages)

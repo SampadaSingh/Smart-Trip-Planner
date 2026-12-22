@@ -3,6 +3,7 @@
         <a @class(['workspace-nav-link', 'is-current' => request()->routeIs('traveler.dashboard')]) href="{{ route('traveler.dashboard') }}" @if(request()->routeIs('traveler.dashboard')) aria-current="page" @endif>Dashboard</a>
         <a class="workspace-nav-link" href="{{ route('geographic.explore') }}">Explore</a>
         <a @class(['workspace-nav-link', 'is-current' => request()->routeIs('treks.*')]) href="{{ route('treks.index') }}" @if(request()->routeIs('treks.*')) aria-current="page" @endif>Treks</a>
+        <a @class(['workspace-nav-link', 'is-current' => request()->routeIs('packages.*')]) href="{{ route('packages.index') }}" @if(request()->routeIs('packages.*')) aria-current="page" @endif>Packages</a>
         <a @class(['workspace-nav-link', 'is-current' => request()->routeIs('traveler.trips.*', 'traveler.itineraries.*')]) href="{{ route('traveler.trips.index') }}" @if(request()->routeIs('traveler.trips.*', 'traveler.itineraries.*')) aria-current="page" @endif>My Trips</a>
         <a @class(['workspace-nav-link','is-current'=>request()->routeIs('traveler.saved-places.*')]) href="{{ route('traveler.saved-places.index') }}" @if(request()->routeIs('traveler.saved-places.*')) aria-current="page" @endif>Saved Places</a>
         <a @class(['workspace-nav-link', 'is-current' => request()->routeIs('traveler.expenses.*')]) href="{{ route('traveler.expenses.index') }}" @if(request()->routeIs('traveler.expenses.*')) aria-current="page" @endif>Expenses</a>

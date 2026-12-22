@@ -8,6 +8,7 @@
             <div class="footer-links">
                 <a href="{{ route('geographic.explore') }}">Destinations</a>
                 <a href="{{ route('treks.index') }}">Treks &amp; hikes</a>
+                <a href="{{ route('packages.index') }}">Travel packages</a>
                 <a href="{{ route('landing') }}#how-it-works">How it works</a>
                 <a href="{{ route('privacy') }}">Privacy &amp; terms</a>
             </div>

@@ -13,6 +13,7 @@ class DatabaseSeeder extends Seeder
     {
         $this->call(DestinationSeeder::class);
         $this->call(RoadTransportModeSeeder::class);
+        $this->call(InterestTagSeeder::class);
 
         if (app()->environment(['local', 'testing'])) {
             $this->call(DemoUserSeeder::class);

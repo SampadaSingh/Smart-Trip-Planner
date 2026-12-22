@@ -6,6 +6,7 @@ use App\Algorithms\PreferenceScorer;
 use App\Models\Attraction;
 use App\Models\Destination;
 use App\Models\PlaceMedia;
+use App\Models\TravelPackage;
 use App\Models\TrekkingRoute;
 use App\Models\Trip;
 use App\Models\User;
@@ -186,7 +187,8 @@ final class TripRecommendationService
             return [];
         }
         $packages = TrekkingRoute::where('source_type', 'web_reference')->where('readiness_status', 'verified')
-            ->get()->keyBy(fn ($package) => $package->linked_route_id ?? $package->id);
+            ->get()->keyBy(fn ($package) => $package->linked_route_id ?? $package->id)
+            ->union(TravelPackage::visible()->whereIn('linked_route_id', $routes->modelKeys())->orderByDesc('id')->get()->keyBy('linked_route_id'));
         $outdoorTags = DB::table('interest_tags')->where('is_active', true)
             ->where(function ($query) {
                 foreach (self::OUTDOOR_TAG_WORDS as $word) {

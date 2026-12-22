@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\TravelPackage;
 use App\Models\TrekkingRoute;
 use App\Models\TrekkingStage;
 use App\Services\TripDraftService;
@@ -25,7 +26,9 @@ class TrekController extends Controller
         // Published package prices come only from administrator-verified references, in their own currency.
         $packages = TrekkingRoute::where('source_type', 'web_reference')->where('readiness_status', 'verified')
             ->whereNotNull('published_price')->get(['id', 'linked_route_id', 'published_price', 'price_currency'])
-            ->keyBy(fn ($package) => $package->linked_route_id ?? $package->id);
+            ->keyBy(fn ($package) => $package->linked_route_id ?? $package->id)
+            ->union(TravelPackage::visible()->whereNotNull('linked_route_id')->whereNotNull('published_price')->whereNotNull('price_currency')
+                ->orderByDesc('id')->get(['id', 'linked_route_id', 'published_price', 'price_currency'])->keyBy('linked_route_id'));
 
         return view('treks.index', [
             'routes' => $routes,
@@ -49,6 +52,7 @@ class TrekController extends Controller
         return view('treks.show', [
             'route' => $trek,
             'days' => $trek->stages->groupBy('day_number'),
+            'packages' => TravelPackage::visible()->where('linked_route_id', $trek->id)->orderBy('name')->get(['id', 'name', 'slug']),
             'mapConfig' => ['tiles' => config('geographic.tiles'), 'trek' => self::stageMap($trek)],
         ]);
     }

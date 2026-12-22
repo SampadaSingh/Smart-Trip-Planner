@@ -7,6 +7,8 @@
         <a class="admin-btn admin-btn-primary" href="{{ route('admin.trekking-packages.create') }}" data-modal-url="{{ route('admin.trekking-packages.create') }}" data-modal-size="lg" data-modal-title="Add trekking package"><x-admin.icon name="plus" size="16" />Add package</a>
     </x-admin.page-header>
 
+    @include('admin.travel-packages.partials.tabs')
+
     @if ($pendingReview > 0)
         <p class="admin-note" data-pending-review><x-admin.icon name="info" size="14" /><span>{{ $pendingReview }} imported {{ \Illuminate\Support\Str::plural('package', $pendingReview) }} {{ $pendingReview === 1 ? 'needs' : 'need' }} review. <a class="admin-link" href="{{ route('admin.trekking-packages.index', ['source' => 'web_reference', 'review' => 'unverified']) }}">Show them</a>.</span></p>
     @endif

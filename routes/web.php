@@ -8,11 +8,13 @@ use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\SystemMonitoringController;
 use App\Http\Controllers\Admin\TransportPricingController;
+use App\Http\Controllers\Admin\TravelPackageController as AdminTravelPackageController;
 use App\Http\Controllers\Admin\TrekkingPackageController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\TravelPackageController;
 use App\Http\Controllers\Traveler\DashboardController as TravelerDashboardController;
 use App\Http\Controllers\Traveler\ItineraryController;
 use App\Http\Controllers\Traveler\ProfileController as TravelerProfileController;
@@ -25,6 +27,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', LandingController::class)->name('landing');
 Route::view('/privacy', 'pages.privacy')->name('privacy');
+Route::get('/packages', [TravelPackageController::class, 'index'])->name('packages.index');
+Route::get('/packages/{package}', [TravelPackageController::class, 'show'])->name('packages.show');
 
 Route::get('/dashboard', function (Request $request) {
     return redirect()->route($request->user()->hasRole('admin') ? 'admin.dashboard' : 'traveler.dashboard');
@@ -106,6 +110,14 @@ Route::middleware(['auth', 'auth.session', 'role:admin'])
         Route::put('/trekking-packages/{trek}', [TrekkingPackageController::class, 'update'])->middleware('throttle:30,1')->name('trekking-packages.update');
         Route::post('/trekking-packages/{trek}/verify', [TrekkingPackageController::class, 'verify'])->middleware('throttle:30,1')->name('trekking-packages.verify');
         Route::post('/trekking-packages/{trek}/publish', [TrekkingPackageController::class, 'publish'])->middleware('throttle:30,1')->name('trekking-packages.publish');
+        // Imported travel packages (treks, expeditions, tours), reviewed under the Trekking Packages section.
+        Route::get('/travel-packages', [AdminTravelPackageController::class, 'index'])->name('travel-packages.index');
+        Route::get('/travel-packages/imports', [AdminTravelPackageController::class, 'imports'])->name('travel-packages.imports');
+        Route::get('/travel-packages/{package}', [AdminTravelPackageController::class, 'show'])->name('travel-packages.show');
+        Route::get('/travel-packages/{package}/edit', [AdminTravelPackageController::class, 'edit'])->name('travel-packages.edit');
+        Route::put('/travel-packages/{package}', [AdminTravelPackageController::class, 'update'])->middleware('throttle:30,1')->name('travel-packages.update');
+        Route::post('/travel-packages/{package}/review', [AdminTravelPackageController::class, 'review'])->middleware('throttle:60,1')->name('travel-packages.review');
+        Route::post('/travel-packages/{package}/publish', [AdminTravelPackageController::class, 'publish'])->middleware('throttle:60,1')->name('travel-packages.publish');
         Route::get('/transport-pricing', [TransportPricingController::class, 'index'])->name('transport-pricing.index');
         Route::get('/data-management', [DataManagementController::class, 'index'])->name('data-management.index');
         Route::get('/system-monitoring', [SystemMonitoringController::class, 'index'])->name('system-monitoring.index');

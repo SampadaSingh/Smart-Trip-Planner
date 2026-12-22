@@ -1,0 +1,1 @@
+Photo: {{ $image->creator ?? 'creator not stated' }} · @if($image->license_url)<a href="{{ $image->license_url }}" target="_blank" rel="noopener noreferrer license">{{ $image->license }}</a>@else{{ $image->license ?? 'licence not stated' }}@endif · via <a href="{{ $image->source_page_url }}" target="_blank" rel="noopener noreferrer nofollow">{{ $image->provider }}</a>

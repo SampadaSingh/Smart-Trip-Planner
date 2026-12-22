@@ -2,6 +2,68 @@
 
 Last updated: **2026-12-22 (Asia/Kathmandu)**.
 
+## Traveler interests (2026-12-22)
+
+Added 15 interests (Culture & Heritage to Camping & Outdoor Activities) through `InterestTagSeeder`, shown in the profile and the trip form. The seeder is safe to rerun and never renames an existing tag. To add them elsewhere: `php artisan db:seed --class=InterestTagSeeder`.
+
+`php artisan catalog:link-interests [--dry-run]` links attractions to these interests by category, with exceptions by place name. It added 235 links to 107 attractions; Garden of Dreams was skipped because its tags are admin-reviewed. It only adds missing links, so it is safe to rerun. The weights are editorial estimates, not verified facts. **No matching attractions yet:** Food & Culinary, Festivals & Events, Rural & Village Tourism, Camping & Outdoor Activities.
+
+### Nepal Himalayan Hiker complete catalog import — 2026-12-22
+
+**Scope:** every itinerary the site lists, stored as reference packages that an administrator reviews before travellers see them. Work is on **`sampada`**; nothing was committed or pushed.
+
+**Source pages:**
+- https://www.nepalhimalayanhiker.com/treks
+- https://www.nepalhimalayanhiker.com/expeditions
+- https://www.nepalhimalayanhiker.com/tours
+- https://www.nepalhimalayanhiker.com/activities/cultural-tours (shows only 24 trips, so the rest of the list was read through `/treks?activity=cultural-tours` and `/tours?activity=cultural-tours`)
+- `robots.txt` allows these pages and asks for a 1-second crawl delay. Requests were sent one at a time, 1.25 seconds apart. Listing pages read: 28.
+
+**Import command:** `php artisan catalog:import-nepal-himalayan-hiker [--dry-run] [--category=] [--limit=] [--only=] [--refresh] [--replace-source] [--no-images]`. The live run used `--replace-source` on 2026-12-22 (run #3, 506 seconds). A full dry run came first.
+
+**Import summary:**
+- Treks discovered: 127 (82 treks plus all 45 expeditions, which the site lists there too)
+- Expeditions discovered: 45
+- Tours discovered: 73
+- Cultural tour listings discovered: 56 (34 tours and 22 treks or expeditions, so not only a subset of tours)
+- Unique packages imported: 200 (82 treks, 45 expeditions, 39 tours, 34 cultural tours)
+- Duplicate URLs skipped: 125 repeated listing entries; 0 duplicate source URLs in the database
+- Failed or blocked pages: 0 failed, 0 blocked, 0 skipped
+- Itinerary days/stages imported: 2,336, in source order
+- Second run without `--replace-source`: 200 unchanged, 0 created, 0 updated (run #4)
+
+**Database changes:**
+- Existing source records replaced or superseded: 7 `ref-*` rows in `trekking_routes` (ids 17–23) and their 101 stages were deleted; 0 superseded. They were unreviewed, unpublished and not used by any trip. Backup: `storage/app/private/travel-package-imports/backup-trekking-routes-20261222-121618.json` (not in Git).
+- Kept unchanged: 16 curated routes with 72 stages, 9 trips, 13 trip destinations and the place catalog.
+- Tables used: `travel_packages`, `travel_package_days`, `travel_package_images` and `osm_import_runs` (run history). `trekking_routes` was not used for storage because its rows feed the planner and maps and need coordinates.
+- New migrations: `2026_12_22_000001_create_travel_packages_tables` (additive, applied to MySQL).
+
+**Images and attribution:**
+- Remote image references stored: 3,585 (1,957 different image URLs)
+- Local images downloaded: 0. Photos load from the source site.
+- Images skipped: 0 references rejected. No photo was copied; 226 references state no creator or licence, so a local copy is not permitted for them.
+- Attribution stored: source page for every image; creator and licence for 3,359. Both the admin and the traveller pages show them, or say "not stated".
+- Text is limited to short excerpts, because the site says "All rights reserved".
+
+**Review and publication:** all 200 packages are "Needs review" and unpublished. Publishing requires a review first. Fields an administrator corrects are kept on later imports. A reviewed package whose source changed is flagged, not overwritten.
+
+**Pages:** admin review is under Trekking Packages (tabs *Imported packages* and *Import history*). Travellers get `/packages` and `/packages/{slug}`, linked in the navigation. A published package also adds its price and link to the curated trek it is linked to (6 are linked). The older `catalog:import-trek-references` command now skips pages already held as packages.
+
+**Verification:**
+- PHP tests: 563 passed, 1 failed (564 tests, 4,344 assertions), run in three parallel groups. The failure is the existing `PlanningReferenceManagementTest` transport-profile test. New: `TravelPackageImportTest` (20) and `TravelPackagePagesTest` (8), using local HTML fixtures only.
+- JavaScript tests: 49 passed (`node --test tests/JavaScript/*.test.js`; `npm run test:ui` does not expand its file pattern on this Node version)
+- Blade cache: OK
+- Frontend build: OK (existing chunk-size warning)
+- Git diff check: OK
+- Browser: package list, package page, mobile width, admin list, review window, edit form and import history checked on a scratch copy of the data; no console errors.
+
+**Limitations:**
+- Unresolved stops: 1,554 stop entries in 158 packages match no catalog place. They keep the published name and have no coordinates.
+- Missing fields: elevation gain and loss are never published (2,336 days). Also not stated: distance on 579 days, time on 468, lodging on 108, altitude on 7, meals on 1. They are stored as null and recorded per day. Nights are empty for the 26 one-day trips.
+- Some long expeditions are published in fewer entries than days (Cho Oyu: 42 days in 20 entries). The pages say so.
+- Prices, times and altitudes are the operator's own and have not been verified. Prices can change, so rerun the import before relying on them.
+- Photos depend on the source site staying online.
+
 ## Landing, login and register redesign (2026-12-22)
 
 **Scope:** New public home page and account pages, on **`sampada`**, not committed.

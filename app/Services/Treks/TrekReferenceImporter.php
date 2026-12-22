@@ -3,6 +3,7 @@
 namespace App\Services\Treks;
 
 use App\Models\OsmImportRun;
+use App\Models\TravelPackage;
 use App\Models\TrekkingRoute;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
@@ -57,6 +58,12 @@ final class TrekReferenceImporter
         $first = true;
         foreach ($packages as $key => $package) {
             $url = rtrim($source['base_url'], '/').'/'.ltrim($package['path'], '/');
+            // The full catalog import owns a page once it has read it; importing it here again would duplicate it.
+            if (TravelPackage::where('source_url_hash', hash('sha256', $url))->exists()) {
+                $results[] = ['package' => $key, 'status' => 'unchanged', 'message' => 'Already managed by catalog:import-nepal-himalayan-hiker; not fetched.', 'url' => $url];
+
+                continue;
+            }
             if (! $robots->allows('/'.ltrim($package['path'], '/'))) {
                 $results[] = ['package' => $key, 'status' => 'blocked', 'message' => 'Disallowed by robots.txt; not fetched.', 'url' => $url];
 
