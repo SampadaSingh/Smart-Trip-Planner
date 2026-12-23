@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\TravelPackage;
 use App\Models\TrekkingRoute;
 use App\Services\Geographic\TrailPointSampler;
+use App\Services\TravelPackages\TrekCatalog;
 use App\Services\TravelPackages\VisitorType;
 use App\Services\TripDraftService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 /** Public pages for imported trekking and hiking routes. */
@@ -16,57 +18,41 @@ class TrekController extends Controller
 {
     private const OVERVIEW_POINTS = 120;
 
-    public function index(Request $request): View
+    /** Treks and hikes are listed with the packages; this keeps the old address working. */
+    public function index(Request $request): RedirectResponse
     {
         $request->validate(['type' => ['nullable', 'in:trek,hike']]);
-        $routes = TrekkingRoute::where('is_active', true)
-            ->when($request->input('type'), fn ($query, $type) => $query->where('route_type', $type))
-            ->with('stages')->orderBy('route_type')->orderBy('name')->get();
 
-        // Published package prices come only from administrator-verified references, in their own currency.
-        $packages = TrekkingRoute::where('source_type', 'web_reference')->where('readiness_status', 'verified')
-            ->whereNotNull('published_price')->get(['id', 'linked_route_id', 'published_price', 'price_currency'])
-            ->keyBy(fn ($package) => $package->linked_route_id ?? $package->id)
-            ->union(TravelPackage::visible()->whereNotNull('linked_route_id')->whereNotNull('published_price')->whereNotNull('price_currency')
-                ->orderByDesc('id')->get(['id', 'linked_route_id', 'published_price', 'price_currency'])->keyBy('linked_route_id'));
-
-        $visitor = VisitorType::current();
-        $local = $visitor === 'nepali';
-        if ($local) {
-            // Published prices are foreigner rates, so only a linked travel package can supply a local one.
-            $packages = TravelPackage::visible()->whereNotNull('linked_route_id')->with('localPrice')->get()->keyBy('linked_route_id');
-        }
-
-        if (! $visitor) {
-            $packages = collect();
-        }
-
-        return view('treks.index', [
-            'local' => $local,
-            'routes' => $routes,
-            'packages' => $packages,
-            'type' => $request->input('type'),
-            'mapConfig' => ['tiles' => config('geographic.tiles'), 'trek' => [
-                'routes' => $routes->map(fn (TrekkingRoute $route) => [
-                    'name' => $route->name, 'url' => route('treks.show', $route), 'type' => $route->route_type,
-                    'line' => $this->overview($route),
-                    'estimated' => $route->stages->contains(fn ($stage) => ! in_array($stage->geometry_source, ['walking_router', 'road_router'], true)),
-                ])->values()->all(),
-            ]],
-        ]);
+        return redirect()->route('packages.index', ['view' => 'all', 'type' => $request->input('type', 'trek')]);
     }
 
-    public function show(TrekkingRoute $trek): View
+    public function show(TrekkingRoute $trek, TrekCatalog $catalog): View|RedirectResponse
     {
         abort_unless($trek->is_active, 404);
+        $package = TravelPackage::visible()->where('linked_route_id', $trek->id)->orderBy('id')->first();
+        if ($package) {
+            return redirect()->route('packages.show', $package);
+        }
         $trek->load(['stages', 'destination']);
 
         return view('treks.show', [
             'route' => $trek,
             'days' => $trek->stages->groupBy('day_number'),
-            'packages' => TravelPackage::visible()->where('linked_route_id', $trek->id)->orderBy('name')->get(['id', 'name', 'slug']),
+            'reference' => VisitorType::current() === 'foreigner' ? $catalog->reference($trek) : null,
             'mapConfig' => ['tiles' => config('geographic.tiles'), 'trek' => self::stageMap($trek)],
         ]);
+    }
+
+    /** Light lines for a set of routes on one map. */
+    public static function overviewMap(Collection $routes): array
+    {
+        return ['tiles' => config('geographic.tiles'), 'trek' => [
+            'routes' => $routes->map(fn (TrekkingRoute $route) => [
+                'name' => $route->name, 'url' => route('treks.show', $route), 'type' => $route->route_type,
+                'line' => self::overview($route),
+                'estimated' => $route->stages->contains(fn ($stage) => ! in_array($stage->geometry_source, ['walking_router', 'road_router'], true)),
+            ])->values()->all(),
+        ]];
     }
 
     /** Create a draft trekking/hiking trip that follows this route, starting two weeks from today. */
@@ -140,7 +126,7 @@ class TrekController extends Controller
     }
 
     /** Thin a whole route to a light polyline for the overview map. */
-    private function overview(TrekkingRoute $route): array
+    private static function overview(TrekkingRoute $route): array
     {
         $points = [];
         foreach ($route->stages as $stage) {

@@ -1,9 +1,9 @@
 @extends('layouts.admin')
 
-@section('title', 'Travel packages')
+@section('title', 'Treks & Packages')
 
 @section('content')
-    <x-admin.page-header title="Travel Packages" description="Treks, expeditions and tours read from an operator's website. Travellers see a package only after you review and publish it." />
+    <x-admin.page-header title="Treks & Packages" description="Treks, expeditions and tours read from an operator's website. Travellers see a package only after you review and publish it." />
     @include('admin.travel-packages.partials.tabs')
     @error('review')<p class="admin-alert admin-alert-error" role="alert">{{ $message }}</p>@enderror
     @error('publish')<p class="admin-alert admin-alert-error" role="alert">{{ $message }}</p>@enderror

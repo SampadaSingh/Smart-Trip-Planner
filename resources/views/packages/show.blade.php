@@ -6,7 +6,7 @@
     $main = $gallery->first();
 @endphp
 <article @class(['packages-page package-detail', 'site-container geographic-page' => !auth()->check()])>
-    <a class="text-link" href="{{ route('packages.index') }}">← Travel packages</a>
+    <a class="text-link" href="{{ route('packages.index') }}">← Treks &amp; packages</a>
     <header class="package-head">
         <div>
             <p class="eyebrow">{{ $package->typeLabel() }}@if($package->region) · {{ $package->region }}@endif</p>
@@ -23,6 +23,13 @@
             @endif
             @include('packages.partials.visitor')
             @if($price && $visitor === 'foreigner')@include('packages.partials.currency')@endif
+            @if($route)
+                @if($traveler)
+                    <form method="POST" action="{{ route('treks.plan', $route) }}">@csrf<button class="button button-primary button-small" type="submit">Plan this {{ $route->isHike() ? 'hike' : 'trek' }}</button></form>
+                @elseif(! auth()->check())
+                    <a class="button button-primary button-small" href="{{ route('register') }}">Sign up to plan this {{ $route->isHike() ? 'hike' : 'trek' }}</a>
+                @endif
+            @endif
             @if($traveler)
                 <form method="POST" action="{{ $saved ? route('packages.unsave', $package) : route('packages.save', $package) }}">
                     @csrf @if($saved) @method('DELETE') @endif
@@ -43,20 +50,33 @@
         </section>
     @endif
 
-    <dl class="package-facts">
-        <div><dt>Duration</dt><dd>{{ $package->duration_days ? $package->duration_days.' '.Str::plural('day', $package->duration_days).($package->duration_nights ? ', '.$package->duration_nights.' '.Str::plural('night', $package->duration_nights) : '') : $stated(null) }}</dd></div>
-        <div><dt>Region</dt><dd>{{ $stated($package->region) }}</dd></div>
-        <div><dt>Route</dt><dd>{{ $package->start_name ? $package->start_name.' → '.$package->end_name : $stated(null) }}</dd></div>
-        <div><dt>Difficulty</dt><dd>{{ $stated($package->difficultyText()) }}</dd></div>
-        <div><dt>Highest point</dt><dd>{{ $package->max_altitude_m ? number_format($package->max_altitude_m).' m' : $stated(null) }}</dd></div>
-        <div><dt>Best season</dt><dd>{{ $stated($package->best_season) }}</dd></div>
-        <div><dt>Accommodation</dt><dd>{{ $stated($package->accommodation_summary) }}</dd></div>
-        <div><dt>Meals</dt><dd>{{ $stated($package->meals_summary) }}</dd></div>
-        <div><dt>Transport</dt><dd>{{ $stated($package->transport_summary) }}</dd></div>
-        <div><dt>Permits</dt><dd>{{ $stated($package->permit_notes) }}</dd></div>
-    </dl>
-    @if($package->linkedRoute?->is_active)
-        <p class="mb-5 text-sm">This trek follows a route we have mapped. <a class="text-link" href="{{ route('treks.show', $package->linkedRoute) }}">See {{ $package->linkedRoute->name }} on the map and plan it →</a></p>
+    @php
+        $distance = $package->days->sum('distance_km');
+        $complete = $package->days->isNotEmpty() && $package->days->every(fn ($day) => $day->distance_km !== null);
+    @endphp
+    @include('packages.partials.facts', ['facts' => [
+        'Duration' => $package->duration_days ? $package->duration_days.' '.Str::plural('day', $package->duration_days).($package->duration_nights ? ', '.$package->duration_nights.' '.Str::plural('night', $package->duration_nights) : '') : null,
+        'Region' => $package->region ?? $route?->region,
+        'Route' => $package->start_name ? $package->start_name.' → '.$package->end_name : null,
+        'Difficulty' => $package->difficultyText(),
+        'Highest point' => $package->max_altitude_m ? number_format($package->max_altitude_m).' m' : null,
+        'Distance' => $complete ? '~'.round($distance).' km' : ($route?->total_distance_km ? '~'.round($route->total_distance_km).' km mapped walking' : null),
+        'Best season' => $package->best_season ?? $route?->season_notes,
+        'Accommodation' => $package->accommodation_summary,
+        'Meals' => $package->meals_summary,
+        'Transport' => $package->transport_summary ?? $route?->access_notes,
+        'Permits' => $package->permit_notes ?? $route?->permit_notes,
+    ]])
+
+    @if($route)
+        <section class="treks-page trek-detail-page" aria-label="Route map">
+            <h2>The route we plan with</h2>
+            <p class="field-hint">{{ $route->name }}: {{ $route->dayCount() }} {{ Str::plural('day', $route->dayCount()) }}, {{ $route->start_name }} → {{ $route->end_name }}. Its days can differ from the operator's itinerary below.</p>
+            <div class="discovery-layout">
+                <div>@include('treks.partials.stages', ['heading' => 'Route stages', 'days' => $routeDays])</div>
+                @include('treks.partials.map')
+            </div>
+        </section>
     @endif
 
     <section>

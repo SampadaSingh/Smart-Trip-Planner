@@ -4,27 +4,30 @@ namespace App\Http\Controllers;
 
 use App\Models\InterestTag;
 use App\Models\TravelPackage;
+use App\Models\TrekkingRoute;
 use App\Models\User;
 use App\Services\CurrencyConverter;
 use App\Services\Recommendations\PackageRecommendationService;
 use App\Services\TravelPackages\LocalPrice;
+use App\Services\TravelPackages\TrekCatalog;
 use App\Services\TravelPackages\VisitorType;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
-/** Public pages for travel packages an administrator has reviewed and published. */
+/** Public pages for treks and packages: reviewed packages, plus mapped routes no package describes. */
 class TravelPackageController extends Controller
 {
-    public function __construct(private PackageRecommendationService $recommendations, private CurrencyConverter $converter) {}
+    public function __construct(private PackageRecommendationService $recommendations, private CurrencyConverter $converter, private TrekCatalog $treks) {}
 
     public function index(Request $request): View
     {
         $filters = array_filter($request->validate([
             'q' => ['nullable', 'string', 'max:120'],
-            'type' => ['nullable', Rule::in(array_keys(TravelPackage::TYPES))],
+            'type' => ['nullable', Rule::in([...array_keys(TravelPackage::TYPES), 'hike'])],
             'region' => ['nullable', 'string', 'max:120'],
             'duration' => ['nullable', Rule::in(array_keys(config('package_recommendations.durations')))],
             'budget' => ['nullable', 'numeric', 'min:1', 'max:1000000'],
@@ -44,28 +47,52 @@ class TravelPackageController extends Controller
         }
         $search = isset($filters['budget']) && $visitor === 'foreigner' ? ['budget' => $this->converter->convert((float) $filters['budget'], $currency, 'USD')] + $filters : $filters;
         $search['visitor'] = $visitor;
-        $matching = $this->recommendations->matching($search, $traveler);
-        $all = ($filters['view'] ?? null) === 'all' || ! empty($filters['saved']);
+        $type = $filters['type'] ?? null;
+        $matching = $this->recommendations->matching($type === 'hike' ? array_diff_key($search, ['type' => 1]) : $search, $traveler);
+        if ($type === 'hike') {
+            $matching = $matching->only($this->treks->hikePackageIds()->all());
+        }
+        $routes = $this->treks->matching($filters);
+        // Day hikes are few and mostly mapped routes, so they are always listed in full.
+        $all = ($filters['view'] ?? null) === 'all' || $type === 'hike' || ! empty($filters['saved']);
         $recommended = $all ? null : $this->recommendations->recommend($traveler, $search);
         $reasons = array_column($recommended['items'] ?? [], 'reason', 'id');
         $query = TravelPackage::visible()->with('primaryImage', 'localPrice');
 
         return view('packages.index', [
             'packages' => $all
-                ? $query->whereKey($matching->keys())->orderBy('name')->orderBy('id')->paginate(24)->withQueryString()
+                ? $this->page($request, TravelPackage::whereKey($matching->keys())->get(['id', 'name']), $routes)
                 : $query->whereKey(array_keys($reasons))->get()->sortBy(fn ($package) => array_search($package->id, array_keys($reasons), true))->values(),
             'all' => $all,
             'currency' => $currency,
             'visitor' => $visitor,
             'price' => fn (TravelPackage $package) => $this->price($package, $visitor, $currency),
-            'total' => $matching->count(),
+            'routePrice' => fn (TrekkingRoute $route) => $visitor === 'foreigner' ? $this->treks->reference($route) : null,
+            'total' => $matching->count() + $routes->count(),
             'reasons' => $reasons,
             'personalized' => $recommended['personalized'] ?? false,
             'filters' => array_filter($filters),
-            'regions' => TravelPackage::visible()->whereNotNull('region')->distinct()->orderBy('region')->pluck('region'),
+            'regions' => TravelPackage::visible()->whereNotNull('region')->distinct()->pluck('region')
+                ->merge($this->treks->routesWithoutPackage()->pluck('region'))->filter()->unique()->sort()->values(),
             'interests' => InterestTag::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'hasSaved' => $traveler && $this->recommendations->activity($traveler)->whereNotNull('saved_at')->isNotEmpty(),
+            'mapConfig' => in_array($type, ['trek', 'hike'], true) ? TrekController::overviewMap(
+                TrekkingRoute::where('is_active', true)->where('route_type', $type)->whereNull('linked_route_id')->with('stages')->orderBy('name')->get()) : null,
         ]);
+    }
+
+    /** One page of packages and unmatched routes together, in name order. */
+    private function page(Request $request, $packages, $routes): LengthAwarePaginator
+    {
+        $entries = $packages->toBase()->concat($routes)->sortBy(fn ($entry) => mb_strtolower($entry->name))->values();
+        $page = LengthAwarePaginator::resolveCurrentPage();
+        $shown = $entries->forPage($page, 24);
+        $full = TravelPackage::with('primaryImage', 'localPrice')
+            ->whereKey($shown->whereInstanceOf(TravelPackage::class)->pluck('id'))->get()->keyBy('id');
+
+        return new LengthAwarePaginator(
+            $shown->map(fn ($entry) => $entry instanceof TravelPackage ? $full[$entry->id] : $entry)->values(),
+            $entries->count(), 24, $page, ['path' => $request->url(), 'query' => $request->query()]);
     }
 
     public function save(Request $request, TravelPackage $package): RedirectResponse
@@ -135,13 +162,17 @@ class TravelPackageController extends Controller
         if ($traveler) {
             $this->recommendations->recordView($traveler, $package);
         }
-        $package->load(['days', 'images', 'localPrice', 'linkedRoute:id,name,slug,is_active']);
+        $package->load(['days', 'images', 'localPrice', 'linkedRoute.stages']);
+        $route = $package->linkedRoute?->is_active ? $package->linkedRoute : null;
 
         $visitor = VisitorType::current();
         $currency = $visitor === 'foreigner' ? $this->currency($request) : 'NPR';
 
         return view('packages.show', [
             'package' => $package,
+            'route' => $route,
+            'routeDays' => $route?->stages->groupBy('day_number'),
+            'mapConfig' => $route ? ['tiles' => config('geographic.tiles'), 'trek' => TrekController::stageMap($route)] : null,
             'currency' => $currency,
             'visitor' => $visitor,
             'price' => $this->price($package, $visitor, $currency),

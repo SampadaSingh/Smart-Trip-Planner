@@ -2,6 +2,17 @@
 
 Last updated: **2026-12-23 (Asia/Kathmandu)**.
 
+## 2026-12-23: Treks and packages on one page
+
+- `/packages` ("Treks & packages") lists the packages plus the mapped routes no package describes; `/treks` redirects there. Day hikes have their own tab. One navigation link replaces two.
+- 11 of the 16 mapped routes have a matching package (`config/trek_route_links.php` and `config/trek_references.php`) and now show once: the package page carries the route map, stages and "Plan this trek". The other 5 keep their own page.
+- Both detail pages show the same facts in the same order, with "Not listed" for gaps. No values were invented.
+- Nothing was removed from the database: trip planning, maps and two saved trips depend on the mapped routes.
+- Admin: one "Treks & Packages" menu item with tabs (Mapped routes, Packages, Import history). The two admin tables still have their own columns.
+- Migration `2026_12_23_000004_link_duplicate_trek_packages` applied to local MySQL (sets 5 links).
+- Verification: PHP tests pass except the earlier transport one; 49 JavaScript tests and the build pass; checked in the browser on a throwaway SQLite copy of the catalog.
+- Gaps still open: only 12 of 82 imported treks have every day located, unmatched routes have no price, photos, lodging or meals, and many distances are missing.
+
 ## 2026-12-23: Trip lifecycle and the new My Trips page
 
 - Why every trip said "Draft": nothing ever set another status. Why "Archive" was odd: it soft deleted, and completed trips had no state at all.

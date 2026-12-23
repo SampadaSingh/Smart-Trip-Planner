@@ -24,8 +24,8 @@ class AdminWorkspaceTest extends TestCase
             'users' => ['admin.users.index', '/admin/users', 'Users'],
             'destinations' => ['admin.destinations.index', '/admin/destinations', 'Destinations'],
             'places' => ['admin.places.index', '/admin/places', 'Places & Attractions'],
-            'trekking' => ['admin.trekking-packages.index', '/admin/trekking-packages', 'Trekking Packages'],
-            'travel packages' => ['admin.travel-packages.index', '/admin/travel-packages', 'Travel Packages'],
+            'trekking' => ['admin.trekking-packages.index', '/admin/trekking-packages', 'Treks & Packages'],
+            'travel packages' => ['admin.travel-packages.index', '/admin/travel-packages', 'Treks & Packages'],
             'transport' => ['admin.transport-pricing.index', '/admin/transport-pricing', 'Transport & Pricing'],
             'data' => ['admin.data-management.index', '/admin/data-management', 'Data Management'],
             'system' => ['admin.system-monitoring.index', '/admin/system-monitoring', 'System Monitoring'],
@@ -64,7 +64,7 @@ class AdminWorkspaceTest extends TestCase
         $links = collect(iterator_to_array($dom->query('//nav[@aria-label="Administrator navigation"]//a')))
             ->map(fn ($node) => trim($node->textContent))->all();
         $this->assertSame([
-            'Dashboard', 'Users', 'Destinations', 'Places & Attractions', 'Trekking Packages', 'Travel Packages', 'Transport & Pricing',
+            'Dashboard', 'Users', 'Destinations', 'Places & Attractions', 'Treks & Packages', 'Transport & Pricing',
             'Data Management', 'System Monitoring', 'Reports & Analytics', 'Settings',
         ], $links);
 
@@ -236,7 +236,7 @@ class AdminWorkspaceTest extends TestCase
     {
         $traveler = User::factory()->create();
 
-        foreach (['traveler.dashboard', 'traveler.trips.index', 'traveler.trips.create', 'traveler.saved-places.index', 'traveler.expenses.index', 'traveler.profile', 'account.password.edit', 'geographic.explore', 'treks.index'] as $route) {
+        foreach (['traveler.dashboard', 'traveler.trips.index', 'traveler.trips.create', 'traveler.saved-places.index', 'traveler.expenses.index', 'traveler.profile', 'account.password.edit', 'geographic.explore', 'packages.index'] as $route) {
             $response = $this->actingAs($traveler)->get(route($route));
             $response->assertOk();
             $response->assertDontSee('Administrator navigation');

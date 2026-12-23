@@ -1,12 +1,12 @@
 @extends(auth()->check() ? (auth()->user()->hasRole('admin') ? 'layouts.admin' : 'layouts.traveler') : 'layouts.marketing')
-@section('title', 'Travel packages in Nepal | Smart Trip Planner')
+@section('title', 'Treks and packages in Nepal | Smart Trip Planner')
 @section('content')
 <article @class(['packages-page', 'site-container geographic-page' => !auth()->check()])>
     <header class="workspace-welcome">
         <div>
             <p class="eyebrow">Trip ideas across Nepal</p>
-            <h1>Travel packages</h1>
-            <p>Treks, expeditions and tours with a day-by-day itinerary. Use them as a reference when you plan; prices and conditions can change.</p>
+            <h1>Treks &amp; packages</h1>
+            <p>Treks, day hikes, expeditions and tours with day-by-day itineraries. Prices and conditions can change.</p>
         </div>
     </header>
     @php
@@ -15,10 +15,10 @@
     @endphp
     <nav class="trek-filter-tabs" aria-label="Package type">
         <a href="{{ $with(['type' => null]) }}" @if(empty($filters['type'])) aria-current="page" @endif>All types</a>
-        @foreach(\App\Models\TravelPackage::TYPES as $type => $label)
+        @foreach(['trek' => 'Trek', 'hike' => 'Day hike'] + \App\Models\TravelPackage::TYPES as $type => $label)
             <a href="{{ $with(['type' => $type]) }}" @if(($filters['type'] ?? null) === $type) aria-current="page" @endif>{{ Str::plural($label) }}</a>
         @endforeach
-        <span>{{ $total }} {{ Str::plural('package', $total) }}</span>
+        <span>{{ $total }} {{ Str::plural('entry', $total) }}</span>
     </nav>
     <form method="GET" action="{{ route('packages.index') }}" class="package-search" role="search">
         @foreach(['type', 'view'] as $kept)@if(!empty($filters[$kept]))<input type="hidden" name="{{ $kept }}" value="{{ $filters[$kept] }}">@endif @endforeach
@@ -52,11 +52,15 @@
             @if($visitor === 'foreigner')@include('packages.partials.currency')@endif
             @if($hasSaved && empty($filters['saved']))<a class="text-link" href="{{ route('packages.index', ['saved' => 1]) }}">Saved packages</a>@endif
             @if($all)<a class="text-link" href="{{ $with(['view' => null, 'saved' => null]) }}">See recommended</a>
-            @elseif($total > 0)<a class="button button-outline button-small" href="{{ $with(['view' => 'all']) }}">View all {{ $total }} {{ Str::plural('package', $total) }}</a>@endif
+            @elseif($total > 0)<a class="button button-outline button-small" href="{{ $with(['view' => 'all']) }}">View all {{ $total }}</a>@endif
         </div>
     </div>
     <ul class="trip-card-grid">
         @forelse($packages as $package)
+            @if($package instanceof \App\Models\TrekkingRoute)
+                @include('packages.partials.route-card', ['route' => $package])
+                @continue
+            @endif
             @php
                 $chips = [['label' => $package->typeLabel(), 'tone' => 'kind']];
                 if ($package->difficultyText()) { $chips[] = ['label' => $package->difficultyText(), 'tone' => $package->difficulty ?? 'plain']; }
@@ -77,10 +81,17 @@
         @empty
             <li class="empty-state"><div>
                 @if($filtering || !empty($filters['type']))<h2>No packages match these filters</h2><p>Try a longer duration, a higher budget or fewer interests.</p><a class="text-link" href="{{ route('packages.index', ['view' => 'all']) }}">View all packages →</a>
-                @else<h2>No packages to show</h2><p>Packages appear here after they have been reviewed. You can already explore the mapped routes.</p><a class="text-link" href="{{ route('treks.index') }}">See treks &amp; hikes →</a>@endif
+                @else<h2>No packages to show</h2><p>Packages appear here after they have been reviewed. You can already explore the mapped routes.</p><a class="text-link" href="{{ route('packages.index', ['view' => 'all']) }}">See treks &amp; hikes →</a>@endif
             </div></li>
         @endforelse
     </ul>
     @if($all)<div class="mt-6">{{ $packages->links() }}</div>@endif
+    @if($mapConfig && $mapConfig['trek']['routes'])
+        <section class="treks-page trek-map-panel mt-6" aria-label="Route overview">
+            <div class="trek-map-heading"><h2>Explore the mapped routes</h2><p>Select a route on the map to see its stages. Solid lines show mapped paths; dashed lines connect stage locations.</p></div>
+            <x-maps.interactive-map :config="$mapConfig" />
+            <p class="source-note">Route paths © OpenStreetMap contributors (ODbL).</p>
+        </section>
+    @endif
 </article>
 @endsection

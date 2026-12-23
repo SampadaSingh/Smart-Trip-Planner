@@ -8,6 +8,7 @@ use App\Models\TravelPackage;
 use App\Models\TrekkingRoute;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Once;
 use Tests\TestCase;
 
 /** Review and publishing in the admin workspace, and what travellers can see. */
@@ -172,11 +173,15 @@ class TravelPackagePagesTest extends TestCase
             'from_latitude' => 28.1, 'from_longitude' => 84.1, 'to_latitude' => 28.2, 'to_longitude' => 84.2]);
         $package = $this->package(['linked_route_id' => $route->id]);
 
-        $this->get(route('treks.index'))->assertOk()->assertDontSee('USD 500');
+        $this->followingRedirects()->get(route('treks.index'))->assertOk()->assertDontSee('USD 500');
         $this->publish($package);
-        $this->get(route('treks.index'))->assertOk()->assertSee('USD 500')->assertDontSee('Fixture Ridge');
-        $this->get(route('treks.show', $route))->assertOk()->assertSee(route('packages.show', $package));
-        $this->get(route('packages.show', $package))->assertSee(route('treks.show', $route));
+        Once::flush(); // The test reuses one controller; a real request starts afresh.
+        $this->followingRedirects()->get(route('treks.index'))->assertOk()->assertSee('USD 500')->assertSee($package->name)
+            ->assertViewHas('packages', fn ($entries) => $entries->pluck('name')->all() === ['Fixture Ridge']); // The route is not listed a second time.
+        // One entry per walk: the route's address leads to its package, which carries the map and the plan button.
+        $this->get(route('treks.show', $route))->assertRedirect(route('packages.show', $package));
+        $this->get(route('packages.show', $package))->assertOk()->assertSee('The route we plan with')->assertSee('Curated Ridge')
+            ->assertSee(route('treks.plan', $route), false)->assertSee('data-map-root', false);
         $this->assertSame(1, TrekkingRoute::count());
     }
 }

@@ -27,8 +27,7 @@ class AdminNavigation
                     'admin.places.*', 'admin.geographic.attractions.*', 'admin.geographic.sources.*',
                     'admin.geographic.reviews.*', 'admin.geographic.duplicates.*',
                 ]],
-                ['label' => 'Trekking Packages', 'icon' => 'mountain', 'route' => 'admin.trekking-packages.index', 'active' => ['admin.trekking-packages.*', 'treks.*']],
-                ['label' => 'Travel Packages', 'icon' => 'route', 'route' => 'admin.travel-packages.index', 'active' => ['admin.travel-packages.*', 'packages.*']],
+                ['label' => 'Treks & Packages', 'icon' => 'mountain', 'route' => 'admin.trekking-packages.index', 'active' => ['admin.trekking-packages.*', 'admin.travel-packages.*', 'treks.*', 'packages.*']],
                 ['label' => 'Transport & Pricing', 'icon' => 'bus', 'route' => 'admin.transport-pricing.index', 'active' => ['admin.transport-pricing.*'], 'references' => ['transport-modes', 'transport-rates']],
             ]],
             ['label' => 'Data & operations', 'items' => [

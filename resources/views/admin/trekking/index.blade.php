@@ -1,9 +1,9 @@
 @extends('layouts.admin')
 
-@section('title', 'Trekking Packages')
+@section('title', 'Treks & Packages')
 
 @section('content')
-    <x-admin.page-header title="Trekking Packages" description="Trekking and hiking routes with their day-by-day stages. Published packages appear on the public trek pages.">
+    <x-admin.page-header title="Treks & Packages" description="Trekking and hiking routes with their day-by-day stages. Published packages appear on the public trek pages.">
         <a class="admin-btn admin-btn-primary" href="{{ route('admin.trekking-packages.create') }}" data-modal-url="{{ route('admin.trekking-packages.create') }}" data-modal-size="lg" data-modal-title="Add trekking package"><x-admin.icon name="plus" size="16" />Add package</a>
     </x-admin.page-header>
 

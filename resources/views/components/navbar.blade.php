@@ -9,8 +9,7 @@
             <ul class="site-navbar__links">
                 <li><a class="public-nav-link" href="{{ route('landing') }}" @if(request()->routeIs('landing')) aria-current="page" @endif>Home</a></li>
                 <li><a class="public-nav-link" href="{{ route('geographic.explore') }}" @if(request()->routeIs('geographic.*')) aria-current="page" @endif>Destinations</a></li>
-                <li><a class="public-nav-link" href="{{ route('treks.index') }}" @if(request()->routeIs('treks.*')) aria-current="page" @endif>Treks &amp; hikes</a></li>
-                <li><a class="public-nav-link" href="{{ route('packages.index') }}" @if(request()->routeIs('packages.*')) aria-current="page" @endif>Packages</a></li>
+                <li><a class="public-nav-link" href="{{ route('packages.index') }}" @if(request()->routeIs('packages.*', 'treks.*')) aria-current="page" @endif>Treks &amp; packages</a></li>
                 <li><a class="public-nav-link" href="{{ route('landing') }}#how-it-works">How it works</a></li>
                 <li><a class="public-nav-link" href="{{ route('landing') }}#faq">FAQ</a></li>
             </ul>

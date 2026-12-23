@@ -172,7 +172,7 @@ class TrekPlanningSafetyTest extends TestCase
             ->assertSee('not converted')->assertSee('Mountain lodge')->assertSee('Your actual expenses');
 
         // The trek catalog card shows the verified package price; the trip page links the saved itinerary.
-        $this->get(route('treks.index'))->assertOk()->assertSee('trip-card', false)->assertSee('USD 500')->assertSee('per person · published package');
+        $this->followingRedirects()->get(route('treks.index'))->assertOk()->assertSee('trip-card', false)->assertSee('USD 500')->assertSee('per person · published package');
         $this->get(route('traveler.trips.show', $trip))->assertOk()
             ->assertSee(route('traveler.itineraries.run', [$trip, $run]), false);
 

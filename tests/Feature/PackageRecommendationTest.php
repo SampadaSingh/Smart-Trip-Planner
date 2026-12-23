@@ -151,7 +151,7 @@ class PackageRecommendationTest extends TestCase
         $this->assertLessThanOrEqual(12, count($items));
         $this->assertSame(3, TravelPackage::whereKey(array_column($items, 'id'))->where('region', 'Kathmandu Valley')->count());
 
-        $this->get(route('packages.index'))->assertSee('View all 30 packages');
+        $this->get(route('packages.index'))->assertSee('View all 30');
         $pages = $this->get(route('packages.index', ['view' => 'all']))->assertSee('All packages')->getContent()
             .$this->get(route('packages.index', ['view' => 'all', 'page' => 2]))->getContent();
         foreach (range(1, 30) as $number) {

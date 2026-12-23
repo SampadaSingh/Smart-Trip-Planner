@@ -312,7 +312,8 @@ final class TravelPackageImporter
     /** The curated route a package supplements, from the pairs already chosen in config/trek_references.php. */
     private function curatedRoute(string $externalId): ?int
     {
-        $slug = str_starts_with($externalId, 'treks/') ? config('trek_references.packages.'.basename($externalId).'.linked_route') : null;
+        $slug = config('trek_route_links', [])[$externalId]
+            ?? (str_starts_with($externalId, 'treks/') ? config('trek_references.packages.'.basename($externalId).'.linked_route') : null);
 
         return $slug ? TrekkingRoute::where('slug', $slug)->where('source_type', 'curated')->value('id') : null;
     }
