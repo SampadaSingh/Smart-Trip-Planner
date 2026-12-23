@@ -40,6 +40,12 @@
         </div>
         <div class="trip-overview-actions">
             <a class="button button-outline button-small" href="{{ route('traveler.expenses.show', $trip) }}">Expenses &amp; budget</a>
+            @unless($trip->trashed())
+                <form method="POST" action="{{ route('traveler.trips.duplicate', $trip) }}">
+                    @csrf
+                    <button class="button button-outline button-small" type="submit">Duplicate trip</button>
+                </form>
+            @endunless
             @can('update', $trip)
                 <a class="button button-outline button-small" href="{{ route('traveler.trips.edit', $trip) }}">Edit trip</a>
                 <a class="button {{ $activeItinerary ? 'button-outline' : 'button-primary' }} button-small" href="{{ $exploreUrl }}">Explore places</a>

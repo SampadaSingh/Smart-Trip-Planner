@@ -21,7 +21,8 @@
     }
     $explorePoints = $explore->values()->map(fn ($place, $index) => ['id' => 'explore-'.$place->id, 'number' => $index + 1, 'name' => $place->name,
         'latitude' => $place->latitude, 'longitude' => $place->longitude]);
-    $workspaceConfig = ['tiles' => config('geographic.tiles'), 'routeUrl' => route('api.routes.calculate'), 'itinerary' => ['days' => $mapDays, 'explore' => $explorePoints]];
+    $openDay = $days->firstWhere('id', (int) request('day'))?->id ?? $days->first()?->id;
+    $workspaceConfig = ['tiles' => config('geographic.tiles'), 'routeUrl' => route('api.routes.calculate'), 'itinerary' => ['days' => $mapDays, 'explore' => $explorePoints, 'initialDay' => (string) $openDay]];
     $isTrek = ($presentation['kind'] ?? null) === 'trek';
     $editorEnabled = ! $isTrek && auth()->user()?->can('update', $trip) && in_array($version->status, ['active', 'draft'], true) && !$stale;
 @endphp
@@ -34,7 +35,7 @@
         <a class="itinerary-rail-overview" href="{{ route('traveler.trips.show', $trip) }}">Overview</a>
         <span class="itinerary-rail-heading">Itinerary</span>
         @foreach($days as $index => $day)
-            <button type="button" data-itinerary-context="{{ $day->id }}" aria-pressed="{{ $loop->first ? 'true' : 'false' }}" style="--day-color: {{ $palette[$index % count($palette)] }}"><span class="itinerary-rail-dot" aria-hidden="true"></span><span>Day {{ $day->day_number }}<small>{{ Carbon\CarbonImmutable::parse($day->itinerary_date)->format('D, M j') }}</small></span></button>
+            <button type="button" data-itinerary-context="{{ $day->id }}" aria-pressed="{{ $day->id === $openDay ? 'true' : 'false' }}" style="--day-color: {{ $palette[$index % count($palette)] }}"><span class="itinerary-rail-dot" aria-hidden="true"></span><span>Day {{ $day->day_number }}<small>{{ Carbon\CarbonImmutable::parse($day->itinerary_date)->format('D, M j') }}</small></span></button>
         @endforeach
         <button type="button" data-itinerary-context="explore" aria-pressed="false"><span class="itinerary-rail-dot" aria-hidden="true"></span><span>Explore places</span></button>
         <a href="#itinerary-estimate" class="itinerary-rail-budget">Budget details</a>
@@ -46,7 +47,7 @@
             @php($displayStops = collect($mapDays[$index]['stops'])->keyBy('id'))
             @php($dayRoutes = collect($routes->get($day->id, [])))
             @php($dayStops = collect($stops->get($day->id, [])))
-            <section data-itinerary-day="{{ $day->id }}" data-itinerary-date="{{ $day->itinerary_date }}" @if(!$loop->first) hidden @endif style="--day-color: {{ $palette[$index % count($palette)] }}">
+            <section data-itinerary-day="{{ $day->id }}" data-itinerary-date="{{ $day->itinerary_date }}" @if($day->id !== $openDay) hidden @endif style="--day-color: {{ $palette[$index % count($palette)] }}">
                 <div class="itinerary-day-heading"><div><span class="itinerary-day-kicker">Day {{ $day->day_number }}</span><h2 class="itinerary-day-title">{{ Carbon\CarbonImmutable::parse($day->itinerary_date)->format('l, F j') }}</h2><p>{{ $day->title }}</p></div>@unless($isTrek)<strong>{{ $version->currency }} {{ number_format((float) $day->estimated_cost, 2) }}</strong>@endunless</div>
                 @if($isTrek)
                 @php($plan = $presentation['days'][$day->itinerary_date] ?? [])
@@ -80,7 +81,10 @@
                             @endif
                             @include('traveler.trips.itinerary-place', ['place' => $place])
                             <div class="itinerary-visit-times"><span><small>Arrive</small><strong>{{ $time($stop->planned_arrival, $day->itinerary_date) }}</strong></span><span><small>Leave</small><strong>{{ $time($stop->planned_departure, $day->itinerary_date) }}</strong></span>@if($stop->stop_type === 'attraction')<span><small>Visit</small><strong>{{ $stop->visit_duration_minutes }} min</strong></span><span><small>Entry fee</small><strong>{{ $stop->estimated_cost === null ? 'Unknown' : $version->currency.' '.number_format((float) $stop->estimated_cost, 2) }}</strong></span>@endif</div>
-                            @if($stop->status !== 'planned')<p class="field-hint itinerary-visit-status">{{ $stop->status === 'completed' ? 'Visited' : ucfirst(str_replace('_', ' ', $stop->status)) }}</p>@endif
+                            @if($stop->status !== 'planned')<p class="field-hint itinerary-visit-status">{{ $stop->status === 'completed' ? 'Visited' : ucfirst(str_replace('_', ' ', $stop->status)) }}@if($visit = $visits->get($stop->id))@if($visit->actual_start_at || $visit->actual_end_at) · actual {{ $time($visit->actual_start_at, $day->itinerary_date) }}–{{ $time($visit->actual_end_at, $day->itinerary_date) }}@endif @endif</p>@endif
+                            @if($version->status === 'active' && in_array($stop->stop_type, ['attraction', 'trek_stage'], true))
+                                @include('traveler.trips.visit-progress')
+                            @endif
                             @if($stop->stop_type === 'attraction' && filled($stop->notes))<details class="itinerary-provisional"><summary>Check before you go</summary><p>{{ $stop->notes }}</p></details>@elseif($isTrek && filled($stop->notes))<p class="field-hint" role="note">{{ $stop->notes }}</p>@endif
 
                         </li>

@@ -34,6 +34,7 @@
                 @endif
             @endcan
             @if($version)
+                <a class="button button-outline button-small" href="{{ route('traveler.itineraries.calendar', [$trip, $version->id]) }}">Calendar</a>
                 <a class="button button-outline button-small" href="{{ route('traveler.itineraries.print', [$trip, $version->id]) }}" target="_blank" rel="noopener">Export PDF</a>
             @endif
             <a class="text-link" href="{{ route('traveler.trips.show', $trip) }}">Back to trip</a>

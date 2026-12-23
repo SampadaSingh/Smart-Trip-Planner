@@ -8,11 +8,13 @@ use App\Models\GenerationRun;
 use App\Models\Trip;
 use App\Services\Geographic\GeographicCatalogService;
 use App\Services\Planning\ItineraryGenerationRuns;
+use App\Services\VisitProgress;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
 
 class ItineraryController extends Controller
 {
@@ -71,6 +73,57 @@ class ItineraryController extends Controller
             ->header('Cache-Control', 'private, no-store');
     }
 
+    /**
+     * The current places laid out on calendar weeks, with one day listed below. Changes saved after the
+     * active itinerary show straight away, and places removed from the trip's list drop off.
+     */
+    public function calendar(Request $request, Trip $trip, int $version)
+    {
+        Gate::authorize('view', $trip);
+        $version = $this->versionQuery($trip)->where('id', $version)->first();
+        abort_if($version === null, 404);
+        $active = null;
+        if ($version->status === 'active') {
+            $newer = $this->versionQuery($trip)->where('status', 'draft')->where('version_number', '>', $version->version_number)
+                ->orderByDesc('version_number')->first();
+            [$active, $version] = $newer ? [$version, $newer] : [null, $version];
+        }
+        $run = GenerationRun::where('trip_id', $trip->id)->where('result_version_id', $version->id)->first();
+        $data = $this->versionData($trip, $run, $version);
+        if ($active !== null) {
+            // Progress is recorded on the active itinerary, so show it on the same places in the newer plan.
+            $done = $this->versionData($trip, null, $active);
+            $recorded = $done['stops']->flatten(1)->whereNotNull('attraction_id')->keyBy('attraction_id');
+            foreach ($data['stops']->flatten(1) as $stop) {
+                if ($old = $recorded->get($stop->attraction_id)) {
+                    $stop->status = $old->status;
+                    if ($visit = $done['visits']->get($old->id)) {
+                        $data['visits']->put($stop->id, $visit);
+                    }
+                }
+            }
+        }
+        // Places the traveller had picked when this plan was made and has since taken off the trip's list.
+        $picked = collect($run?->input_snapshot['attractions'] ?? [])->where('chosen', true)->pluck('id');
+        $removed = $picked->diff($trip->attractions()->wherePivot('is_selected', true)->pluck('attractions.id'));
+        $data['stops'] = $data['stops']->map(fn ($stops) => $stops->reject(fn ($stop) => $removed->contains($stop->attraction_id)));
+        $days = $data['days']->keyBy(fn ($day) => substr($day->itinerary_date, 0, 10));
+        abort_if($days->isEmpty(), 404);
+        $selected = $request->query('date');
+        $today = CarbonImmutable::now($data['timezone'])->toDateString();
+        if (! is_string($selected) || ! $days->has($selected)) {
+            $selected = $days->has($today) ? $today : $days->keys()->first();
+        }
+        $dates = [];
+        $last = CarbonImmutable::parse($days->keys()->max())->endOfWeek(CarbonImmutable::SUNDAY);
+        for ($date = CarbonImmutable::parse($days->keys()->min())->startOfWeek(CarbonImmutable::MONDAY); $date->lte($last); $date = $date->addDay()) {
+            $dates[] = $date;
+        }
+
+        return view('traveler.trips.itinerary-calendar', ['trip' => $trip, 'version' => $version, 'days' => $days, 'dates' => $dates,
+            'selected' => $selected, 'today' => $today, 'unactivated' => $active !== null] + $data);
+    }
+
     public function activate(Request $request, Trip $trip, int $version, ItineraryGenerationRuns $runs)
     {
         Gate::authorize('update', $trip);
@@ -126,19 +179,42 @@ class ItineraryController extends Controller
         return redirect()->route('traveler.itineraries.show', [$trip, $proposal])->with('status', 'Attraction added to a new proposal. Activate it when ready.');
     }
 
+    /** Marks one visit of the active itinerary as started, done, skipped or not yet. */
+    public function progress(Request $request, Trip $trip, int $version, int $stop, VisitProgress $progress)
+    {
+        Gate::authorize('view', $trip);
+        $version = $this->versionQuery($trip)->where('id', $version)->first();
+        abort_if($version === null, 404);
+        abort_unless($version->status === 'active', 409, 'Only the active itinerary records visits.');
+        $row = DB::table('itinerary_stops as stop')->join('itinerary_days as day', 'day.id', '=', 'stop.itinerary_day_id')
+            ->where('day.itinerary_version_id', $version->id)->where('stop.id', $stop)->whereIn('stop.stop_type', ['attraction', 'trek_stage'])
+            ->select('stop.id', 'day.id as day_id', 'day.itinerary_date')->first();
+        abort_if($row === null, 404);
+        $data = $request->validate([
+            'status' => ['required', Rule::in(VisitProgress::STATUSES)],
+            'actual_start' => ['nullable', 'date_format:H:i'],
+            'actual_end' => ['nullable', 'date_format:H:i'],
+        ]);
+        $run = GenerationRun::where('trip_id', $trip->id)->where('result_version_id', $version->id)->first();
+        $progress->record($request->user(), $row, substr($row->itinerary_date, 0, 10), $run?->input_snapshot['timezone'] ?? $trip->timezone,
+            $data['status'], $data['actual_start'] ?? null, $data['actual_end'] ?? null);
+
+        return redirect()->route('traveler.itineraries.show', [$trip, $version->id, 'day' => $row->day_id])->with('status', 'Visit updated.');
+    }
+
     private function page(Trip $trip, ?GenerationRun $run, ?object $version)
     {
         $active = $this->versionQuery($trip)->where('status', 'active')->value('id');
         $latest = GenerationRun::where('trip_id', $trip->id)->max('id');
         ['days' => $days, 'stops' => $stops, 'routes' => $routes, 'estimates' => $estimates, 'totals' => $totals, 'timezone' => $timezone,
-            'time' => $time, 'attractions' => $attractions, 'presentation' => $presentation] = $this->versionData($trip, $run, $version);
+            'time' => $time, 'attractions' => $attractions, 'presentation' => $presentation, 'visits' => $visits] = $this->versionData($trip, $run, $version);
         $describe = fn (array $issue) => $this->describe($issue, $run?->input_snapshot ?? []);
         $destinationIds = $trip->destinations()->pluck('destinations.id')->push($trip->destination_id)->filter();
         $explore = $version === null ? collect() : app(GeographicCatalogService::class)->query([])
             ->whereIn('destination_id', $destinationIds)->orderByDesc('quality_score')->orderBy('id')->limit(100)->get();
 
         return view('traveler.trips.itinerary', compact('trip', 'run', 'version', 'active', 'latest',
-            'days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'describe', 'attractions', 'explore', 'presentation') + [
+            'days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'describe', 'attractions', 'explore', 'presentation', 'visits') + [
                 'notice' => $run === null ? null : app(ItineraryGenerationRuns::class)->notice($run),
                 'stalled' => $run !== null && app(ItineraryGenerationRuns::class)->stalled($run),
             ]);
@@ -166,9 +242,11 @@ class ItineraryController extends Controller
             return $local?->format($local->toDateString() === $date ? 'H:i' : 'M j, H:i') ?? '—';
         };
         $attractions = Attraction::with(['category', 'destination'])->whereIn('id', $stops->flatten(1)->pluck('attraction_id')->filter())->get()->keyBy('id');
+        $visits = DB::table('visit_records')->whereIn('itinerary_stop_id', $stops->flatten(1)->pluck('id'))->where('is_simulated', false)
+            ->orderBy('id')->get()->keyBy('itinerary_stop_id');
         $presentation = $version === null ? [] : json_decode($version->algorithm_summary_json ?? '{}', true);
 
-        return compact('days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'attractions', 'presentation');
+        return compact('days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'attractions', 'presentation', 'visits');
     }
 
     private function versionQuery(Trip $trip)

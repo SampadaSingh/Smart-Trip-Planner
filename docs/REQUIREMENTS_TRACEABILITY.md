@@ -25,14 +25,14 @@ The 2026-12-04 transport/scheduling slice passed 41 focused PHP tests / 589 asse
 | FR-017 | Edit validation | `ScheduleOptimizer::validate`, edit service | Partial; focused constraint tests | 7, 9 |
 | FR-018 | Replanning | Generation runs, scheduler | Partial; edits reschedule full proposal; skip/delay/mode/hour affected-segment flow absent | 7 |
 | FR-019 | Preview/approval | Inactive versions, activation | Partial; explicit activation exists, no full before/after diff | 7 |
-| FR-020 | Activity status | Stop/visit schema | Pending traveler completed/skipped/in-progress action | 7 |
-| FR-021 | Actual time | Visit schema | Pending traveler workflow; P1 | Later approval |
+| FR-020 | Activity status | `VisitProgress`, itinerary workspace | Implemented core: start, done, skip, undo on the active itinerary; feature tests | 9 |
+| FR-021 | Actual time | `VisitProgress`, `visit_records` | Implemented core: actual arrival and leaving times; feature tests | 9 |
 | FR-022 | Estimated budget | `TransportCostEstimator`, dated rates, `transport_route_fares`, visit fees, scheduler, `expense_estimates` | Partial; per-passenger/vehicle fuel, base/minimum, mode estimates and missing data tested. DoTM matching exists but no finder row is confirmed and estimated bus legs cannot claim official fares. Driving and qualifying distance-estimate legs can enter proposals; rentals, timetable fares, meals/lodging remain | Later evidence |
-| FR-023 | Actual expenses | Expense schema | Pending traveler workflow; P1 | Later approval |
-| FR-024 | Calendar | Day schema | Pending traveler view; P1 | Later approval |
+| FR-023 | Actual expenses | `ExpenseController`, expense workspace | Implemented core; feature tests exist | 9 |
+| FR-024 | Calendar | `ItineraryController::calendar`, `itinerary-calendar` view | Implemented; feature test | 9 |
 | FR-025 | Persistence | Trip/version tables, revisioned services | Partial; reload/ownership tests, full journey pending | 8, 9 |
-| FR-026 | Duplicate trip | No traveler route found | Pending P1 | Later approval |
-| FR-027 | Print/export | No traveler route found | Pending P1 | Later approval |
+| FR-026 | Duplicate trip | `TripDraftService::duplicate` | Implemented; feature test | 9 |
+| FR-027 | Print/export | `ItineraryController::print` | Implemented through browser print to PDF; no server-made PDF | 9 |
 | FR-028 | Admin place management | Geographic admin/governance controllers | Partial; CRUD/review tested, live catalog sparse | 9 |
 | FR-029 | Import | OSM/Wikidata import services/jobs | Partial; isolated tests, live completeness unverified | 9 |
 | FR-030 | Provenance | Place provenance/quality tables/models | Partial; UI completeness to verify | 9 |
@@ -45,7 +45,7 @@ The 2026-12-04 transport/scheduling slice passed 41 focused PHP tests / 589 asse
 | ID | Expected behavior | Current component and evidence | Status / next |
 | --- | --- | --- | --- |
 | M1 | Trip → itinerary → map | Trip/generation/workspace views; fixture generation test | Partial; 6, 8 |
-| M2 | Ordered cards, drag/cross-day, visited fade | Editor/Blade/CSS and edit tests | Partial; visited action absent, 7 |
+| M2 | Ordered cards, drag/cross-day, visited fade | Editor/Blade/CSS and edit tests | Partial; visited action added, browser check of fade done, 9 |
 | M3 | List focus and concise same-page details | `discovery.js`, `markers.js`, map-side card | Partial; browser check, 4 |
 | M4 | Day colors and numbered cards/markers | Itinerary workspace Blade/JS | Partial; browser check, 4 |
 | M5 | Add/remove recommended places | Explore selected stops and Add to date | Partial; integrated flow, 4/8 |

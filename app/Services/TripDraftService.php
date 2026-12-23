@@ -10,6 +10,7 @@ use App\Services\Planning\PlanningReadinessService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class TripDraftService
@@ -38,6 +39,25 @@ class TripDraftService
             $trip->save();
 
             return $trip->refresh();
+        });
+    }
+
+    /** A new draft with the same settings, places and days. Itineraries, expenses and companions stay with the original. */
+    public function duplicate(User $actor, Trip $trip): Trip
+    {
+        return DB::transaction(function () use ($actor, $trip) {
+            Gate::forUser($actor)->authorize('view', $trip);
+            Gate::forUser($actor)->authorize('create', Trip::class);
+            $copy = $trip->replicate(['status', 'input_revision', 'deleted_at']);
+            $copy->title = Str::limit('Copy of '.$trip->title, 180, '');
+            $copy->save();
+            foreach (['trip_preferences', 'trip_destinations', 'trip_interests', 'trip_transport_modes', 'trip_attraction_preferences', 'trip_day_availabilities'] as $table) {
+                foreach (DB::table($table)->where('trip_id', $trip->id)->get() as $row) {
+                    DB::table($table)->insert(array_merge(Arr::except((array) $row, ['id']), ['trip_id' => $copy->id]));
+                }
+            }
+
+            return $copy->refresh();
         });
     }
 

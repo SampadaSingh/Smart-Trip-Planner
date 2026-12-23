@@ -15,7 +15,7 @@ export function initializeItineraryWorkspace(L, manager) {
     const loadRoad = createItineraryRoadLoader(config.routeUrl, owner.signal);
     const layer = L.featureGroup().addTo(map);
     const markers = new Map();
-    let context = config.itinerary.days[0]?.id;
+    let context = config.itinerary.initialDay || config.itinerary.days[0]?.id;
     let observer;
     let render = 0;
     let selected = null;

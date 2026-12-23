@@ -8,6 +8,7 @@ use App\Models\GenerationRun;
 use App\Models\Trip;
 use App\Models\User;
 use App\Services\Geographic\GeographicException;
+use App\Services\VisitProgress;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Support\Facades\DB;
@@ -379,6 +380,7 @@ final class ItineraryGenerationRuns
                 409, 'The active itinerary changed. Reload the proposal before activating.');
             if ($active !== null) {
                 (clone $versions)->where('id', $active->id)->update(['status' => 'superseded']);
+                app(VisitProgress::class)->carryOver((int) $active->id, $versionId);
             }
             (clone $versions)->where('id', $versionId)->update(['status' => 'active']);
         }, 3);

@@ -176,6 +176,14 @@ class TripController extends Controller
         return $request->expectsJson() ? response()->json($service->selection($updated)) : redirect()->route('traveler.trips.show', $trip)->with('status', 'Stops saved.');
     }
 
+    public function duplicate(Request $request, Trip $trip, TripDraftService $service)
+    {
+        Gate::authorize('view', $trip);
+        $copy = $service->duplicate($request->user(), $trip);
+
+        return redirect()->route('traveler.trips.edit', $copy)->with('status', 'Trip copied. Set the new dates, then generate its itinerary.');
+    }
+
     public function destroy(Request $request, Trip $trip, TripDraftService $service)
     {
         Gate::authorize('delete', $trip);
