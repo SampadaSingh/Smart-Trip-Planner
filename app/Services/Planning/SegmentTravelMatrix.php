@@ -12,7 +12,7 @@ use Illuminate\Support\Sleep;
  */
 final class SegmentTravelMatrix
 {
-    public function __construct(private ItineraryRoadFares $fares) {}
+    public function __construct(private ItineraryRoadFares $fares, private JourneyLegs $journeys) {}
 
     /** @return array{array, array} Leg evidence by origin and target, and the provider details. */
     public function legs(array $input, array $points, array $days): array
@@ -22,16 +22,29 @@ final class SegmentTravelMatrix
         if (count($points) < 2) {
             return [[], []];
         }
+        $estimated = false;
         for ($attempt = 1; ; $attempt++) {
             try {
                 [$matrix, $evidence] = $this->fares->matrix($input, $points, $days);
 
-                return [$this->splitLegs($evidence, $days), $matrix->source];
+                if ($estimated) {
+                    $evidence = array_map(fn ($row) => array_map(fn ($leg) => $leg === null ? null : $leg + ['estimated' => true], $row), $evidence);
+                }
+
+                return [$this->splitLegs($this->journeys->detail($evidence, $input, $points), $days), $matrix->source];
             } catch (GeographicException $exception) {
                 // Several segments mean several requests. Wait out the provider's short pacing interval;
                 // anything longer goes back to the queue, where finished matrices are still cached.
                 if ($exception->status !== 429 || $attempt >= 5 || ($exception->retryAfter ?? 60) > 3) {
-                    throw $exception;
+                    // 422 means the provider has no roads for these points, so asking again cannot help. Other
+                    // failures are retried through the queue first; the last attempt accepts estimates.
+                    if (($exception->status !== 422 && empty($input['allow_estimates'])) || ($input['mode']['profile'] ?? null) === null) {
+                        throw $exception;
+                    }
+                    $input['mode'] = array_replace($input['mode'], ['profile' => null], config('planner.fallback_route'));
+                    $estimated = true;
+
+                    continue;
                 }
                 Sleep::for(max(1, $exception->retryAfter))->seconds();
             }
@@ -49,7 +62,8 @@ final class SegmentTravelMatrix
         $runs = $current = [];
         $needed = [];
         foreach ($days as $date => $day) {
-            $own = array_filter([$day['origin'], $day['endpoint'], $day['via']['from'] ?? null, $day['via']['to'] ?? null, ...($orders[$date] ?? [])]);
+            $own = array_filter([$day['origin'], $day['endpoint'], $day['via']['from'] ?? null, $day['via']['to'] ?? null,
+                ...array_column($day['breaks'] ?? [], 'location'), ...($orders[$date] ?? [])]);
             $joined = array_unique([...$needed, ...$own]);
             if ($current && count($joined) > $max) {
                 $runs[] = [$current, $needed];
@@ -123,10 +137,8 @@ final class SegmentTravelMatrix
             if ($fare !== null && $part > 1) {
                 $fare = ['cost_minor' => 0, 'included' => true] + $fare;
             }
-            $evidence[$day['origin']][$day['endpoint']] = array_replace($whole, [
-                'seconds' => (int) ceil($whole['seconds'] / $parts), 'meters' => (int) ceil($whole['meters'] / $parts),
-                'dated_fares' => $fare === null ? [] : [$date => $fare],
-            ]);
+            $evidence[$day['origin']][$day['endpoint']] = array_replace($this->journeys->dayPart($whole, $part, $parts),
+                ['dated_fares' => $fare === null ? [] : [$date => $fare]]);
         }
 
         return $evidence;

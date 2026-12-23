@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Services\Geographic\GeographicException;
+use App\Services\Planning\GenerationInterrupted;
 use App\Services\Planning\ItineraryGenerationRuns;
 use App\Services\Planning\ItineraryGenerator;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -31,8 +32,14 @@ class GenerateItinerary implements ShouldQueue
             return;
         }
         try {
-            $result = $generator->generate($claim->input_snapshot);
+            // The last attempt accepts estimated travel times instead of failing because a road service is down.
+            $input = $claim->input_snapshot + ['allow_estimates' => $claim->attempts >= ItineraryGenerationRuns::MAX_ATTEMPTS];
+            $result = $generator->generate($input, fn (string $stage) => $runs->heartbeat($claim, $stage));
+            $runs->heartbeat($claim, 'saving');
             $runs->complete($claim, $result);
+        } catch (GenerationInterrupted $exception) {
+            // Does nothing when the run was cancelled or another worker owns it.
+            $runs->complete($claim, ['status' => 'failed', 'diagnostics' => ['reasons' => [['code' => $exception->getMessage()]]]]);
         } catch (GeographicException $exception) {
             $delay = min(60, max(5 * $claim->attempts, $exception->retryAfter ?? 0));
             if ($runs->retryProvider($claim, $delay)) {

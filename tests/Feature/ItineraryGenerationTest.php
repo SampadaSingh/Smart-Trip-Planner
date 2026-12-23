@@ -72,7 +72,7 @@ class ItineraryGenerationTest extends TestCase
         Http::assertSentCount(1);
     }
 
-    public function test_infeasible_input_and_unreachable_routes_create_no_proposal_or_active_replacement(): void
+    public function test_an_unaffordable_must_visit_and_missing_roads_still_give_a_plan_and_never_replace_the_active_one(): void
     {
         [$trip, $catalog] = $this->draft();
         $this->matrix();
@@ -89,9 +89,14 @@ class ItineraryGenerationTest extends TestCase
         $this->matrix(unreachable: true);
         $another = $this->requestRun($trip);
         $this->work();
-        $this->assertSame('infeasible', $another->fresh()->status);
-        $this->get(route('traveler.itineraries.run', [$trip, $another]))->assertSee('No feasible itinerary found');
-        $this->assertDatabaseCount('itinerary_versions', 2);
+        // Without any road data the journey is estimated and says so. No place is scheduled over an unknown road.
+        $estimated = $this->version($another);
+        $this->assertSame([], $this->visitIds($estimated));
+        $legs = DB::table('itinerary_route_segments')->where('itinerary_version_id', $estimated->id)->get();
+        $this->assertNotEmpty($legs);
+        $this->assertSame(['estimated'], $legs->pluck('route_status')->unique()->all());
+        $this->get(route('traveler.itineraries.run', [$trip, $another]))->assertSee('estimated travel time because no usable road route was available');
+        $this->assertDatabaseCount('itinerary_versions', 3);
         $this->assertDatabaseHas('itinerary_versions', ['id' => $active->id, 'status' => 'active']);
     }
 
@@ -125,7 +130,7 @@ class ItineraryGenerationTest extends TestCase
             ->assertSee('data-itinerary-panel="day" aria-pressed="true">Plan', false);
     }
 
-    public function test_provider_retries_are_bounded_and_manual_retry_can_succeed(): void
+    public function test_provider_retries_are_bounded_and_the_last_one_accepts_estimates(): void
     {
         [$trip] = $this->draft();
         $this->matrix();
@@ -146,13 +151,14 @@ class ItineraryGenerationTest extends TestCase
         $this->work();
         $this->travel(11)->seconds();
         $this->work();
-        $this->assertDatabaseHas('generation_runs', ['id' => $run->id, 'status' => 'failed', 'attempts' => 3, 'result_version_id' => null]);
-        $this->get(route('traveler.itineraries.run', [$trip, $run]))->assertSee('Road routing failed after three attempts')->assertSee('Try generation again');
-        $this->assertDatabaseHas('itinerary_versions', ['id' => $active->id, 'status' => 'active']);
-        $this->travel(2)->seconds();
-        $retry = $this->requestRun($trip);
-        $proposal = $this->versionAfterWork($retry);
+        $proposal = $this->version($run);
+        $this->assertSame(3, $run->attempts);
         $this->assertSame('draft', $proposal->status);
+        $this->assertSame(0, DB::table('itinerary_route_segments')->where('itinerary_version_id', $proposal->id)->where('route_status', 'available')->count());
+        $this->assertSame(4, $run->diagnostics['coverage']['level']);
+        $this->get(route('traveler.itineraries.run', [$trip, $run]))->assertSee('estimated travel time');
+        $this->assertDatabaseHas('itinerary_versions', ['id' => $active->id, 'status' => 'active']);
+        $this->assertDatabaseCount('jobs', 0);
     }
 
     public function test_duplicate_submissions_and_deliveries_are_idempotent(): void
@@ -190,7 +196,7 @@ class ItineraryGenerationTest extends TestCase
         $run = $this->requestRun($trip);
         $service = app(ItineraryGenerationRuns::class);
         $claim = $service->claim($trip->id, $run->id);
-        $this->assertSame('running', $run->fresh()->status);
+        $this->assertSame('processing', $run->fresh()->status);
         $this->travel(2)->seconds();
         $result = app(ItineraryGenerator::class)->generate($claim->input_snapshot);
         $this->changeStops($trip, $catalog, true);
@@ -211,7 +217,7 @@ class ItineraryGenerationTest extends TestCase
         $this->getJson(route('traveler.itineraries.run', [$trip, $run]))->assertForbidden();
         $this->get(route('traveler.itineraries.show', [$trip, $version->id]))->assertForbidden();
         $this->activate($trip, $version->id)->assertForbidden();
-        $other = $this->createTrip($catalog, ['budget_amount' => null]);
+        $other = $this->createTrip($catalog, ['start_location_text' => 'Somewhere unknown', 'start_latitude' => null, 'start_longitude' => null]);
         $this->get(route('traveler.itineraries.run', [$other, $run]))->assertNotFound();
         $this->get(route('traveler.itineraries.show', [$other, $version->id]))->assertNotFound();
         $this->activate($other, $version->id)->assertNotFound();
@@ -265,7 +271,7 @@ class ItineraryGenerationTest extends TestCase
         $replacement = $service->claim($trip->id, $run->id);
         $service->complete($abandoned, ['status' => 'failed', 'diagnostics' => []]);
         $this->assertSame($replacement->attempt_token, $run->fresh()->attempt_token);
-        $this->assertSame('running', $run->fresh()->status);
+        $this->assertSame('processing', $run->fresh()->status);
     }
 
     public function test_initial_generation_discovers_reviewed_attractions_without_manual_stops_and_captures_preferences(): void
@@ -319,8 +325,9 @@ class ItineraryGenerationTest extends TestCase
         }
         $missing = $this->requestRun($trip);
         $this->work();
+        // The gap is named, no unreviewed place is scheduled, and the traveller still gets the journey.
         $this->get(route('traveler.itineraries.run', [$trip, $missing]))->assertSee('No suitable reviewed attraction')->assertSee('structured hours');
-        $this->assertDatabaseCount('itinerary_versions', 1);
+        $this->assertSame([], $this->visitIds($this->version($missing)));
     }
 
     public function test_unreviewed_attractions_are_scheduled_provisionally_with_visible_assumptions(): void
@@ -366,8 +373,9 @@ class ItineraryGenerationTest extends TestCase
         $run = $this->requestRun($trip);
         $this->work();
 
-        $this->assertSame('infeasible', $run->fresh()->status);
-        $this->assertDatabaseCount('itinerary_versions', 0);
+        $this->assertSame([], $this->visitIds($this->version($run)));
+        $this->assertSame(3, $run->diagnostics['coverage']['level']);
+        $this->assertDatabaseMissing('itinerary_stops', ['stop_type' => 'attraction']);
     }
 
     public function test_changing_interests_changes_the_automatic_attraction_ranking(): void
@@ -666,7 +674,7 @@ class ItineraryGenerationTest extends TestCase
     private function version(GenerationRun $run): object
     {
         $run->refresh();
-        $this->assertSame('succeeded', $run->status, json_encode($run->diagnostics));
+        $this->assertSame('completed', $run->status, json_encode($run->diagnostics));
 
         return DB::table('itinerary_versions')->find($run->result_version_id);
     }

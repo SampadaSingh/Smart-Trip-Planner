@@ -102,7 +102,7 @@ class HybridItineraryPlanningTest extends TestCase
         $run = $this->submit($trip);
         Queue::connection('itineraries')->pop()->fire();
         $run->refresh();
-        $this->assertSame('succeeded', $run->status, json_encode($run->diagnostics['reasons'] ?? $run->diagnostics));
+        $this->assertSame('completed', $run->status, json_encode($run->diagnostics['reasons'] ?? $run->diagnostics));
 
         return $run;
     }
@@ -417,7 +417,7 @@ class HybridItineraryPlanningTest extends TestCase
         Artisan::call('queue:work', ['connection' => 'database', '--once' => true, '--sleep' => 0]);
         $this->assertSame('queued', $run->fresh()->status);
         Artisan::call('queue:work', ['connection' => 'itineraries', '--once' => true, '--sleep' => 0]);
-        $this->assertSame('succeeded', $run->fresh()->status);
+        $this->assertSame('completed', $run->fresh()->status);
         $this->assertDatabaseCount('jobs', 0);
     }
 
@@ -445,14 +445,15 @@ class HybridItineraryPlanningTest extends TestCase
         $this->travel(31)->seconds();
         $this->assertStringContainsString('Still working', $status()->json('notice'));
 
-        // The worker and its job disappear.
+        // The worker and its job disappear. The open page notices, and trying again keeps the same run.
         DB::table('jobs')->delete();
         $this->travel(11)->minutes();
-        $status()->assertJson(['status' => 'running', 'stalled' => true]);
+        $status()->assertJson(['status' => 'queued', 'stalled' => false]);
+        $this->assertDatabaseCount('jobs', 1);
         $this->assertSame($run->id, $this->submit($trip)->id, 'Trying again restarts the same run.');
         $this->assertDatabaseCount('jobs', 1);
         Queue::connection('itineraries')->pop()->fire();
-        $this->assertSame('succeeded', $run->fresh()->status);
+        $this->assertSame('completed', $run->fresh()->status);
     }
 
     public function test_trying_again_replaces_a_request_queued_for_an_older_planner(): void
@@ -467,7 +468,7 @@ class HybridItineraryPlanningTest extends TestCase
         $this->assertNotSame($old->id, $new->id);
         $this->assertSame('failed', $old->fresh()->status);
         Artisan::call('queue:work', ['connection' => 'itineraries', '--stop-when-empty' => true, '--sleep' => 0]);
-        $this->assertSame('succeeded', $new->fresh()->status);
+        $this->assertSame('completed', $new->fresh()->status);
     }
 
     public function test_a_failing_run_is_closed_and_logged_with_its_ids(): void

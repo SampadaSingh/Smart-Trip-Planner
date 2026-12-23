@@ -177,7 +177,7 @@ class TrekRoutesTest extends TestCase
             ->assertRedirect()->assertSessionHasNoErrors();
         Queue::connection('itineraries')->pop()->fire();
         $run = GenerationRun::where('trip_id', $trip->id)->latest('id')->firstOrFail();
-        $this->assertSame('succeeded', $run->status, json_encode($run->diagnostics));
+        $this->assertSame('completed', $run->status, json_encode($run->diagnostics));
 
         $days = DB::table('itinerary_days')->where('itinerary_version_id', $run->result_version_id)->orderBy('day_number')->get();
         $this->assertSame(['trek_stage', 'trek_stage', 'rest', 'rest'], $days->pluck('day_type')->all());

@@ -2,6 +2,17 @@
 
 Last updated: **2026-12-23 (Asia/Kathmandu)**.
 
+## 2026-12-23: Complete itineraries and a reliable queue
+
+- Why requests stayed "queued": nothing was running a worker for the `itineraries` queue, and nothing noticed. Why others failed: a destination without reviewed places (most of the 3,661) was refused, although only about 100 places in 16 destinations are reviewed.
+- Engine `complete-journey-v5` plans the whole journey: meals and changes on the way (Bandipur through Dumre), time at the destination, nights and the return. Without reviewed places it uses free time and labelled OpenStreetMap suggestions. Missing or absurd road routes become labelled estimates.
+- Queue: runs are queued, processing, completed, failed or cancelled, with heartbeat, stage and reason. Lost jobs and stopped workers are recovered, attempts are limited, and waiting requests fail visibly after 15 minutes. Locally a request starts its own worker. Production: `deploy/supervisor/`.
+- The waiting page updates by itself, shows the real stage, and has cancel and retry.
+- Migration `2026_12_23_000005_track_itinerary_generation_state` applied to local MySQL (new columns on `generation_runs`, two statuses renamed, reversible). A copy of the table from before is in `storage/app/backups/`.
+- The dates in `MySqlItineraryGenerationTest` had passed, so its trips were locked; it now uses future dates.
+- Verification: 667 PHP tests pass and the earlier PlanningReferenceManagementTest transport one still fails; 55 JavaScript tests, 2 MySQL concurrency tests and the build pass. Checked in the browser on a throwaway copy of the MySQL database: Bandipur 1 day, Pokhara 3 days, Lo Manthang 7 days, Kathmandu 2 hours, automatic display, waiting notice, cancel, queue deadline, retry, activate and reopen.
+- See [ITINERARY_GENERATION.md](ITINERARY_GENERATION.md).
+
 ## 2026-12-23: Site header and navigation on Explore
 
 - Explore now has the same header and navigation as the other pages: the traveler header when signed in (shared as `components/workspace-header.blade.php`), the public one for guests and admins. The icon rail and separate top bar are gone.

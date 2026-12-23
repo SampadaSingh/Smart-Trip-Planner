@@ -43,7 +43,7 @@ class ItineraryCalendarTest extends TestCase
 
         // Removing a picked place from the trip's list takes it off too.
         GenerationRun::forceCreate(['trip_id' => $trip->id, 'requested_by_user_id' => $owner->id, 'result_version_id' => $newer,
-            'idempotency_key' => (string) Str::uuid(), 'input_revision' => 1, 'status' => 'succeeded', 'snapshot_hash' => str_repeat('a', 64), 'algorithm_version' => 'test',
+            'idempotency_key' => (string) Str::uuid(), 'input_revision' => 1, 'status' => 'completed', 'snapshot_hash' => str_repeat('a', 64), 'algorithm_version' => 'test',
             'input_snapshot' => ['attractions' => ['place-'.$first->id => ['id' => $first->id, 'chosen' => true]]]]);
         $this->get($url)->assertSee('Kept place');
         $trip->attractions()->detach($first->id);

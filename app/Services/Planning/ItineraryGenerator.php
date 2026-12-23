@@ -16,7 +16,7 @@ use App\Services\Geographic\GeographicException;
  */
 final class ItineraryGenerator
 {
-    public const REVISION = 'hybrid-segments-v4';
+    public const REVISION = 'complete-journey-v5';
 
     public function __construct(
         private AttractionRanker $ranker,
@@ -29,20 +29,25 @@ final class ItineraryGenerator
         private TrekPlanner $treks,
     ) {}
 
-    public function generate(array $input): array
+    /**
+     * A trip is a journey first: getting there, eating, time at the destination and getting back. Catalog places are
+     * added to that frame, so a destination without any still gets a complete plan.
+     *
+     * @param  ?callable(string): void  $progress  Told the name of each stage as it starts.
+     */
+    public function generate(array $input, ?callable $progress = null): array
     {
+        $progress ??= fn (string $stage) => null;
         if (($input['kind'] ?? null) === 'trek') {
+            $progress('planning_routes');
+
             return $this->treks->plan($input);
         }
         $diagnostics = ['reasons' => [], 'omissions' => [], 'assumptions' => $this->assumptions($input)];
-        [$visits, $rows] = $this->visits($input, $diagnostics);
-        if (! $visits) {
-            // Nothing can be planned, so the catalog gaps are the reason rather than a list of omissions.
-            return $this->infeasible($diagnostics, array_values(array_filter($diagnostics['omissions'], fn ($entry) => $entry['must_visit'] ?? isset($entry['destination'])))
-                ?: [['code' => 'no_eligible_places']]);
-        }
+        $diagnostics['coverage'] = [];
 
         try {
+            $progress('planning_routes');
             $skeleton = $this->skeletons->build($input);
             if ($skeleton['reasons']) {
                 return $this->infeasible($diagnostics, $skeleton['reasons']);
@@ -53,8 +58,11 @@ final class ItineraryGenerator
                 return $this->infeasible($diagnostics, [['code' => 'budget_exceeded', 'required' => $transport, 'available' => $input['budget_minor'],
                     'message' => 'Transport between your destinations alone costs more than the trip budget.']]);
             }
+            $progress('selecting_activities');
+            [$visits, $rows] = $this->visits($input, $diagnostics);
             $visits = $this->affordable($visits, $input['budget_minor'] - $transport, $diagnostics);
-            [$timeline, $evidence, $points] = $this->segments($input, $skeleton, $visits, $rows, $diagnostics);
+            $progress('scheduling');
+            [$timeline, $evidence, $points, $skeleton['days']] = $this->segments($input, $skeleton, $visits, $progress, $diagnostics);
         } catch (GeographicException $exception) {
             if ($exception->status !== 422) {
                 throw $exception;
@@ -71,11 +79,9 @@ final class ItineraryGenerator
                 }
             }
         }
-        if (! $scheduled) {
-            return $this->infeasible($diagnostics, array_slice($diagnostics['omissions'], 0, 5) ?: [['code' => 'no_scheduled_visits']]);
-        }
 
         // One final check of the whole trip, across every segment.
+        $progress('validating');
         $matrix = $this->travel->matrix($evidence, $skeleton['source']);
         $validation = $this->scheduler->validate([
             'timezone' => $input['timezone'], 'days' => $skeleton['days'], 'visits' => $scheduled, 'budget_minor' => $input['budget_minor'],
@@ -84,6 +90,19 @@ final class ItineraryGenerator
         ], $timeline, $matrix);
         foreach ($validation['reasons'] as $index => $reason) {
             if ($reason['code'] === 'required_destination') {
+                if (count(array_filter($skeleton['days'], fn ($day) => ! $day['rest'])) === 1) {
+                    // A day trip that never reaches its destination is not a plan.
+                    $region = $reason['destination'];
+                    $day = current(array_filter($skeleton['days'], fn ($day) => ! $day['rest']));
+                    $date = array_search($day, $skeleton['days'], true);
+                    $legs = $this->travel->matrix($skeleton['evidence'], $skeleton['source']);
+                    $fare = ($legs->leg($day['origin'], $region, $date)['cost_minor'] ?? 0)
+                        + ($day['endpoint'] === null ? 0 : ($legs->leg($region, $day['endpoint'], $date)['cost_minor'] ?? 0));
+
+                    return $this->infeasible($diagnostics, [$fare > $input['budget_minor']
+                        ? ['code' => 'budget_exceeded', 'required' => $fare, 'available' => $input['budget_minor']]
+                        : ['code' => 'no_time_at_destination', 'destination' => $region]]);
+                }
                 // Passed through without time for a visit: say so instead of losing the rest of the trip.
                 $diagnostics['omissions'][] = ['code' => 'required_destination', 'destination' => $reason['destination']];
                 unset($validation['reasons'][$index]);
@@ -96,6 +115,8 @@ final class ItineraryGenerator
             return $this->infeasible($diagnostics, array_values($validation['reasons']));
         }
         $this->explain($timeline, $matrix, $input, $diagnostics);
+        $diagnostics['coverage'] = $this->coverage($input, $timeline, $matrix, $scheduled, $skeleton['days']);
+        array_unshift($diagnostics['coverage']['notes'], ...$skeleton['warnings']);
 
         $reasons = [];
         foreach (array_keys($scheduled) as $id) {
@@ -118,8 +139,8 @@ final class ItineraryGenerator
             'Transport estimates use the effective regional rate for each itinerary day. Cross-destination legs and user-entered endpoints use a global rate. Vehicle prices cover one vehicle up to the configured capacity; confirm actual capacity and prices before travel.',
             ($input['mode']['profile'] ?? null) === null
                 ? 'Travel distance is straight-line distance multiplied by the configured mode factor; time uses its configured average speed. No path, transit service, traffic or route geometry is verified.'
-                : 'Driving routes use directed OSRM road distances and times. Traffic, parking and walking at attractions are outside this estimate.',
-            'Overnight routing points use destination coordinates. Arrange lodging independently. Flexible budgets still use the entered amount as a cap.',
+                : 'Driving routes use directed OSRM road distances and times. Drives between towns are planned at no more than '.config('planner.journey.max_average_kph').' km/h on average. Traffic, parking and walking at attractions are outside this estimate.',
+            'Overnight stays are planned from the centre of each destination. Arrange lodging independently. Flexible budgets still use the entered amount as a cap.',
             'The generator searches within fixed limits. A different set of places, dates, or route endpoints may produce a better plan.',
         ];
         if (collect($input['attractions'])->contains(fn ($place) => ! $place['issues'] && ! empty($place['provisional']))) {
@@ -129,14 +150,15 @@ final class ItineraryGenerator
             $assumptions[] = 'Published itineraries slightly raised the ranking of places they often include. Your interests, dates, hours, budget and travel times decided the plan.';
         }
 
-        return $assumptions;
+        return [...($input['notes'] ?? []), ...$assumptions];
     }
 
     /** Usable places in ranked order, and their ranking rows. Everything else becomes an explained omission. */
     private function visits(array $input, array &$diagnostics): array
     {
         foreach ($input['catalog_summary'] ?? [] as $destination => $summary) {
-            if (! collect($input['attractions'])->contains(fn ($place) => ! $place['issues'] && $place['destination'] === $destination)) {
+            // Without a single candidate there is nothing to explain place by place; coverage() tells the traveller.
+            if ($summary['missing'] && ! collect($input['attractions'])->contains(fn ($place) => ! $place['issues'] && $place['destination'] === $destination)) {
                 $diagnostics['omissions'][] = ['code' => 'catalog_evidence', 'destination' => $destination,
                     'message' => trim('No suitable reviewed attraction is available in the bounded destination catalog. '.implode(' ', $summary['missing']))];
             }
@@ -183,7 +205,7 @@ final class ItineraryGenerator
     }
 
     /** Schedule each segment with its own matrix, passing unplaced visits on to later days in the same destination. */
-    private function segments(array $input, array $skeleton, array $visits, array $rows, array &$diagnostics): array
+    private function segments(array $input, array $skeleton, array $visits, callable $progress, array &$diagnostics): array
     {
         ['segments' => $segments, 'baseline' => $baseline, 'days' => $days, 'points' => $points] = $skeleton;
         $pending = $this->distribute($segments, $days, $visits);
@@ -200,10 +222,13 @@ final class ItineraryGenerator
         $left = $input['budget_minor'];
         $checks = (int) config('planner.max_schedule_checks');
         $timeline = [];
+        $freeTime = new FreeTimePlanner($this->scheduler);
         $evidence = $this->travel->merge([], []);
         $unplaced = [];
         $diagnostics += ['selection' => [], 'grouping' => [], 'initial_routes' => [], 'optimized_routes' => [], 'replacements' => [], 'segments' => []];
         foreach ($segments as $index => $segment) {
+            // Long trips take longer; each segment shows the worker is alive.
+            $progress('scheduling');
             $segmentDays = array_intersect_key($days, array_flip($segment['dates']));
             $ids = $this->capped($pending[$index], $segmentDays, $visits, $unplaced);
             $candidates = array_intersect_key($visits, array_flip($ids));
@@ -225,13 +250,16 @@ final class ItineraryGenerator
             $schedule->plan($this->propose($candidates, $segmentDays, $share, $points, $matrix, $diagnostics));
             $diagnostics['optimized_routes'] += $schedule->improve(new TwoOpt(maxPasses: 2, maxMoves: 12), $usualOrder);
             $checks = max(0, $checks - $schedule->checks);
-            $left -= $schedule->cost();
+            $before = $schedule->cost();
+            [$part, $legs, $points, $days] = $this->freeTime($freeTime, $input, $segment, $segmentDays, $schedule, $candidates, $legs,
+                $skeleton['source'], $points, $days, $left - $future);
+            $left -= $before + array_sum($part['added']);
             $diagnostics['replacements'] += $schedule->replacements;
             $diagnostics['segments'][] = ['destination' => $segment['destination'], 'from' => $segment['dates'][0], 'to' => end($segment['dates']),
                 'matrix_points' => count(array_unique([...$ends, ...$ids])), 'candidates' => count($ids),
                 'visits' => count(array_merge(...array_values($schedule->orders))), 'moved' => $schedule->moved, 'schedule_checks' => $schedule->checks];
 
-            $part = array_map(fn ($result) => $result['events'], $schedule->results);
+            $part = $part['events'];
             $timeline += $part;
             $evidence = $this->travel->merge($evidence, $this->travel->used($legs, $part));
             $next = ($segments[$index + 1]['destination'] ?? null) === $segment['destination'] ? $index + 1 : null;
@@ -263,7 +291,57 @@ final class ItineraryGenerator
         $diagnostics['provider'] = $skeleton['source'];
         $diagnostics['scheduling'] = ['status' => 'feasible', 'segments' => $diagnostics['segments']];
 
-        return [$timeline, $evidence, $points];
+        return [$timeline, $evidence, $points, $days];
+    }
+
+    /**
+     * Fill the days that catalog places left thin with exploration time, meals and map suggestions.
+     *
+     * @return array{array{events: array<string, list<array>>, added: array<string, int>}, array, array, array}
+     */
+    private function freeTime(FreeTimePlanner $planner, array $input, array $segment, array $segmentDays, SegmentSchedule $schedule, array $visits,
+        array $legs, array $source, array $points, array $days, int $limit): array
+    {
+        $part = ['events' => array_map(fn ($result) => $result['events'], $schedule->results), 'added' => []];
+        $region = $segment['destination'];
+        $thin = array_filter($segmentDays, fn ($day, $date) => $planner->needs($day, count($schedule->orders[$date]), $input['pace'] ?? 'balanced'), ARRAY_FILTER_USE_BOTH);
+        if (! $thin) {
+            return [$part, $legs, $points, $days];
+        }
+        $sights = $needed = [];
+        foreach ($thin as $date => $day) {
+            array_push($needed, $day['origin'], ...array_filter([$day['endpoint']]), ...$schedule->orders[$date]);
+        }
+        $needed = array_unique([$region, ...$needed]);
+        $room = max(0, min((int) config('geographic.max_matrix_points') - count($needed), 4 * count($thin)));
+        foreach (array_slice($planner->unused($input['surroundings'][$region]['sights'] ?? []), 0, $room) as $sight) {
+            $sights['sight-'.$sight['id']] = array_intersect_key($sight, array_flip(['label', 'latitude', 'longitude'])) + ['destination' => $region];
+        }
+        if (array_filter($thin, fn ($day) => $day['max_visits'] > 0) && $sights) {
+            try {
+                [$more] = $this->travel->legs($input, array_intersect_key($points, array_flip($needed)) + $sights, $segmentDays);
+                $legs = $this->travel->merge($legs, $more);
+                $points += $sights;
+            } catch (GeographicException) {
+                // Suggestions are optional. The day still gets time in the centre, whose routes are known.
+                $sights = [];
+            }
+        }
+        $matrix = $this->travel->matrix($legs, $source);
+        $total = $schedule->cost();
+        foreach ($thin as $date => $day) {
+            $cost = $schedule->results[$date]['cost'];
+            [$filled, $result] = $planner->fill($date, $day, $schedule->orders[$date], $visits, $sights, $matrix, $input, max($cost, $limit - $total + $cost));
+            if ($result === null) {
+                continue;
+            }
+            $days[$date] = $filled;
+            $part['events'][$date] = $result['timeline'][$date];
+            $part['added'][$date] = $result['total_cost_minor'] - $cost;
+            $total += $part['added'][$date];
+        }
+
+        return [$part, $legs, $points, $days];
     }
 
     /**
@@ -350,6 +428,35 @@ final class ItineraryGenerator
         return $orders;
     }
 
+    /**
+     * How complete the information behind a plan is, for the notice above it. Level 1 has catalog places everywhere,
+     * 2 is thin somewhere, 3 has none at all, and 4 had to estimate a main route.
+     */
+    private function coverage(array $input, array $timeline, DirectedTravelMatrix $matrix, array $scheduled, array $days): array
+    {
+        $covered = array_flip(array_column($scheduled, 'destination'));
+        $thin = array_values(array_map(fn ($region) => $region['label'], array_diff_key($input['destinations'], $covered)));
+        $suggested = array_filter(array_merge([], ...array_values(array_column($days, 'breaks'))), fn ($break) => ($break['kind'] ?? null) === 'sight');
+        $estimated = 0;
+        foreach ($timeline as $date => $events) {
+            foreach ($events as $event) {
+                $estimated += (int) ($event['type'] === 'travel' && ! empty($matrix->leg($event['from'], $event['to'], $date)['estimated']));
+            }
+        }
+        $notes = [];
+        if ($thin) {
+            $notes[] = 'We have few reviewed places for '.implode(', ', $thin).', so this plan covers the journey, meals and time to explore.';
+        }
+        if ($suggested) {
+            $notes[] = 'Stops marked "Map suggestion" come from OpenStreetMap and are not verified. Check access, hours and fees locally.';
+        }
+        if ($estimated > 0) {
+            $notes[] = $estimated.($estimated === 1 ? ' journey uses' : ' journeys use').' an estimated travel time because no usable road route was available. Allow extra time.';
+        }
+
+        return ['level' => $estimated > 0 ? 4 : (! $scheduled ? 3 : ($thin || $suggested ? 2 : 1)), 'notes' => $notes];
+    }
+
     /** Tell the traveller about unpriced legs and days left free. */
     private function explain(array $timeline, DirectedTravelMatrix $matrix, array $input, array &$diagnostics): void
     {
@@ -358,7 +465,7 @@ final class ItineraryGenerator
             foreach ($events as $event) {
                 $unpriced += (int) ($event['type'] === 'travel' && ! empty($matrix->leg($event['from'], $event['to'], $date)['unpriced']));
             }
-            $free += (int) (! $input['days'][$date]['rest'] && ! in_array('visit', array_column($events, 'type'), true)
+            $free += (int) (! $input['days'][$date]['rest'] && ! array_filter($events, fn ($event) => $event['type'] === 'break' && $event['id'] !== 'rest') && ! in_array('visit', array_column($events, 'type'), true)
                 && ! in_array('travel', array_column($events, 'type'), true));
         }
         if ($unpriced > 0) {

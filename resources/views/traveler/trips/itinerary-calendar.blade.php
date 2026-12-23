@@ -10,7 +10,7 @@
         // Narrow screens show a solid bar per visit instead of its name.
         $bars = ['completed' => 'max-sm:bg-emerald-500', 'skipped' => 'max-sm:bg-amber-500', 'in_progress' => 'max-sm:bg-violet-500',
             'unavailable' => 'max-sm:bg-slate-400', 'planned' => 'max-sm:bg-sky-500'];
-        $visitsOn = fn ($day) => collect($stops->get($day->id, []))->where('stop_type', '!=', 'rest')->values();
+        $visitsOn = fn ($day) => collect($stops->get($day->id, []))->whereNotIn('stop_type', ['rest', 'meal', 'overnight'])->values();
         $name = fn ($stop) => $stop->title_override ?? $attractions->get($stop->attraction_id)?->name ?? ucfirst(str_replace('_', ' ', $stop->stop_type));
         $chosen = $days[$selected];
     @endphp

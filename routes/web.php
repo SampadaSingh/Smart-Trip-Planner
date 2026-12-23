@@ -68,6 +68,8 @@ Route::middleware(['auth', 'auth.session', 'role:traveler'])
             ->middleware('throttle:12,1')->name('itineraries.store');
         Route::get('/trips/{trip}/itinerary-runs/{run}', [ItineraryController::class, 'run'])
             ->whereNumber('run')->name('itineraries.run');
+        Route::post('/trips/{trip}/itinerary-runs/{run}/cancel', [ItineraryController::class, 'cancel'])
+            ->whereNumber('run')->name('itineraries.cancel');
         Route::get('/trips/{trip}/itineraries/{version}', [ItineraryController::class, 'show'])
             ->whereNumber('version')->name('itineraries.show');
         Route::get('/trips/{trip}/itineraries/{version}/print', [ItineraryController::class, 'print'])

@@ -22,11 +22,19 @@ final class ItineraryProposalWriter
         $number = 1 + (int) DB::table('itinerary_versions')->where('trip_id', $run->trip_id)->max('version_number');
         $meters = $seconds = 0;
         $matrix = $proposal['matrix'];
+        $points = $proposal['points'];
         foreach ($proposal['timeline'] as $date => $events) {
             foreach ($events as $event) {
-                if ($event['type'] === 'travel') {
-                    $meters += $matrix->leg($event['from'], $event['to'], $date)['meters'];
-                    $seconds += $event['end'] - $event['start'];
+                if ($event['type'] !== 'travel') {
+                    continue;
+                }
+                foreach ($this->pieces($matrix->leg($event['from'], $event['to'], $date), $event) as $piece) {
+                    $meters += $piece['meters'] ?? 0;
+                    $seconds += isset($piece['meters']) ? $piece['end'] - $piece['start'] : 0;
+                    if ($piece['kind'] === 'transfer') {
+                        // Hubs are places on the map too.
+                        $points['hub-'.md5($piece['label'])] = ['label' => $this->hubTitle($piece), 'latitude' => $piece['latitude'], 'longitude' => $piece['longitude'], 'destination' => null];
+                    }
                 }
             }
         }
@@ -40,11 +48,12 @@ final class ItineraryProposalWriter
             'algorithm_summary_json' => json_encode([
                 'generation_run_id' => $run->id, 'input_revision' => $run->input_revision,
                 'algorithm_version' => $run->algorithm_version, 'provider' => $matrix->source,
-                'matrix' => $proposal['matrix_evidence'], 'points' => $proposal['points'],
+                'matrix' => $proposal['matrix_evidence'], 'points' => $points,
                 'days' => $proposal['days'], 'timeline' => $proposal['timeline'],
                 'validation' => $proposal['validation'], 'locks' => $proposal['locks'] ?? [],
                 'visit_durations' => $proposal['visit_durations'] ?? [],
                 'stop_reasons' => $proposal['stop_reasons'] ?? [], 'stays' => $proposal['stays'] ?? [],
+                'coverage' => $proposal['diagnostics']['coverage'] ?? [],
             ], JSON_THROW_ON_ERROR),
         ]);
         $dayNumber = $sum = 0;
@@ -81,14 +90,61 @@ final class ItineraryProposalWriter
         $previous = $this->stop($dayId, ++$order, 'transport', $points[$day['origin']]['label'], $originTime, $originTime);
         $pending = null;
         $rates = array_column($input['rates'], null, 'id');
-        foreach ($events as $event) {
+        foreach ($events as $index => $event) {
             if ($event['type'] === 'travel') {
-                $pending = $event;
+                // Changes and meal stops on the way become stops of their own; the last piece arrives at the next stop.
+                $leg = $proposal['matrix']->leg($event['from'], $event['to'], $date);
+                $first = true;
+                $ride = null;
+                foreach ($this->pieces($leg, $event) as $piece) {
+                    if (isset($piece['meters'])) {
+                        $pending = $ride === null ? $piece : array_replace($piece, ['start' => $ride['start'], 'meters' => $ride['meters'] + $piece['meters'],
+                            'seconds' => $ride['seconds'] + $piece['seconds']]);
+                        $pending['first'] = $first;
+                        $ride = null;
+
+                        continue;
+                    }
+                    if ($piece['kind'] === 'pause') {
+                        // The same vehicle continues, so the ride stays one leg around the stop.
+                        $this->stop($dayId, ++$order, 'meal', $this->mealTitle($piece['start'], $zone).' on the way', $piece['start'], $piece['end'],
+                            ['notes' => 'Long journeys usually stop to eat. The place and time depend on the vehicle.']);
+                        $ride = $pending;
+
+                        continue;
+                    }
+                    $stopId = $this->stop($dayId, ++$order, 'transport', $this->hubTitle($piece), $piece['start'], $piece['end'],
+                        ['notes' => 'Allow time to find onward transport. Departures are not confirmed.']);
+                    $cost += $this->leg($version, $dayId, $date, $previous, $stopId, $pending, $proposal, $rates, $input);
+                    $first = false;
+                    $previous = $stopId;
+                    $pending = null;
+                }
 
                 continue;
             }
-            if ($event['type'] !== 'visit') {
-                $this->stop($dayId, ++$order, 'rest', $event['type'] === 'wait' ? 'Wait for opening' : 'Rest break', $event['start'], $event['end']);
+            if ($event['type'] === 'wait') {
+                $this->stop($dayId, ++$order, 'rest', ($events[$index + 1]['type'] ?? null) === 'visit' ? 'Wait for opening' : 'Free time', $event['start'], $event['end']);
+
+                continue;
+            }
+            if ($event['type'] === 'break') {
+                $block = $day['breaks'][$event['id']] ?? [];
+                $kind = $block['kind'] ?? 'meal';
+                if ($kind === 'meal') {
+                    $this->stop($dayId, ++$order, 'meal', $this->mealTitle($event['start'], $zone), $event['start'], $event['end'],
+                        ['notes' => $this->mealNotes($day, $event, $input)]);
+
+                    continue;
+                }
+                $stopId = $this->stop($dayId, ++$order, 'custom', $block['label'], $event['start'], $event['end'], ['is_optional' => true,
+                    'notes' => $kind === 'sight' ? 'Map suggestion from OpenStreetMap, not verified. Check access, opening hours and any entry fee locally.'
+                        : 'Unplanned time to walk around, rest or follow local advice.']);
+                if ($pending !== null) {
+                    $cost += $this->leg($version, $dayId, $date, $previous, $stopId, $pending, $proposal, $rates, $input);
+                    $pending = null;
+                }
+                $previous = $stopId;
 
                 continue;
             }
@@ -113,9 +169,54 @@ final class ItineraryProposalWriter
             $stopId = $this->stop($dayId, ++$order, 'transport', $points[$pending['to']]['label'], $pending['end'], $pending['end']);
             $cost += $this->leg($version, $dayId, $date, $previous, $stopId, $pending, $proposal, $rates, $input);
         }
+        if ($day['endpoint'] !== null && $date !== array_key_last($proposal['days'])) {
+            $at = $events ? end($events)['end'] : $originTime;
+            $lodging = $input['surroundings'][$day['endpoint']]['lodging'] ?? [];
+            $this->stop($dayId, ++$order, 'overnight', ! empty($points[$day['endpoint']]['via']) ? $points[$day['endpoint']]['label']
+                : 'Overnight in '.($input['destinations'][$day['endpoint']]['label'] ?? $points[$day['endpoint']]['label']), $at, $at,
+                ['notes' => 'Dinner and lodging are arranged by you and not in the estimate.'
+                    .($lodging ? ' Mapped lodging nearby, not verified: '.implode(', ', $lodging).'.' : '')]);
+        }
         DB::table('itinerary_days')->where('id', $dayId)->update(['estimated_cost' => $this->money($cost)]);
 
         return $cost;
+    }
+
+    /** A leg as its timed parts. A leg without stops is one ride. */
+    private function pieces(array $leg, array $event): array
+    {
+        $at = $event['start'];
+        $pieces = [];
+        foreach ($leg['stops'] ?? [['kind' => 'ride', 'seconds' => $event['end'] - $event['start'], 'meters' => $leg['meters']]] as $piece) {
+            $pieces[] = ['start' => $at, 'end' => $at + $piece['seconds'], 'from' => $event['from'], 'to' => $event['to']] + $piece;
+            $at += $piece['seconds'];
+        }
+
+        return $pieces;
+    }
+
+    private function hubTitle(array $piece): string
+    {
+        return 'Change at '.$piece['label'];
+    }
+
+    private function mealTitle(int $at, DateTimeZone $zone): string
+    {
+        $time = (new DateTimeImmutable('@'.$at))->setTimezone($zone)->format('H:i');
+
+        return match (true) {
+            $time < '10:30' => 'Breakfast',
+            $time < '15:30' => 'Lunch',
+            $time < '18:00' => 'Tea break',
+            default => 'Dinner',
+        };
+    }
+
+    private function mealNotes(array $day, array $event, array $input): ?string
+    {
+        $food = $event['location'] === $day['destination'] ? ($input['surroundings'][$day['destination']]['food'] ?? []) : [];
+
+        return $food ? 'Mapped places to eat nearby, not verified: '.implode(', ', $food).'.' : null;
     }
 
     private function stop(int $day, int $order, string $type, string $title, int $start, int $end, array $extra = []): int
@@ -145,17 +246,27 @@ final class ItineraryProposalWriter
         $b = $proposal['points'][$event['to']];
         $category = $a['destination'] !== null && $b['destination'] !== null && $a['destination'] !== $b['destination']
             ? 'intercity_transport' : 'local_transport';
-        $minutes = round(($event['end'] - $event['start']) / 60, 2);
-        $distance = round($leg['meters'] / 1000, 3);
+        $local = ($event['kind'] ?? 'ride') === 'local';
+        $first = $event['first'] ?? true;
+        $estimated = $matrix->source['distance_type'] !== 'road' || ! empty($leg['estimated']);
+        $minutes = round($event['seconds'] / 60, 2);
+        $distance = round($event['meters'] / 1000, 3);
+        if (! $first && $priced) {
+            // One fare covers the whole journey and is counted on its first part.
+            $leg = ['cost_minor' => 0, 'included' => true] + $leg;
+        }
         DB::table('itinerary_route_segments')->insert([
             'itinerary_version_id' => $version, 'from_stop_id' => $from, 'to_stop_id' => $to,
             'segment_type' => $input['mode']['code'] === 'walking' ? 'urban_walk' : 'road_vehicle',
-            'route_status' => $matrix->source['distance_type'] === 'road' ? 'available' : 'estimated', 'duration_minutes' => $minutes,
+            'route_status' => $estimated ? 'estimated' : 'available', 'duration_minutes' => $minutes,
             'distance_km' => $distance, 'estimated_cost' => $priced ? $this->money($leg['cost_minor']) : null,
-            'routing_provider' => $matrix->source['provider'], 'routing_profile' => $matrix->source['profile'],
+            'routing_provider' => $estimated ? 'distance_estimate' : $matrix->source['provider'],
+            'routing_profile' => $local ? 'local-transfer' : $matrix->source['profile'],
             'pricing_basis' => $rate['basis'] ?? null,
-            'notes' => implode(' ', array_filter([$matrix->source['distance_type'] === 'road' ? null : $matrix->source['assumption'],
-                empty($leg['included']) ? null : 'The fare is counted on the first day of this journey.'])) ?: null,
+            'notes' => implode(' ', array_filter([
+                $local ? 'Local jeep, bus or taxi. The time is an estimate, not a timetable.' : null,
+                ! $estimated ? null : ($matrix->source['assumption'] ?? 'No usable road route was available. Distance and time are estimates.'),
+                empty($leg['included']) ? null : ($first ? 'The fare is counted on the first day of this journey.' : 'The fare is counted on the first part of this journey.')])) ?: null,
             'pricing_rule_type' => $ruleType, 'pricing_rule_id' => $ruleId, 'price_evidence_type' => $evidenceType,
             'retrieved_at' => gmdate('Y-m-d H:i:s', strtotime($matrix->source['retrieved_at'])),
         ]);

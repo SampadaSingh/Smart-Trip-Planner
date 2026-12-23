@@ -86,7 +86,7 @@ class TripController extends Controller
         $itineraryStorageReady = Schema::hasTable('generation_runs');
         $days = DB::table('trip_day_availabilities')->where('trip_id', $trip->id)->orderBy('date')->get();
 
-        $setupIssues = [];
+        $setupIssues = $thinDestinations = [];
         if ($trip->isTrekking()) {
             $route = $trip->trekkingRoute;
             $available = (int) $trip->start_date->diffInDays($trip->end_date) + 1 - $days->where('is_rest_day', true)->count();
@@ -102,22 +102,16 @@ class TripController extends Controller
             if ($trip->destinations->isEmpty() && $trip->primaryDestination === null) {
                 $setupIssues[] = 'Choose a destination.';
             }
-            foreach (app(ItineraryInput::class)->destinationsWithoutPlaces($trip) as $name) {
-                $setupIssues[] = "We have no places to visit listed for {$name} yet, so a plan cannot be made. Choose another destination.";
-            }
-            if ($trip->start_latitude === null || $trip->start_longitude === null) {
+            $inputs = app(ItineraryInput::class);
+            $thinDestinations = $inputs->destinationsWithoutPlaces($trip);
+            if ($inputs->startPoint($trip) === null) {
                 $setupIssues[] = 'Search and select a starting location.';
             }
             if ($trip->route_type !== 'return_to_start' && filled($trip->end_location_text)
                 && ($trip->end_latitude === null || $trip->end_longitude === null)) {
                 $setupIssues[] = 'Search and select the named end location, or leave it blank.';
             }
-            if ($trip->budget_amount === null) {
-                $setupIssues[] = 'Enter a total trip budget.';
-            }
-            $planningMode = $trip->transportModes->firstWhere('id', $trip->primary_transport_mode_id)
-                ?? ($trip->transportModes->count() === 1 ? $trip->transportModes->first() : null);
-            if (! $planningMode?->isSupported()) {
+            if (! $inputs->mode($trip)?->isSupported()) {
                 $setupIssues[] = 'Choose a supported transport mode for itinerary planning.';
             }
             if (! in_array($trip->trip_type, ['city', 'intercity'], true)) {
@@ -132,7 +126,7 @@ class TripController extends Controller
             }
         }
 
-        return view('traveler.trips.show', compact('trip', 'selection', 'itineraryStorageReady', 'setupIssues') + [
+        return view('traveler.trips.show', compact('trip', 'selection', 'itineraryStorageReady', 'setupIssues', 'thinDestinations') + [
             'generation' => $itineraryStorageReady ? GenerationRun::where('trip_id', $trip->id)->latest('id')->first(['id', 'input_revision', 'status']) : null,
             'activeItinerary' => $itineraryStorageReady ? DB::table('itinerary_versions')->where('trip_id', $trip->id)->where('status', 'active')->first(['id', 'version_number']) : null,
             'days' => $days,

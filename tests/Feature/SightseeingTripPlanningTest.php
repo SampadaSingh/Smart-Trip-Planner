@@ -67,7 +67,7 @@ class SightseeingTripPlanningTest extends TestCase
             ->assertRedirect()->assertSessionHasNoErrors();
         Queue::connection('itineraries')->pop()->fire();
         $run = GenerationRun::where('trip_id', $trip->id)->latest('id')->firstOrFail();
-        $this->assertSame('succeeded', $run->status, json_encode($run->diagnostics));
+        $this->assertSame('completed', $run->status, json_encode($run->diagnostics));
 
         return [$trip, DB::table('itinerary_versions')->find($run->result_version_id), $run];
     }

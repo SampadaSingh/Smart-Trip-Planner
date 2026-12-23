@@ -11,6 +11,7 @@ use App\Http\Requests\Geographic\RoutingRequest;
 use App\Models\Attraction;
 use App\Models\AttractionCategory;
 use App\Models\Destination;
+use App\Models\GenerationRun;
 use App\Models\PlaceCategory;
 use App\Models\Trip;
 use App\Services\Geographic\DistanceMatrixService;
@@ -50,7 +51,7 @@ class GeographicController extends Controller
             ? DB::table('itinerary_versions as version')
                 ->join('generation_runs as run', 'run.result_version_id', '=', 'version.id')
                 ->where('version.trip_id', $selectedTrip->id)->where('run.input_revision', $selectedTrip->input_revision)
-                ->where('run.status', 'succeeded')->whereIn('version.status', ['active', 'draft'])
+                ->where('run.status', GenerationRun::COMPLETED)->whereIn('version.status', ['active', 'draft'])
                 ->select('version.*')->orderByDesc('version.id')->first() : null;
         $itineraryDays = $editableItinerary ? DB::table('itinerary_days')->where('itinerary_version_id', $editableItinerary->id)->orderBy('day_number')->get() : collect();
         $generationHead = $selectedTrip && Schema::hasTable('generation_runs')

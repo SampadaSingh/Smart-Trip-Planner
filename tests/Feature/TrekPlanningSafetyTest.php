@@ -81,7 +81,7 @@ class TrekPlanningSafetyTest extends TestCase
         $job = Queue::connection('itineraries')->pop();
         $job?->fire();
         $run = GenerationRun::where('trip_id', $trip->id)->latest('id')->firstOrFail();
-        $this->assertSame('succeeded', $run->status, json_encode($run->diagnostics));
+        $this->assertSame('completed', $run->status, json_encode($run->diagnostics));
 
         return $run;
     }

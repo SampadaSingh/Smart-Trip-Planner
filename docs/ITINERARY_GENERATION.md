@@ -12,9 +12,9 @@ How a sightseeing trip becomes a proposed itinerary. Treks use `TrekPlanner` and
 
 **Why long trips failed:** first the fixed 14-day cap; then, for anything near it, the all-or-nothing schedule, the missing travel days, the single matrix, and unpriced legs counted as an unknown (so failing) cost. In the running app no worker was processing the queue either, so requests stayed "queued" for good.
 
-## Now (engine `hybrid-segments-v4`)
+## Now (engine `complete-journey-v5`)
 
-The local rules make every decision. Published packages only nudge the ranking.
+A trip is a journey first: getting there, changes and meals on the way, time at the destination, nights and the way back. Catalog places are added to that frame, so a destination without any still gets a complete plan. The local rules make every decision. Published packages only nudge the ranking.
 
 | Step | Class | What it does |
 |---|---|---|
@@ -23,6 +23,7 @@ The local rules make every decision. Published packages only nudge the ranking.
 | 3. Skeleton | `TripSkeleton` | Shares days between destinations, adds travel days, splits the trip into segments |
 | 4. Route | `SegmentTravelMatrix` | One small routing matrix per segment |
 | 5. Schedule | `SegmentSchedule` | Fills days, repairs them, keeps must-visits, balances and orders visits |
+| 5b. Free time | `FreeTimePlanner` | Gives thin days a meal, time to explore and map suggestions, checked by the same scheduler |
 | 6. Validate | `ScheduleOptimizer::validate` | Checks the joined trip once more, all days together, including the budget |
 | 7. Save | `ItineraryProposalWriter` | Stores a draft that the traveller can edit or activate |
 
@@ -31,6 +32,26 @@ The local rules make every decision. Published packages only nudge the ranking.
 - **Must-visit places** push out optional ones. One that is physically impossible is listed with its exact reason (closed, too far, no time, unknown data).
 - **Every stop has a reason**, for example "Matches: Culture & Heritage", "You selected this place", "Recommended from similar itineraries" or "Nearby alternative to …".
 - **Unpriced legs** (no fare, or only in another currency) stay in the plan as "Not priced", are left out of the total, and the page says how many there are.
+
+### The journey
+
+- **Stops on the way** (`JourneyLegs`): a leg of 40 km or more gets a 30 minute meal stop after each 4 hours.
+- **Hubs** (`TransferHubs`): a village is rarely on a bus route. By bus the plan changes at the town the catalog files the village under, or else the nearest town within 40 km, and continues with a local ride. Kathmandu to Bandipur changes at Dumre. No hub is listed by hand.
+- **Speed:** drives between towns are planned at no more than 40 km/h on average, because the router is too optimistic for Nepal's highways.
+- **Road data:** when there is no road route, or it is over 4 times the straight line (the router going around a missing link), the leg is estimated and marked "estimated".
+- **Start:** a typed start without coordinates is looked up in the destination catalog (`LocationResolver`).
+- **Defaults:** without a transport mode the plan uses the bus, and without a budget there is no cap. The plan says so.
+
+### When little is known
+
+| Level | Situation | Plan |
+|---|---|---|
+| 1 | Catalog places everywhere | Normal plan |
+| 2 | Few places somewhere | Thin days get free time and map suggestions |
+| 3 | No catalog places | Journey, meals, free time and map suggestions |
+| 4 | No usable road route | As above, with estimated main legs |
+
+`DestinationSurroundings` reads suggestions from the imported OpenStreetMap places within 6 km. They are labelled "not verified" and have no price or hours. Signs, gates and closed sites are skipped. A plan still fails, with the reason, when transport alone exceeds the budget or the journey cannot fit the dates.
 
 ### Long trips
 
@@ -50,37 +71,46 @@ The local rules make every decision. Published packages only nudge the ranking.
 
 ## Queue and timeouts
 
-The job runs on the `itineraries` connection. It needs a worker:
+Every request is a `generation_runs` row: `queued` → `processing` → `completed`, `failed` or `cancelled`. It stores the job ID, the current stage, the time of each step, a heartbeat and the failure reason.
 
-```
-php artisan queue:work itineraries --timeout=120
-```
+The job runs on the `itineraries` connection (database driver) and needs a worker:
 
-`composer run dev` starts one. In production, run it under a process supervisor and restart it after each deployment.
+| Where | Worker |
+|---|---|
+| Local, `php artisan serve` or XAMPP | Nothing to do. With `APP_ENV=local` a request starts a worker that ends when the queue is empty. Its output is in `storage/logs/itinerary-worker.log` |
+| Local, `composer run dev` | Starts a permanent one |
+| By hand | `php artisan queue:work itineraries --timeout=120` |
+| Production | `deploy/supervisor/smart-trip-planner.conf`, `PLANNER_AUTO_WORKER=false`, cron for `schedule:run`, and `php artisan queue:restart` after each deployment |
 
 | Limit | Value | Purpose |
 |---|---|---|
-| Job timeout | 120 s | A run normally takes a few seconds |
-| Lease | 150 s | After this another worker may take the run over |
+| Job timeout | 120 s | A run normally takes a few seconds. Also checked at every heartbeat, because PHP on Windows cannot stop a job |
+| Lease | 150 s | Renewed by each heartbeat. After this another worker may take the run over |
 | `retry_after` | 180 s | The queue hands the job out again |
-| Notice | 30 s | The page explains that a queued or running plan is slow |
-| Stalled | 600 s | "Try again" puts the same run back on the queue |
+| Attempts | 3 | Then the run fails. The third attempt accepts estimated travel times |
+| Notice | 30 s | The page explains the wait, and whether a worker is running |
+| Lost job | 60 s | A queued run whose job is gone gets a new one |
+| Stalled | 600 s | The page also offers "Try again" |
+| Queue deadline | 900 s | With no worker by now, the run fails visibly and can be tried again |
 
-They must stay in this order (a test checks it). Failed and impossible runs are logged with the trip, run and reason. PHP on Windows cannot stop a job at its timeout (no `pcntl`), so there the lease ends a stuck run.
+Timeout, lease and `retry_after` must stay in this order (a test checks it). Recovery runs when the waiting page asks for the status and every minute through `itineraries:recover`. Only the worker that holds the attempt token can save a result, so a late or second worker changes nothing.
 
 ## Settings
 
-All in `config/planner.php`: limits, pace, ranking weights, travel-day rules, evidence and queue times.
+All in `config/planner.php`: limits, pace, ranking weights, travel-day rules, journey rules, free time, evidence, queue times and the worker.
 
 ## Tests
 
 `HybridItineraryPlanningTest` (new) covers short and long, city and intercity trips, travel days, split journeys, matrix size, must-visit places, fares, matching, repair, replacement, evidence, history, the queue and failures. `ItineraryGenerationTest`, `SightseeingTripPlanningTest` and `VillageDestinationPlanningTest` cover the existing behaviour.
 
+`CompleteJourneyPlanningTest` plans real journeys against an offline road service and checks every plan for overlaps, order, dates, repeats and the return. `ItineraryQueueReliabilityTest` covers the life of a request. `itinerary-status.test.js` covers the waiting page. `tests/Integration/MySqlItineraryGenerationTest` runs competing processes on MySQL (run it on its own).
+
 ## Known limits
 
 - Most places are provisional: hours, visit length and fees are often assumed. The plan says so at each stop.
 - Few reviewed fares exist, so public transport legs are often "Not priced".
-- With few places in a destination, a long stay has light or empty days.
+- With few places in a destination, a long stay has light days with free time.
+- Bus times are estimates from distance. No timetable, departure or bus park in the start city is known.
+- Map suggestions are only as good as OpenStreetMap. Some are minor or misnamed.
 - The search is bounded, so a plan is good and valid, not proven best.
-- A daily window after closing time (for example 17:00–21:00) has nothing to schedule and fails with that reason.
 - Lodging is a suggested area only; nothing is booked or priced.

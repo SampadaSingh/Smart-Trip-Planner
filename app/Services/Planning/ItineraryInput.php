@@ -4,6 +4,7 @@ namespace App\Services\Planning;
 
 use App\Models\Attraction;
 use App\Models\Destination;
+use App\Models\TransportMode;
 use App\Models\TransportRate;
 use App\Models\TransportRouteFare;
 use App\Models\Trip;
@@ -20,7 +21,8 @@ final class ItineraryInput
     private array $villages = [];
 
     public function __construct(private PlanningSnapshotFactory $factory, private PlanningReadinessService $readiness, private TrekPlanner $treks,
-        private AttractionRanker $ranker, private PackageItineraryEvidence $packages, private TravelHistory $history) {}
+        private AttractionRanker $ranker, private PackageItineraryEvidence $packages, private TravelHistory $history,
+        private TransferHubs $hubs, private DestinationSurroundings $surroundings, private LocationResolver $locations) {}
 
     public function capture(Trip $trip, array $includeAttractionIds = []): array
     {
@@ -31,13 +33,12 @@ final class ItineraryInput
         }
         $this->villages = [];
         [$trip, $overrides, $preference, $rates, $officialFares] = DB::transaction(function () use ($trip) {
-            $trip = $trip->fresh(['destinations', 'primaryDestination', 'interests', 'transportModes',
+            $trip = $trip->fresh(['destinations.parent', 'primaryDestination.parent', 'interests', 'transportModes',
                 'attractions.destination', 'attractions.category', 'attractions.tags',
                 'attractions.weeklyHours', 'attractions.dateExceptions']);
             abort_unless($trip !== null, 409, 'The trip changed. Reload it before generating.');
             $destinations = $trip->destinations->modelKeys() ?: array_filter([$trip->destination_id]);
-            $selectedMode = $trip->transportModes->firstWhere('id', $trip->primary_transport_mode_id)
-                ?? ($trip->transportModes->count() === 1 ? $trip->transportModes->first() : null);
+            $selectedMode = $this->mode($trip);
             $primaryModeId = $selectedMode?->id;
             $rates = TransportRate::query()->where('transport_mode_id', $primaryModeId)
                 ->where('is_active', true)->whereNotNull('verified_at')
@@ -45,8 +46,7 @@ final class ItineraryInput
                 ->where(fn ($query) => $query->whereNull('effective_from')->orWhere('effective_from', '<', $trip->end_date->addDay()->toDateString()))
                 ->where(fn ($query) => $query->whereNull('effective_to')->orWhere('effective_to', '>=', $trip->start_date->toDateString()))
                 ->orderBy('id')->limit(257)->get();
-            $bus = $trip->transportModes->firstWhere('id', $primaryModeId);
-            $bus = $bus?->mode_code === 'public-bus' ? $bus : null;
+            $bus = $selectedMode?->mode_code === 'public-bus' ? $selectedMode : null;
             $names = $trip->destinations->isNotEmpty() ? $trip->destinations->pluck('name') : collect([$trip->primaryDestination?->name])->filter();
             $keys = $names->map(fn ($name) => DotmFareImporter::key($name))->all();
             $officialFares = $bus === null ? collect() : TransportRouteFare::where('transport_mode_id', $bus->id)
@@ -65,13 +65,24 @@ final class ItineraryInput
             ];
         });
 
-        $mode = $trip->transportModes->firstWhere('id', $trip->primary_transport_mode_id)
-            ?? ($trip->transportModes->count() === 1 ? $trip->transportModes->first() : null);
+        $notes = [];
+        $mode = $this->mode($trip);
+        if ($mode !== null && ! $trip->transportModes->contains('id', $mode->id)) {
+            $notes[] = "No transport was chosen, so the plan uses {$mode->name}. Change it in trip settings.";
+        }
+        $hasBudget = $trip->budget_amount !== null;
+        if (! $hasBudget) {
+            $notes[] = 'No budget was entered, so costs were estimated but did not limit the plan.';
+        }
+        $trip->budget_currency ??= 'NPR';
+        $start = $this->startPoint($trip);
+        if ($start !== null && ($trip->start_latitude === null || $trip->start_longitude === null)) {
+            $notes[] = "The starting point \"{$trip->start_location_text}\" has no exact position, so times start from the centre of {$start['label']}. Select an address in trip settings for better times.";
+        }
         $this->require((bool) $mode?->isSupported(), 'Choose a supported transport mode for itinerary planning.');
         $this->require(in_array($trip->trip_type, ['city', 'intercity'], true), 'Choose a city or intercity road trip to generate an itinerary.');
-        $this->require($trip->budget_amount !== null, 'Enter a trip budget in trip settings.');
         $this->require(array_key_exists($trip->budget_currency ?? '', config('travel.currencies')), 'Choose a supported budget currency.');
-        $this->require($trip->start_latitude !== null && $trip->start_longitude !== null, 'Search for your starting location in trip settings and select a result.');
+        $this->require($start !== null, 'Search for your starting location in trip settings and select a result.');
         $this->require($trip->route_type === 'return_to_start' || $trip->end_latitude !== null || blank($trip->end_location_text),
             'Set coordinates for the named end location or clear it to leave the route open.');
         $this->require($trip->timezone && in_array($trip->timezone, timezone_identifiers_list(), true), 'Choose a supported trip timezone.');
@@ -104,11 +115,12 @@ final class ItineraryInput
         $this->require($destinations->count() <= $planningDays, 'Allow at least one planning day per destination.');
         $this->villages = $destinations->filter(fn ($destination) => $destination->destination_type === 'village')
             ->mapWithKeys(fn ($destination) => ['region-'.$destination->id => true])->all();
+        $hubs = $this->hubs->for($destinations);
         $destinations = $destinations->mapWithKeys(fn ($destination) => ['region-'.$destination->id => [
             'label' => $destination->name, 'latitude' => $destination->latitude, 'longitude' => $destination->longitude,
         ]])->all();
 
-        $points = ['start' => $this->point($trip->start_location_text ?: 'Trip start', $trip->start_latitude, $trip->start_longitude)];
+        $points = ['start' => $this->point($trip->start_location_text ?: 'Trip start', $start['latitude'], $start['longitude'])];
         $endpoint = $trip->route_type === 'return_to_start' ? 'start' : null;
         if ($endpoint === null && $trip->end_latitude !== null && $trip->end_longitude !== null) {
             $endpoint = 'finish';
@@ -127,7 +139,7 @@ final class ItineraryInput
             ->get();
         $this->require($additional->count() === count($includeAttractionIds), 'An added attraction is no longer available.');
         $choices = $choices->concat($additional->whereNotIn('id', $choices->modelKeys()))->unique('id')->sortBy('id');
-        $budget = $this->factory->partyCost($trip->budget_amount, $trip->budget_currency, $trip->budget_currency, 1);
+        $budget = $hasBudget ? $this->factory->partyCost($trip->budget_amount, $trip->budget_currency, $trip->budget_currency, 1) : 100_000_000;
         $this->require($budget <= 100_000_000, 'Generation supports budgets up to 1,000,000 in the selected currency.');
         $attractions = [];
         foreach ($choices as $place) {
@@ -192,7 +204,10 @@ final class ItineraryInput
             }
         }
 
+        $surroundings = $this->surroundings->for($destinations, $attractions, array_values($interestLabels), $planningDays);
+
         return [
+            'hubs' => $hubs, 'surroundings' => $surroundings, 'notes' => $notes, 'budget_provided' => $hasBudget,
             'revision' => $trip->input_revision, 'timezone' => $trip->timezone,
             'trip_type' => $trip->trip_type, 'days' => $days, 'destinations' => $destinations,
             'currency' => $trip->budget_currency, 'budget_minor' => $budget, 'budget_flexibility' => $trip->budget_flexibility,
@@ -224,7 +239,30 @@ final class ItineraryInput
         ];
     }
 
-    /** @return list<string> names of the trip destinations that have no place to plan with */
+    /** The transport to plan with: the main choice, another usable choice, or a sensible default. */
+    public function mode(Trip $trip): ?TransportMode
+    {
+        $chosen = $trip->transportModes->firstWhere('id', $trip->primary_transport_mode_id);
+        if ($chosen !== null) {
+            return $chosen;
+        }
+        if ($trip->transportModes->isNotEmpty()) {
+            return $trip->transportModes->sortBy('id')->first(fn ($mode) => $mode->isSupported()) ?? $trip->transportModes->first();
+        }
+        $modes = TransportMode::whereIn('mode_code', config('planner.default_modes'))->get()->filter->isSupported()->keyBy('mode_code');
+
+        return collect(config('planner.default_modes'))->map(fn ($code) => $modes->get($code))->filter()->first();
+    }
+
+    /** Where the trip starts: the selected position, or the centre of a place the typed name clearly means. */
+    public function startPoint(Trip $trip): ?array
+    {
+        return $trip->start_latitude !== null && $trip->start_longitude !== null
+            ? ['label' => $trip->start_location_text ?: 'Trip start', 'latitude' => (string) $trip->start_latitude, 'longitude' => (string) $trip->start_longitude]
+            : $this->locations->resolve($trip->start_location_text);
+    }
+
+    /** @return list<string> names of the trip destinations that have no catalog place to plan with */
     public function destinationsWithoutPlaces(Trip $trip): array
     {
         $destinations = $trip->destinations->isNotEmpty() ? $trip->destinations : collect([$trip->primaryDestination])->filter();

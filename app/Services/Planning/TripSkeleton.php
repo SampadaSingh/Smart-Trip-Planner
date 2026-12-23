@@ -13,8 +13,6 @@ use DateTimeZone;
  */
 final class TripSkeleton
 {
-    private const BREAK_SECONDS = 1800;
-
     private array $input;
 
     private array $days;
@@ -22,6 +20,9 @@ final class TripSkeleton
     private array $points;
 
     private array $notes;
+
+    /** @var list<string> Notes the traveller must see before relying on the plan. */
+    private array $warnings;
 
     private DirectedTravelMatrix $matrix;
 
@@ -35,14 +36,14 @@ final class TripSkeleton
     {
         $this->input = $input;
         $this->points = $input['points'];
-        $this->days = $this->notes = [];
+        $this->days = $this->notes = $this->warnings = [];
         $blocks = $this->blocks();
         foreach (array_keys($blocks) as $region) {
             $center = $input['destinations'][$region];
             if ($center['latitude'] === null || $center['longitude'] === null) {
                 return ['reasons' => [['code' => 'overnight_coordinates', 'destination' => $region]]];
             }
-            $this->points[$region] = array_replace($center, ['label' => $center['label'].' overnight routing point', 'destination' => $region]);
+            $this->points[$region] = array_replace($center, ['label' => $center['label'].' centre', 'destination' => $region]);
         }
         // A short trip fits one request with all its places. Otherwise only the bases are compared here.
         $bases = count($input['days']) <= (int) config('planner.segment_max_days')
@@ -77,7 +78,7 @@ final class TripSkeleton
             $baseline[$date] = $empty['total_cost_minor'];
         }
 
-        return ['reasons' => [], 'notes' => $this->notes, 'days' => $this->days, 'points' => $this->points,
+        return ['reasons' => [], 'notes' => $this->notes, 'warnings' => $this->warnings, 'days' => $this->days, 'points' => $this->points,
             'segments' => $segments, 'evidence' => $evidence, 'source' => $source, 'baseline' => $baseline];
     }
 
@@ -145,7 +146,9 @@ final class TripSkeleton
             // One day with a long journey only makes sense with time left for a visit.
             $stay = 60 * (int) config('planner.transfer.stay_minutes');
             $journey = fn (int $seconds) => $seconds >= 60 * (int) config('planner.transfer.day_minutes') ? $seconds + $stay : $seconds;
-            $window = $this->fit($open[0], $journey($arrive + $leave));
+            // With a return the same day, coming back later is better than leaving before the chosen departure.
+            // One way, an earlier start is better: it reaches the destination while places are open.
+            $window = $this->fit($open[0], $journey($arrive + $leave), false, true);
             if ($window === null && $leave > 0) {
                 $this->dropReturn($target, $leave);
                 [$target, $leave] = [$region, 0];
@@ -223,16 +226,20 @@ final class TripSkeleton
         }
         $breaks = [];
         // Without a visit the day is one journey, and its window already leaves time to rest.
-        if ($break && $visits > 0) {
+        // Nor does a journey need a second meal when it already stops for one.
+        if ($break && $visits > 0 && ! ($transfer && empty($journey['single']) && $this->stopsToEat($journey))) {
             $start = new DateTimeImmutable($day['start']);
             $end = new DateTimeImmutable($day['end']);
-            $breaks['rest'] = ['earliest' => $transfer ? $day['start'] : $start->modify('+2 hours')->format('H:i'),
+            // A long journey decides when there is time to eat; other days keep the usual hours when they cover them.
+            $breaks['rest'] = ($transfer ? null : self::mealWindow($day)) ?? [
+                'earliest' => $transfer && (! empty($journey['single']) || $journey['origin'] === $region) ? $day['start'] : $start->modify('+2 hours')->format('H:i'),
                 'latest' => $transfer ? $day['end'] : $end->modify('-1 hour')->format('H:i'),
-                'seconds' => self::BREAK_SECONDS, 'cost_minor' => 0];
+                'seconds' => $this->mealSeconds(), 'cost_minor' => 0];
         }
         $endpoint = $journey === null ? $region : $journey['endpoint'];
         $this->days[$date] = $day + ['origin' => $location, 'endpoint' => $endpoint, 'destination' => $region,
             'max_visits' => $visits, 'breaks' => $breaks, 'transfer' => $transfer]
+            + (empty($journey['single']) ? [] : ['single' => true])
             + (isset($note) ? ['note' => $note] : []) + (isset($journey['via']) ? ['via' => $journey['via']] : []);
 
         return $endpoint;
@@ -284,12 +291,12 @@ final class TripSkeleton
     }
 
     /** The traveller's own hours when the journey fits, otherwise the smallest extension that holds it. */
-    private function fit(string $date, int $seconds, bool $longest = false): ?array
+    private function fit(string $date, int $seconds, bool $longest = false, bool $keepStart = false): ?array
     {
         $day = $this->input['days'][$date];
         $duration = $this->duration($date, $day);
         $break = $duration >= 6 * 3600 || $seconds >= 6 * 3600;
-        $short = $seconds + ($break ? self::BREAK_SECONDS : 0) - $duration;
+        $short = $seconds + ($break ? $this->mealSeconds() : 0) - $duration;
         if ($short <= 0) {
             return ['start' => $day['start'], 'end' => $day['end'], 'break' => $break];
         }
@@ -311,12 +318,34 @@ final class TripSkeleton
                 return null;
             }
         }
-        $earlier = max(0, min($need, $start - $first));
+        $earlier = max(0, min($keepStart ? $need - ($latest - $end) : $need, $start - $first));
         $start -= $earlier;
         $end += max(0, $need - $earlier);
         $time = fn (int $value) => sprintf('%02d:%02d', intdiv($value, 60), $value % 60);
 
         return ['start' => $time($start), 'end' => $time($end), 'break' => $break];
+    }
+
+    /** The midday meal of a day whose hours cover it, or null. */
+    public static function mealWindow(array $day): ?array
+    {
+        $meal = config('planner.meal');
+        $from = max($day['start'], $meal['from']);
+        $until = min($day['end'], $meal['until']);
+        $minutes = fn (string $time) => 60 * (int) substr($time, 0, 2) + (int) substr($time, 3, 2);
+
+        return $day['end'] <= $day['start'] || $minutes($until) - $minutes($from) < 2 * $meal['minutes'] ? null
+            : ['earliest' => $from, 'latest' => $until, 'seconds' => 60 * $meal['minutes'], 'cost_minor' => 0];
+    }
+
+    private function stopsToEat(array $journey): bool
+    {
+        return in_array('pause', array_column($this->matrix->leg($journey['origin'], $journey['endpoint'])['stops'] ?? [], 'kind'), true);
+    }
+
+    private function mealSeconds(): int
+    {
+        return 60 * (int) config('planner.meal.minutes');
     }
 
     private function duration(string $date, array $day): int
@@ -339,7 +368,7 @@ final class TripSkeleton
 
     private function dropReturn(string $target, ?int $seconds): void
     {
-        $this->notes[] = 'The journey to '.$this->label($target).($seconds === null
+        $this->notes[] = $this->warnings[] = 'The journey to '.$this->label($target).($seconds === null
             ? ' has no supported route, so it is not in this plan.'
             : ' takes about '.$this->hours($seconds).' and does not fit your dates, so it is not in this plan.')
             .' The itinerary ends at your last destination. Add a day to include it.';

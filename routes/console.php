@@ -8,6 +8,8 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
+// Safety net for requests nobody is watching. An open generation page does the same check for its own run.
+Schedule::command('itineraries:recover')->everyMinute()->withoutOverlapping(5);
 Schedule::command('catalog:recompute-scores')->dailyAt('02:15')->withoutOverlapping();
 Schedule::command('catalog:detect-duplicates')->dailyAt('02:30')->withoutOverlapping();
 Schedule::command('catalog:audit --save')->dailyAt('02:45')->withoutOverlapping();

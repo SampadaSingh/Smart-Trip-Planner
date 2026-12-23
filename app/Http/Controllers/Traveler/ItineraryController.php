@@ -36,14 +36,26 @@ class ItineraryController extends Controller
     {
         Gate::authorize('view', $trip);
         $run = GenerationRun::where('trip_id', $trip->id)->whereKey($run)->firstOrFail();
+        $runs = app(ItineraryGenerationRuns::class);
+        if ($run->isPending()) {
+            // Whoever is waiting also keeps the run moving: a lost job or a stopped worker is noticed here.
+            $run = $runs->recover($run);
+        }
         if ($request->expectsJson()) {
-            $runs = app(ItineraryGenerationRuns::class);
-
-            return response()->json(['status' => $run->status, 'notice' => $runs->notice($run), 'stalled' => $runs->stalled($run)])->header('Cache-Control', 'no-store');
+            return response()->json(['status' => $run->status, 'stage' => $run->stageLabel(), 'notice' => $runs->notice($run),
+                'stalled' => $runs->stalled($run), 'finished' => ! $run->isPending()])->header('Cache-Control', 'no-store');
         }
         $version = $run->result_version_id === null ? null : $this->versionQuery($trip)->where('id', $run->result_version_id)->first();
 
         return $this->page($trip, $run, $version);
+    }
+
+    public function cancel(Request $request, Trip $trip, int $run, ItineraryGenerationRuns $runs)
+    {
+        Gate::authorize('update', $trip);
+        $run = $runs->cancel($request->user(), $trip, $run);
+
+        return redirect()->route('traveler.itineraries.run', [$trip, $run]);
     }
 
     public function show(Trip $trip, int $version)
@@ -257,8 +269,7 @@ class ItineraryController extends Controller
     private function describe(array $issue, array $input): string
     {
         $messages = [
-            'no_eligible_places' => 'No selected attraction has all the reviewed planning information needed.',
-            'no_scheduled_visits' => 'No selected visit could be scheduled within the trip constraints.',
+            'no_time_at_destination' => 'The journey there and back leaves no time at the destination within your daily hours. Leave earlier, return later, add a day or choose faster transport.',
             'unsupported_road_matrix' => 'The provider could not connect the selected locations by supported roads.',
             'overnight_coordinates' => 'An overnight routing point needs destination coordinates.',
             'optional_budget' => 'The visit was left out by the admission-budget selection.',
@@ -288,6 +299,10 @@ class ItineraryController extends Controller
             'provider_retry' => 'Road routing is temporarily unavailable. Another attempt is queued.',
             'provider_unavailable' => 'Road routing failed after three attempts. You can try again.',
             'attempts_exhausted' => 'The worker reached its attempt limit. You can try again.',
+            'queue_timeout' => 'The planner was not running, so your request was not started. Your trip is saved. You can try again.',
+            'generation_timeout' => 'Planning took too long and was stopped. You can try again, or shorten the trip.',
+            'cancelled' => 'You cancelled this request.',
+            'superseded' => 'A newer request for this trip replaced this one.',
             'generation_error' => 'Generation could not finish safely. You can try again.',
             'revision_changed' => 'The draft changed during generation. Generate again from the current trip settings.',
             'engine_revision_changed' => 'The planning engine changed while this run was queued. Generate again with the current version.',

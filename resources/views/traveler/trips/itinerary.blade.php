@@ -5,7 +5,7 @@
 
 @section('content')
     @php
-        $pending = $run && in_array($run->status, ['queued', 'running']);
+        $pending = $run && $run->isPending();
         $stale = $run && $run->input_revision !== $trip->input_revision;
         $categories = ['entrance_fee' => 'Admission', 'local_transport' => 'Local transport', 'intercity_transport' => 'Intercity transport'];
     @endphp
@@ -24,7 +24,7 @@
         </div>
         <div class="trip-overview-actions">
             @can('update', $trip)
-                @if($version?->status === 'draft' && $run?->status === 'succeeded' && ! $stale)
+                @if($version?->status === 'draft' && $run?->status === App\Models\GenerationRun::COMPLETED && ! $stale)
                     <form method="POST" action="{{ route('traveler.itineraries.activate', [$trip, $version->id]) }}">
                         @csrf
                         <input type="hidden" name="input_revision" value="{{ $trip->input_revision }}">
@@ -66,19 +66,25 @@
     @if($pending)
         <section class="dashboard-section" data-itinerary-progress="{{ route('traveler.itineraries.run', [$trip, $run]) }}">
             <h2 aria-live="polite" data-itinerary-label>{{ $run->status === 'queued' ? 'Generation queued' : 'Generating itinerary' }}</h2>
-            <p class="mt-2" data-itinerary-note>{{ $notice ?? ($run->status === 'queued' ? 'Waiting for the planner to start.' : 'Checking travel times, opening hours, and costs.') }}</p>
-            <a class="text-link mt-3 inline-block" href="{{ route('traveler.itineraries.run', [$trip, $run]) }}">Refresh status</a>
+            <p class="mt-2" data-itinerary-stage @if(! $run->stageLabel()) hidden @endif>{{ $run->stageLabel() }}</p>
+            <p class="mt-2" data-itinerary-note>{{ $notice ?? ($run->status === 'queued' ? 'Waiting for the planner to start.' : 'The planner is working on your trip.') }}</p>
+            <p class="field-hint mt-2">This page updates by itself and opens your itinerary when it is ready.</p>
+            <noscript><a class="text-link mt-3 inline-block" href="{{ route('traveler.itineraries.run', [$trip, $run]) }}">Refresh status</a></noscript>
             @can('update', $trip)
                 @unless($stale)
                     <div class="mt-4" data-itinerary-retry @if(! $stalled) hidden @endif>
                         @include('traveler.trips.generate-form', ['head' => $latest, 'label' => 'Try again'])
                     </div>
                 @endunless
+                <form class="mt-4" method="POST" action="{{ route('traveler.itineraries.cancel', [$trip, $run]) }}">
+                    @csrf
+                    <button class="text-link" type="submit">Cancel this request</button>
+                </form>
             @endcan
         </section>
     @elseif($run && ! $version)
         <section class="dashboard-section">
-            <h2>{{ $run->status === 'infeasible' ? 'No feasible itinerary found' : 'Generation failed' }}</h2>
+            <h2>{{ match (true) { $run->status === 'cancelled' => 'Generation cancelled', $run->isInfeasible() => 'No feasible itinerary found', default => 'Generation failed' } }}</h2>
             <ul class="mt-3 list-disc space-y-2 pl-5">
                 @foreach($run->diagnostics['reasons'] ?? [] as $issue)
                     <li>{{ $describe($issue) }}</li>
@@ -86,12 +92,17 @@
             </ul>
             @can('update', $trip)
                 <div class="mt-4 flex flex-wrap items-center gap-4">
-                    @if($run->status === 'failed' && ! $stale && (int) $latest === $run->id)
+                    @if(! $stale && (int) $latest === $run->id)
                         @include('traveler.trips.generate-form', ['head' => $latest, 'label' => 'Try generation again'])
                     @endif
                     <a class="text-link" href="{{ route('traveler.trips.edit', $trip) }}">Edit trip settings</a>
                 </div>
             @endcan
+        </section>
+    @endif
+    @if($version && ($coverageNotes = $presentation['coverage']['notes'] ?? []))
+        <section class="notice" id="plan-coverage" role="note">
+            @foreach($coverageNotes as $note)<p @class(['mt-1' => ! $loop->first])>{{ $note }}</p>@endforeach
         </section>
     @endif
     @if($version)
