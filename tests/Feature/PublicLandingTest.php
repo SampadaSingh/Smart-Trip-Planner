@@ -95,7 +95,7 @@ class PublicLandingTest extends TestCase
         $url = route('traveler.trips.create', ['traveler_count' => 4]);
 
         $this->get($url)->assertRedirect(route('login'));
-        $this->post(route('register'), ['name' => 'New Traveler', 'email' => 'new@example.com', 'password' => 'password',
+        $this->post(route('register'), ['name' => 'New Traveler', 'nationality' => 'nepali', 'email' => 'new@example.com', 'password' => 'password',
             'password_confirmation' => 'password'])->assertRedirect($url);
     }
 

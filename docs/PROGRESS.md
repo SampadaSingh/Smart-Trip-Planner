@@ -2,6 +2,16 @@
 
 Last updated: **2026-12-22 (Asia/Kathmandu)**.
 
+## 2026-12-23: Local (Nepali) and foreign visitor package prices
+
+- Registration and the traveller profile record nationality. Only the saved nationality picks the rate (the "Rates for" switch was removed). Guests and accounts without one see no package price. `traveler@smarttrip.test` is set to Nepali.
+- Foreign visitors see the imported price. Nepali visitors see an entered local price, else a labelled estimate from `config/local_pricing.php`, else "not available". The foreign price is never converted into a local one.
+- Local prices are entered in Admin > Imported packages or imported with `php artisan catalog:local-prices file.csv` (`--template` writes the file to fill in). Package budget filter, recommendations, trek cards and dashboard trek ideas follow the visitor type.
+- Migration `2026_12_23_000001_add_local_traveler_pricing` applied to local MySQL (additive).
+- The per-day estimate rates are assumptions to be confirmed with local operators; no Nepali trek package price was found online.
+- Tests: the only remaining failure is the earlier PlanningReferenceManagementTest transport one.
+- Attraction entry fees: `nepali_entrance_fee` added (migration `2026_12_23_000002`, applied to local MySQL). The planner, trip ideas, place page, map data and fee filters use it for Nepali travellers. Seven unpriced imported places received the fees recorded in `NepalVerifiedCatalogSeeder` (not re-checked online). A missing Nepali price falls back to the standard fee and says so.
+
 ## Package prices in other currencies (2026-12-22)
 
 The packages list and package pages have a Currency menu (USD by default; NPR, INR, EUR, GBP, AUD, CAD, CNY, JPY). Prices are converted with Nepal Rastra Bank's daily rate (middle of buy and sell), cached 12 hours; the last good rate is used if the bank cannot be reached, and USD is shown if there is none. The budget filter uses the chosen currency. Saved prices are not changed.

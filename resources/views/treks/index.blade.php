@@ -21,6 +21,9 @@
                 @php
                     $days = $route->dayCount();
                     $package = $packages[$route->id] ?? null;
+                    $rate = $local && $package ? \App\Services\TravelPackages\LocalPrice::for($package) : null;
+                    $amount = $local ? ($rate ? \App\Services\TravelPackages\LocalPrice::text($rate) : null)
+                        : ($package ? $package->price_currency.' '.number_format((float) $package->published_price, 0) : null);
                     $chips = [['label' => $route->isHike() ? 'Day hike' : 'Trek', 'tone' => 'kind']];
                     if (in_array($route->difficulty, ['easy', 'moderate', 'hard'], true)) {
                         $chips[] = ['label' => ucfirst($route->difficulty), 'tone' => $route->difficulty];
@@ -36,9 +39,9 @@
                     <x-trip-card :kind="$route->isHike() ? 'hike' : 'trek'" :title="$route->name" :href="route('treks.show', $route)" heading-level="2"
                         :place="$route->region" :days="$days ?: null" :chips="$chips" :excerpt="$route->description"
                         :badges="$route->isWebReference() ? [['label' => 'Package', 'tone' => 'accent']] : []"
-                        :price-lead="$package ? 'From' : ($route->start_name ? 'Route' : null)"
-                        :price="$package ? $package->price_currency.' '.number_format((float) $package->published_price, 0) : null"
-                        :price-note="$package ? 'per person · published package' : ($route->start_name ? $route->start_name.' → '.$route->end_name : null)"
+                        :price-lead="$amount ? ($local ? ($rate['estimated'] ? 'Local estimate' : 'Local rate') : 'Foreign visitor, from') : ($route->start_name ? 'Route' : null)"
+                        :price="$amount"
+                        :price-note="$amount ? 'per person · published package' : ($route->start_name ? $route->start_name.' → '.$route->end_name : null)"
                         :action="['label' => 'View route', 'method' => 'get', 'url' => route('treks.show', $route)]" />
                 </li>
             @empty

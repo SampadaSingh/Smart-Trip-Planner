@@ -3,10 +3,12 @@
 namespace App\Models;
 
 use App\Services\Geographic\PlaceNameNormalizer;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class Attraction extends Model
 {
@@ -41,6 +43,7 @@ class Attraction extends Model
         'geometry_json',
         'estimated_visit_minutes',
         'entrance_fee',
+        'nepali_entrance_fee',
         'fee_currency',
         'fee_verified_at',
         'indoor_outdoor',
@@ -117,6 +120,7 @@ class Attraction extends Model
             'latitude' => 'decimal:7',
             'longitude' => 'decimal:7',
             'entrance_fee' => 'decimal:2',
+            'nepali_entrance_fee' => 'decimal:2',
             'quality_score' => 'decimal:2',
             'confidence_score' => 'decimal:2',
             'popularity_score' => 'decimal:2',
@@ -278,5 +282,26 @@ class Attraction extends Model
             && ! (bool) $this->is_stale
             && $this->verification_status === 'verified'
             && in_array($this->readiness_status, ['verified', 'published'], true);
+    }
+
+    /** The ticket this visitor pays. A Nepali ticket that is not recorded falls back to the standard one. */
+    public function feeFor(?string $nationality): ?string
+    {
+        return $nationality === 'nepali' ? $this->nepali_entrance_fee ?? $this->entrance_fee : $this->entrance_fee;
+    }
+
+    /** The fee to display. Without a nationality, a price that differs by nationality is not shown. */
+    public function displayFee(?string $nationality): ?string
+    {
+        $differs = $this->nepali_entrance_fee !== null && (float) $this->nepali_entrance_fee !== (float) $this->entrance_fee;
+
+        return ! $nationality && $differs ? null : $this->feeFor($nationality);
+    }
+
+    /** Known admission no higher than the limit, for this visitor. */
+    public function scopeFeeAtMost(Builder $query, float $limit, ?string $nationality): void
+    {
+        $column = $nationality === 'nepali' ? DB::raw('COALESCE(nepali_entrance_fee, entrance_fee)') : 'entrance_fee';
+        $query->whereNotNull('entrance_fee')->where($column, '<=', $limit);
     }
 }

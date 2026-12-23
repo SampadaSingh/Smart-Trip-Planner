@@ -154,6 +154,7 @@ class TrekPlanningSafetyTest extends TestCase
     {
         $this->verifiedPackage();
         $traveler = ItineraryFixture::traveler();
+        $traveler->forceFill(['nationality' => 'foreigner'])->save();
         $trip = $this->trip($traveler);
         $trip->forceFill(['traveler_count' => 2])->save();
 
@@ -203,6 +204,7 @@ class TrekPlanningSafetyTest extends TestCase
     {
         $this->verifiedPackage();
         $owner = ItineraryFixture::traveler();
+        $owner->forceFill(['nationality' => 'foreigner'])->save();
         $trip = $this->trip($owner);
         $run = $this->generate($trip);
         $url = route('traveler.itineraries.print', [$trip, $run->result_version_id]);

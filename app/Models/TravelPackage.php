@@ -59,6 +59,11 @@ class TravelPackage extends Model
         return $this->hasOne(TravelPackageImage::class)->where('is_primary', true);
     }
 
+    public function localPrice(): HasOne
+    {
+        return $this->hasOne(TravelPackageLocalPrice::class);
+    }
+
     public function linkedRoute(): BelongsTo
     {
         return $this->belongsTo(TrekkingRoute::class, 'linked_route_id');

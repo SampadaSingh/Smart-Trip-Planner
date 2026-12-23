@@ -151,6 +151,7 @@ class TravelPackagePagesTest extends TestCase
 
     public function test_package_page_names_the_source_as_text_without_linking_to_it_or_claiming_verification(): void
     {
+        $this->actingAs(User::factory()->create(['nationality' => 'foreigner']));
         $package = $this->publish($this->package());
         $response = $this->get(route('packages.show', $package))->assertOk()
             ->assertSee('Technical')->assertSee('USD 500')->assertSee('per person')->assertSee('Lodges')->assertSee('Synthetic permit')->assertSee('Synthetic insurance')
@@ -165,6 +166,7 @@ class TravelPackagePagesTest extends TestCase
 
     public function test_a_published_package_supplements_its_curated_route_without_becoming_a_trek_route(): void
     {
+        $this->actingAs(User::factory()->create(['nationality' => 'foreigner']));
         $route = TrekkingRoute::create(['name' => 'Curated Ridge', 'slug' => 'curated-ridge', 'route_type' => 'trek', 'difficulty' => 'hard', 'is_active' => true]);
         $route->stages()->create(['stage_order' => 1, 'day_number' => 1, 'travel_mode' => 'walk', 'from_name' => 'Gate', 'to_name' => 'Pine Camp',
             'from_latitude' => 28.1, 'from_longitude' => 84.1, 'to_latitude' => 28.2, 'to_longitude' => 84.2]);

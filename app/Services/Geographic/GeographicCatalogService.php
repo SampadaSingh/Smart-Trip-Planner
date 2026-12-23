@@ -5,6 +5,7 @@ namespace App\Services\Geographic;
 use App\Algorithms\Haversine;
 use App\Models\Attraction;
 use App\Services\Planning\OpeningHoursService;
+use App\Services\TravelPackages\VisitorType;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -66,8 +67,8 @@ class GeographicCatalogService
             ->when(! empty($filters['family_friendly']), fn (Builder $q) => $q->whereIn('child_suitability', ['yes', 'suitable']))
             ->when(! empty($filters['accessible_only']), fn (Builder $q) => $q->where(fn (Builder $a) => $a->whereIn('mobility_suitability', ['yes', 'suitable'])->orWhere('wheelchair_accessible', 'yes')))
             ->when(! empty($filters['elderly_friendly']), fn (Builder $q) => $q->whereIn('elderly_suitability', ['yes', 'suitable']))
-            ->when(! empty($filters['free_only']), fn (Builder $q) => $q->whereNotNull('entrance_fee')->where('entrance_fee', '=', 0))
-            ->when(isset($filters['max_fee']) && $filters['max_fee'] !== '' && $filters['max_fee'] !== null, fn (Builder $q) => $q->whereNotNull('entrance_fee')->where('entrance_fee', '<=', (float) $filters['max_fee']))
+            ->when(! empty($filters['free_only']), fn (Builder $q) => $q->feeAtMost(0, VisitorType::current()))
+            ->when(isset($filters['max_fee']) && $filters['max_fee'] !== '' && $filters['max_fee'] !== null, fn (Builder $q) => $q->feeAtMost((float) $filters['max_fee'], VisitorType::current()))
             ->when($filters['readiness_status'] ?? null, fn (Builder $q, $status) => $q->where('readiness_status', $status))
             ->when($filters['min_quality_score'] ?? null, fn (Builder $q, $score) => $q->where('quality_score', '>=', (int) $score));
 
@@ -173,7 +174,7 @@ class GeographicCatalogService
 
     public function bounds(array $filters): array
     {
-        $key = 'geographic.bounds.'.Cache::get('geographic.catalog_revision', 'initial').'.'.hash('sha256', json_encode($filters));
+        $key = 'geographic.bounds.'.Cache::get('geographic.catalog_revision', 'initial').'.'.hash('sha256', json_encode([$filters, VisitorType::current()]));
 
         return Cache::remember($key, 60, function () use ($filters) {
             $places = $this->query($filters)->whereBetween('latitude', [$filters['south'], $filters['north']])
@@ -232,7 +233,7 @@ class GeographicCatalogService
             'media_source_url' => $primaryMedia?->source_url,
             'estimated_visit_minutes' => $place->estimated_visit_minutes,
             'duration_is_estimated' => $place->estimated_visit_minutes !== null && ! in_array('estimated_visit_minutes', $place->curated_fields ?? [], true),
-            'entrance_fee' => $place->entrance_fee === null ? null : (float) $place->entrance_fee,
+            'entrance_fee' => ($fee = $place->displayFee(VisitorType::current())) === null ? null : (float) $fee,
             'fee_currency' => $place->fee_currency,
             'fee_basis' => $place->fee_basis,
             'indoor_outdoor' => $place->indoor_outdoor ?? 'unknown',

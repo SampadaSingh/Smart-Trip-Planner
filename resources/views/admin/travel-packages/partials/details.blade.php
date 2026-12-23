@@ -43,6 +43,26 @@
         <div><dt>Reviewed</dt><dd>{{ $package->reviewed_at?->format('M j, Y') ?? 'Not yet' }}@if ($package->reviewedBy)<small>by {{ $package->reviewedBy->name }}</small>@endif @if ($package->locked_fields)<small>{{ count($package->locked_fields) }} corrected {{ \Illuminate\Support\Str::plural('field', count($package->locked_fields)) }} kept on import</small>@endif</dd></div>
     </dl>
 
+    @php
+        $localPrice = $package->localPrice;
+        $estimate = $localPrice ? null : \App\Services\TravelPackages\LocalPrice::for($package);
+    @endphp
+    <h3 class="admin-subheading">Local (Nepali) price per person</h3>
+    <p class="admin-field-hint">@if ($localPrice)An entered price is shown to Nepali travellers. Clear the lowest price to remove it.@elseif ($estimate)Nepali travellers see an estimate of {{ \App\Services\TravelPackages\LocalPrice::text($estimate) }}. Enter a confirmed rate to replace it.@else Nepali travellers see “not available” until you enter a rate.@endif</p>
+    @foreach (['min_npr', 'max_npr', 'source_name', 'source_url', 'checked_on'] as $field)@error($field)<p class="admin-alert admin-alert-error" role="alert">{{ $message }}</p>@enderror @endforeach
+    <form method="POST" action="{{ route('admin.travel-packages.local-price', $package) }}" class="admin-form" data-local-price>
+        @csrf
+        @method('PUT')
+        <div class="admin-form-grid admin-form-grid-3">
+            <x-admin.field name="min_npr" label="Lowest (NPR)" type="number" min="1" :value="$localPrice?->min_npr" />
+            <x-admin.field name="max_npr" label="Highest (NPR)" type="number" min="1" :value="$localPrice?->max_npr" />
+            <x-admin.field name="checked_on" label="Checked on" type="date" :value="$localPrice?->checked_on->toDateString() ?? today()->toDateString()" />
+            <x-admin.field name="source_name" label="Source (operator or person)" maxlength="180" :value="$localPrice?->source_name" />
+            <x-admin.field name="source_url" label="Source link (optional)" type="url" maxlength="500" :value="$localPrice?->source_url" />
+        </div>
+        <button class="admin-btn admin-btn-secondary" type="submit">Save local price</button>
+    </form>
+
     <h3 class="admin-subheading">Missing from the source <span class="admin-count">{{ count($missing) }}</span></h3>
     @if ($missing)
         <ul class="admin-checklist" data-missing-fields>@foreach ($missing as $label)<li><x-admin.icon name="alert" size="14" />{{ $label }}</li>@endforeach</ul>

@@ -112,7 +112,9 @@ class TripRecommendationsTest extends TestCase
             'linked_route_id' => $this->trek->id, 'readiness_status' => 'verified', 'is_active' => true, 'source_name' => 'Fixture Operator',
             'published_price' => 500, 'price_currency' => 'USD', 'accommodation_summary' => 'Teahouses']);
 
-        $cards = $this->cards($this->traveler());
+        $traveler = $this->traveler();
+        $traveler->forceFill(['nationality' => 'foreigner'])->save();
+        $cards = $this->cards($traveler);
 
         $this->assertSame(1, collect($cards)->where('kind', 'trek')->count());
         $trek = $cards['trek-'.$this->trek->id];

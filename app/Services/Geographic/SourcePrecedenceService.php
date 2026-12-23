@@ -40,6 +40,7 @@ class SourcePrecedenceService
         // Official government or destination authority leads visitor-facing operations
         'opening_hours' => ['human_review' => 100, 'official_authority' => 90, 'ntb' => 80, 'osm' => 60, 'wikidata' => 40, 'geonames' => 20],
         'entrance_fee' => ['human_review' => 100, 'official_authority' => 90, 'ntb' => 80, 'osm' => 55, 'wikidata' => 40, 'geonames' => 20],
+        'nepali_entrance_fee' => ['human_review' => 100, 'official_authority' => 90, 'ntb' => 80, 'osm' => 55, 'wikidata' => 40, 'geonames' => 20],
         'fee_currency' => ['human_review' => 100, 'official_authority' => 90, 'ntb' => 80, 'osm' => 55, 'wikidata' => 40, 'geonames' => 20],
         'fee_basis' => ['human_review' => 100, 'official_authority' => 90, 'ntb' => 80, 'osm' => 55, 'wikidata' => 40, 'geonames' => 20],
         'phone' => ['human_review' => 100, 'official_authority' => 90, 'ntb' => 80, 'osm' => 65, 'wikidata' => 45, 'geonames' => 20],

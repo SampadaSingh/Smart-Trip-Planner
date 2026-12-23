@@ -11,8 +11,9 @@ use App\Models\TrekkingRoute;
 use App\Models\Trip;
 use App\Models\User;
 use App\Services\Planning\TrekPlanner;
-use Illuminate\Support\Collection;
+use App\Services\TravelPackages\LocalPrice;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * A small, varied set of trip ideas for one traveller: sightseeing destinations and trekking routes,
@@ -108,6 +109,7 @@ final class TripRecommendationService
 
         return [
             'user' => $user,
+            'nationality' => $user->nationality,
             'currency' => $user->preferred_currency ?: 'NPR',
             'interests' => $interests,
             'environment' => $preferences?->indoor_outdoor_preference,
@@ -135,7 +137,7 @@ final class TripRecommendationService
         $places = Attraction::with(['tags' => fn ($query) => $query->where('is_active', true)])
             ->whereIn('destination_id', $destinations->modelKeys())->where('is_active', true)->where('is_stale', false)
             ->whereNull('merged_into_attraction_id')->orderByDesc('quality_score')->orderBy('id')
-            ->get(['id', 'name', 'destination_id', 'quality_score', 'indoor_outdoor', 'entrance_fee', 'fee_currency', 'fee_basis', 'estimated_visit_minutes'])
+            ->get(['id', 'name', 'destination_id', 'quality_score', 'indoor_outdoor', 'entrance_fee', 'nepali_entrance_fee', 'fee_currency', 'fee_basis', 'estimated_visit_minutes'])
             ->groupBy('destination_id');
         $perDay = self::PER_DAY[$profile['pace']] ?? 5;
         $candidates = [];
@@ -155,7 +157,7 @@ final class TripRecommendationService
             $qualities = $top->pluck('quality_score')->filter(fn ($value) => $value !== null);
             $outdoor = $top->whereIn('indoor_outdoor', ['outdoor', 'mixed'])->count() / max(1, $top->count());
             $priced = $top->filter(fn ($place) => $place->entrance_fee !== null && $place->fee_currency === $profile['currency']);
-            $admissions = $priced->sum(fn ($place) => (float) $place->entrance_fee * ($place->fee_basis === 'per_person' ? $profile['travellers'] : 1));
+            $admissions = $priced->sum(fn ($place) => (float) $place->feeFor($profile['nationality']) * ($place->fee_basis === 'per_person' ? $profile['travellers'] : 1));
             $key = 'destination-'.$destination->id;
             $saved = $profile['saved'][$destination->id] ?? 0;
             $candidates[$key] = [
@@ -264,7 +266,7 @@ final class TripRecommendationService
                 'image' => $this->image($model->id, $candidate['top']->modelKeys()),
                 'subtitle' => trim(implode(' · ', array_filter([ucfirst((string) $model->destination_type), $model->province]))),
                 'duration_days' => $candidate['days'], 'difficulty' => null, 'budget' => $budget,
-                'description' => \Illuminate\Support\Str::limit((string) $description, 180),
+                'description' => Str::limit((string) $description, 180),
                 'accommodation' => null, 'reasons' => array_slice($reasons, 0, 3), 'score' => round($score, 4),
                 'existing' => $existing !== null, 'action' => $action,
             ];
@@ -285,20 +287,25 @@ final class TripRecommendationService
         if ($reasons === []) {
             $reasons[] = ($model->isHike() ? 'Day hike' : 'Multi-day trek').' with a day-by-day stage plan';
         }
-        $budget = $package?->published_price !== null
-            ? 'Published package from '.$package->price_currency.' '.number_format((float) $package->published_price, 0).' per person ('.$package->source_name.')'
-            : 'Not estimated: permits, lodging, food and guides are paid separately';
-
-        $price = $package?->published_price !== null
-            ? ['lead' => 'From', 'amount' => $package->price_currency.' '.number_format((float) $package->published_price, 0), 'note' => 'per person · published package']
-            : ['lead' => 'Costs', 'amount' => null, 'note' => 'not estimated; permits, lodging and food extra'];
+        $budget = 'Not estimated: permits, lodging, food and guides are paid separately';
+        $price = ['lead' => 'Costs', 'amount' => null, 'note' => 'not estimated; permits, lodging and food extra'];
+        if ($profile['nationality'] === 'nepali') {
+            // Published prices are foreigner rates. Only a travel package carries a local one.
+            if ($package instanceof TravelPackage && ($local = LocalPrice::for($package))) {
+                $budget = ($local['estimated'] ? 'Local estimate ' : 'Local rate ').LocalPrice::text($local).' per person';
+                $price = ['lead' => $local['estimated'] ? 'Local estimate' : 'Local rate', 'amount' => LocalPrice::text($local), 'note' => 'per person'];
+            }
+        } elseif ($profile['nationality'] === 'foreigner' && $package?->published_price !== null) {
+            $budget = 'Published package from '.$package->price_currency.' '.number_format((float) $package->published_price, 0).' per person ('.$package->source_name.')';
+            $price = ['lead' => 'From', 'amount' => $package->price_currency.' '.number_format((float) $package->published_price, 0), 'note' => 'per person · published package'];
+        }
 
         return [
             'kind' => 'trek', 'route_type' => $model->route_type, 'key' => 'trek-'.($model->linked_route_id ?? $model->id), 'title' => $model->name,
             'place' => $model->region, 'price' => $price, 'image' => $this->image($model->destination_id, []),
             'subtitle' => trim(implode(' · ', array_filter([$model->isHike() ? 'Hike' : 'Trek', $model->region]))),
             'duration_days' => $candidate['days'], 'difficulty' => $model->difficulty, 'budget' => $budget,
-            'description' => \Illuminate\Support\Str::limit((string) $model->description, 180),
+            'description' => Str::limit((string) $model->description, 180),
             'accommodation' => $package?->accommodation_summary,
             'max_altitude_m' => $model->max_altitude_m,
             'reasons' => array_slice($reasons, 0, 3), 'score' => round($score, 4), 'existing' => $existing !== null,

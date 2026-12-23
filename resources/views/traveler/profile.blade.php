@@ -47,6 +47,19 @@
                     @enderror
                 </div>
                 <div class="form-field">
+                    <label for="nationality">Nationality</label>
+                    <select id="nationality" name="nationality" required aria-describedby="nationality-help">
+                        <option value="" disabled @selected(! old('nationality', $user->nationality))>Choose one</option>
+                        @foreach (\App\Services\TravelPackages\VisitorType::OPTIONS as $value => $label)
+                            <option value="{{ $value }}" @selected(old('nationality', $user->nationality) === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    <p class="field-hint" id="nationality-help">Sets which package rates you see.</p>
+                    @error('nationality')
+                        <p class="field-error">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div class="form-field">
                     <label for="preferred_currency">Preferred currency</label>
                     <select id="preferred_currency" name="preferred_currency" required aria-describedby="currency-help">
                         @foreach ($currencies as $code => $label)

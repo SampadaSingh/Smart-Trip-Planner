@@ -4,8 +4,10 @@ namespace App\Services\Recommendations;
 
 use App\Models\InterestTag;
 use App\Models\TravelPackage;
+use App\Models\TravelPackageLocalPrice;
 use App\Models\User;
 use App\Services\TravelHistory;
+use App\Services\TravelPackages\LocalPrice;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +24,7 @@ final class PackageRecommendationService
     /**
      * Packages that satisfy every filter, as facts keyed by package ID.
      *
-     * @param  array{q?: ?string, type?: ?string, region?: ?string, duration?: ?string, budget?: ?numeric, pace?: ?string, interests?: list<int>, saved?: bool}  $filters
+     * @param  array{q?: ?string, type?: ?string, region?: ?string, duration?: ?string, budget?: ?numeric, pace?: ?string, interests?: list<int>, saved?: bool, visitor?: ?string}  $filters
      */
     public function matching(array $filters, ?User $user = null): Collection
     {
@@ -32,11 +34,21 @@ final class PackageRecommendationService
         $threshold = config('package_recommendations.interest_threshold');
         $saved = empty($filters['saved']) ? null : ($user ? $this->activity($user)->whereNotNull('saved_at')->keys()->flip() : collect());
 
-        return collect($this->index())->filter(fn (array $package, int $id) => ($term === '' || str_contains($package['search'], $term))
+        // A Nepali traveller is matched on local rates, in rupees; everyone else on the published price.
+        $local = ($filters['visitor'] ?? null) === 'nepali';
+        // With no nationality no price applies, so none may sort or explain a result.
+        $hidden = array_key_exists('visitor', $filters) && ! $filters['visitor'];
+        $packages = collect($this->index())->map(fn (array $package) => match (true) {
+            $hidden => ['price' => null, 'currency' => null] + $package,
+            $local => ['price' => $package['local'], 'currency' => 'NPR'] + $package,
+            default => $package,
+        });
+
+        return $packages->filter(fn (array $package, int $id) => ($term === '' || str_contains($package['search'], $term))
             && (empty($filters['type']) || $package['type'] === $filters['type'])
             && (empty($filters['region']) || $package['region'] === $filters['region'])
             && ($low === null || ($package['days'] !== null && $package['days'] >= $low && ($high === null || $package['days'] <= $high)))
-            && (empty($filters['budget']) || ($package['price'] !== null && $package['currency'] === 'USD' && $package['price'] <= (float) $filters['budget']))
+            && (empty($filters['budget']) || ($package['price'] !== null && $package['currency'] === ($local ? 'NPR' : 'USD') && $package['price'] <= (float) $filters['budget']))
             && (empty($filters['pace']) || $package['pace'] === $filters['pace'])
             && ($interests === [] || array_filter($interests, fn ($tag) => ($package['interests'][$tag] ?? 0) >= $threshold) !== [])
             && ($saved === null || $saved->has($id)));
@@ -284,7 +296,7 @@ final class PackageRecommendationService
     private function index(): array
     {
         return once(function () {
-            $version = sha1(json_encode([TravelPackage::visible()->count(), TravelPackage::max('updated_at'), $this->tags(), config('package_recommendations')]));
+            $version = sha1(json_encode([TravelPackage::visible()->count(), TravelPackage::max('updated_at'), TravelPackageLocalPrice::count(), TravelPackageLocalPrice::max('updated_at'), $this->tags(), config('package_recommendations'), config('local_pricing')]));
 
             return Cache::remember('package-recommendations.'.$version, now()->addMinutes((int) config('package_recommendations.cache_minutes')), fn () => $this->build());
         });
@@ -295,8 +307,8 @@ final class PackageRecommendationService
         $ids = array_column(array_map(fn ($id, $tag) => [$tag['slug'], $id], array_keys($this->tags()), $this->tags()), 1, 0);
         $places = config('package_recommendations.region_places');
         $index = [];
-        $packages = TravelPackage::visible()->with('days:id,travel_package_id,source_order,title,route_text,description,to_name')->orderBy('name')->orderBy('id')
-            ->get(['id', 'name', 'package_type', 'source_categories', 'region', 'duration_days', 'difficulty', 'published_price', 'price_currency']);
+        $packages = TravelPackage::visible()->with('localPrice', 'days:id,travel_package_id,source_order,title,route_text,description,to_name')->orderBy('name')->orderBy('id')
+            ->get(['id', 'name', 'package_type', 'source_categories', 'region', 'duration_days', 'difficulty', 'transport_summary', 'published_price', 'price_currency']);
         foreach ($packages as $package) {
             $title = $this->normalize($package->name);
             $stops = $package->days->map(fn ($day) => $this->normalize($day->title.' '.$day->route_text.' '.$day->to_name))->all();
@@ -317,7 +329,7 @@ final class PackageRecommendationService
             }
             $index[$package->id] = [
                 'type' => $package->package_type, 'region' => $package->region, 'days' => $package->duration_days,
-                'price' => $package->published_price === null ? null : (float) $package->published_price, 'currency' => $package->price_currency,
+                'price' => $package->published_price === null ? null : (float) $package->published_price, 'currency' => $package->price_currency, 'local' => LocalPrice::for($package)['min'] ?? null,
                 'pace' => config('package_recommendations.pace')[$package->difficulty] ?? null, 'interests' => $shares, 'stops' => $stops,
                 'area' => $this->normalize($package->name.' '.$package->region.' '.implode(' ', $places[$package->region] ?? [])),
                 'search' => $this->normalize($package->name.' '.$package->region.' '.implode(' ', $places[$package->region] ?? [])).' '.implode(' ', $stops),

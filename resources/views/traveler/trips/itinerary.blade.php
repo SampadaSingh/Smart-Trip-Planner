@@ -100,7 +100,7 @@
             <h2>Trek summary</h2>
             <p class="mt-2">{{ $presentation['route']['name'] ?? 'Route' }} · {{ round($version->total_travel_minutes / 60, 1) }} h of walking and transfers · {{ $version->total_distance_km > 0 ? $version->total_distance_km.' km along mapped paths' : 'no mapped path distance' }}@if(!empty($presentation['route']['max_altitude_m'])) · max {{ number_format($presentation['route']['max_altitude_m']) }} m @endif</p>
             @if(!empty($presentation['route']['permits']))<p class="mt-2"><strong>Permits:</strong> {{ $presentation['route']['permits'] }}</p>@endif
-            @include('traveler.trips.trek-package', ['package' => $presentation['package'] ?? null, 'travelers' => $presentation['travelers'] ?? $trip->traveler_count])
+            @include('traveler.trips.trek-package', ['package' => $trip->user?->nationality === 'foreigner' ? ($presentation['package'] ?? null) : null, 'travelers' => $presentation['travelers'] ?? $trip->traveler_count])
             <dl class="itinerary-cost-split mt-3">
                 <div><dt>Estimated independent cost</dt><dd>Not estimated for treks: permits, lodges, food, guides, porters and transport to the trailhead are extra.</dd></div>
                 <div><dt>Your actual expenses</dt><dd><a class="text-link" href="{{ route('traveler.expenses.show', $trip) }}">Record and review expenses</a></dd></div>

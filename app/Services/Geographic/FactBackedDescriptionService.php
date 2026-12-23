@@ -3,6 +3,7 @@
 namespace App\Services\Geographic;
 
 use App\Models\Attraction;
+use App\Services\TravelPackages\VisitorType;
 
 class FactBackedDescriptionService
 {
@@ -36,10 +37,11 @@ class FactBackedDescriptionService
             $parts[] = "Typical reviewed visit duration: {$place->estimated_visit_minutes} minutes.";
         }
 
-        if ($place->entrance_fee !== null && filled($place->fee_currency) && filled($place->fee_basis) && filled($place->fee_source_notes)) {
-            $feeText = (float) $place->entrance_fee === 0.0
+        $fee = $place->displayFee(VisitorType::current());
+        if ($fee !== null && filled($place->fee_currency) && filled($place->fee_basis) && filled($place->fee_source_notes)) {
+            $feeText = (float) $fee === 0.0
                 ? 'Confirmed free admission'
-                : "Recorded entry fee: {$place->entrance_fee} {$place->fee_currency} (".str_replace('_', ' ', $place->fee_basis).')';
+                : "Recorded entry fee: {$fee} {$place->fee_currency} (".str_replace('_', ' ', $place->fee_basis).')';
             $parts[] = $feeText.'.';
         }
 

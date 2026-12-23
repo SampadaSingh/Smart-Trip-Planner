@@ -14,14 +14,14 @@ use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\ProfileController;
-use App\Http\Controllers\TravelPackageController;
 use App\Http\Controllers\Traveler\DashboardController as TravelerDashboardController;
+use App\Http\Controllers\Traveler\ExpenseController;
+use App\Http\Controllers\Traveler\ExpenseMemberController;
 use App\Http\Controllers\Traveler\ItineraryController;
 use App\Http\Controllers\Traveler\ProfileController as TravelerProfileController;
 use App\Http\Controllers\Traveler\RecommendationController;
 use App\Http\Controllers\Traveler\TripController;
-use App\Http\Controllers\Traveler\ExpenseController;
-use App\Http\Controllers\Traveler\ExpenseMemberController;
+use App\Http\Controllers\TravelPackageController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -120,6 +120,7 @@ Route::middleware(['auth', 'auth.session', 'role:admin'])
         Route::put('/travel-packages/{package}', [AdminTravelPackageController::class, 'update'])->middleware('throttle:30,1')->name('travel-packages.update');
         Route::post('/travel-packages/{package}/review', [AdminTravelPackageController::class, 'review'])->middleware('throttle:60,1')->name('travel-packages.review');
         Route::post('/travel-packages/{package}/publish', [AdminTravelPackageController::class, 'publish'])->middleware('throttle:60,1')->name('travel-packages.publish');
+        Route::put('/travel-packages/{package}/local-price', [AdminTravelPackageController::class, 'localPrice'])->middleware('throttle:30,1')->name('travel-packages.local-price');
         Route::get('/transport-pricing', [TransportPricingController::class, 'index'])->name('transport-pricing.index');
         Route::get('/data-management', [DataManagementController::class, 'index'])->name('data-management.index');
         Route::get('/system-monitoring', [SystemMonitoringController::class, 'index'])->name('system-monitoring.index');

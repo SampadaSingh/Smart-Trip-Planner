@@ -273,8 +273,9 @@ final class ItineraryInput
             $issues[] = 'The number of reviewed interest associations exceeds the scorer limit.';
         }
         $cost = null;
+        $fee = $place->feeFor($trip->user?->nationality);
         if (! $issues) {
-            $cost = $this->factory->partyCost($place->entrance_fee, $place->fee_currency, $trip->budget_currency,
+            $cost = $this->factory->partyCost($fee, $place->fee_currency, $trip->budget_currency,
                 $place->fee_basis === 'per_person' ? $trip->traveler_count : 1);
             if ($cost === null) {
                 $issues[] = 'The reviewed admission fee is in a different currency.';
@@ -284,9 +285,9 @@ final class ItineraryInput
         return [
             'id' => $place->id, 'label' => $place->name, 'destination' => $destination, 'priority' => $priority,
             'chosen' => $place->pivot !== null, 'stop_order' => $place->pivot?->stop_order, 'issues' => $issues,
-            'provisional' => false, 'warnings' => [],
+            'provisional' => false, 'warnings' => $issues ? [] : $this->feeWarnings($place, $trip),
             'point' => $issues ? null : $this->point($place->name, $place->latitude, $place->longitude, $destination),
-            'cost_minor' => $cost, 'fee' => $place->entrance_fee, 'fee_basis' => $place->fee_basis,
+            'cost_minor' => $cost, 'fee' => $fee, 'fee_basis' => $place->fee_basis,
             'fee_currency' => $place->fee_currency, 'fee_source' => $place->fee_source_notes,
             'hours' => $issues ? null : $this->factory->openingHours($place, $from, $until),
             'seconds' => (int) $place->estimated_visit_minutes * 60,
@@ -409,8 +410,9 @@ final class ItineraryInput
         }
 
         $cost = null;
-        if ($place->entrance_fee !== null && (float) $place->entrance_fee >= 0) {
-            $cost = $this->factory->partyCost($place->entrance_fee, $place->fee_currency, $trip->budget_currency,
+        $fee = $place->feeFor($trip->user?->nationality);
+        if ($fee !== null && (float) $fee >= 0) {
+            $cost = $this->factory->partyCost($fee, $place->fee_currency, $trip->budget_currency,
                 $place->fee_basis === 'per_group' ? 1 : $trip->traveler_count);
         }
         $feeKnown = $cost !== null;
@@ -420,6 +422,8 @@ final class ItineraryInput
         } elseif (array_intersect($codes, ['fee', 'fee_basis'])) {
             $warnings[] = 'Entry fee has not been verified.';
         }
+
+        $warnings = [...$warnings, ...$this->feeWarnings($place, $trip)];
 
         $hours = in_array('hours', $codes, true) ? null : $this->factory->openingHours($place, $from, $until);
         if ($hours === null) {
@@ -439,7 +443,7 @@ final class ItineraryInput
             'chosen' => $place->pivot !== null, 'stop_order' => $place->pivot?->stop_order, 'issues' => [],
             'provisional' => true, 'warnings' => $warnings,
             'point' => $this->point($place->name, $place->latitude, $place->longitude, $destination),
-            'cost_minor' => $cost, 'fee' => $feeKnown ? $place->entrance_fee : null,
+            'cost_minor' => $cost, 'fee' => $feeKnown ? $fee : null,
             'fee_basis' => $feeKnown ? ($place->fee_basis === 'per_group' ? 'per_group' : 'per_person') : 'per_group',
             'fee_currency' => $place->fee_currency,
             'fee_source' => $feeKnown && filled($place->fee_source_notes) ? $place->fee_source_notes
@@ -457,6 +461,13 @@ final class ItineraryInput
                 'provisional' => true, 'missing' => $codes,
             ],
         ];
+    }
+
+    /** Says so when a Nepali traveller is charged the standard ticket because no Nepali one is recorded. */
+    private function feeWarnings(Attraction $place, Trip $trip): array
+    {
+        return $trip->user?->nationality === 'nepali' && $place->nepali_entrance_fee === null && (float) $place->entrance_fee > 0
+            ? ['Nepali ticket price is not recorded, so the standard entry fee is used.'] : [];
     }
 
     private function defaultVisitMinutes(Attraction $place): int

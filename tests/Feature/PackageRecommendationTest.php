@@ -110,6 +110,7 @@ class PackageRecommendationTest extends TestCase
 
     public function test_budget_pace_and_interest_filters(): void
     {
+        $this->actingAs(User::factory()->create(['nationality' => 'foreigner']));
         $this->catalog();
         $this->package('Unpriced Walk', 'tour', 'Pokhara', 2, 'easy', null, ['Lakeside stroll']);
         $this->get(route('packages.index', ['budget' => 350]))->assertSee('Lakeside Days')->assertSee('Valley Heritage Walk')->assertDontSee('High Ridge Trek')->assertDontSee('Unpriced Walk');

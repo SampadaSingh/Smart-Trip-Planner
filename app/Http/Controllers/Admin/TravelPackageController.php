@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\TravelPackageRequest;
 use App\Models\AdminActivityLog;
 use App\Models\OsmImportRun;
 use App\Models\TravelPackage;
+use App\Models\TravelPackageLocalPrice;
 use App\Models\TrekkingRoute;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -87,6 +88,22 @@ class TravelPackageController extends Controller
         }
 
         return back()->with('status', $edited === [] ? 'Nothing was changed.' : 'Package updated. Corrected fields are kept on future imports.');
+    }
+
+    /** Save the Nepali rate of a package; an empty lowest price removes it. */
+    public function localPrice(Request $request, TravelPackage $package): RedirectResponse
+    {
+        $before = $package->localPrice?->only(array_keys(TravelPackageLocalPrice::rules())) ?? [];
+        if (blank($request->input('min_npr'))) {
+            $package->localPrice?->delete();
+            $after = [];
+        } else {
+            $after = $request->validate(TravelPackageLocalPrice::rules());
+            $package->localPrice()->updateOrCreate([], $after);
+        }
+        $this->log($request, 'travel.package.local_price', $package, 'Changed the local price of '.$package->name, $before, $after);
+
+        return back()->with('status', $after ? 'Local price saved.' : 'Local price removed.');
     }
 
     /** Mark as reviewed, or return to review (which also unpublishes). */

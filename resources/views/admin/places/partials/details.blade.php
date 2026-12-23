@@ -14,6 +14,7 @@
         <div><dt>Coordinates</dt><dd>@if ($place->latitude !== null){{ number_format((float) $place->latitude, 5) }}, {{ number_format((float) $place->longitude, 5) }}@else Not recorded @endif</dd></div>
         <div><dt>Coordinate origin</dt><dd>{{ $label($place->coordinate_source) }}</dd></div>
         <div><dt>Visit duration</dt><dd>{{ $place->estimated_visit_minutes ? $place->estimated_visit_minutes.' min' : 'Unknown' }}</dd></div>
+        <div><dt>Nepali entrance fee</dt><dd>{{ $place->nepali_entrance_fee !== null ? trim(($place->fee_currency ?? '').' '.$place->nepali_entrance_fee) : 'Not recorded' }}</dd></div>
         <div><dt>Entrance fee</dt><dd>{{ $place->entrance_fee !== null ? trim(($place->fee_currency ?? '').' '.$place->entrance_fee) : 'Unknown' }}</dd></div>
         <div><dt>Data source</dt><dd>{{ $place->source_name ?? $place->source_provider ?? $place->data_source ?? 'Unrecorded' }}</dd></div>
         <div><dt>OSM identity</dt><dd>{{ $place->osm_id ? $place->osm_type.'/'.$place->osm_id : 'None' }}</dd></div>

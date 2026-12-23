@@ -112,7 +112,9 @@
         <tbody>
         @if($isTrek)
             <tr><th scope="row">Estimated independent cost</th><td class="num">Not estimated</td><td class="muted">Permits, lodges, food, guides, porters and transport to the trailhead are extra.</td></tr>
+            @if($trip->user?->nationality === 'foreigner')
             <tr><th scope="row">Published package price (reference)</th><td class="num">{{ $package && $package['price'] !== null ? $package['currency'].' '.number_format((float) $package['price'], 2).' per person' : 'No verified package' }}</td><td class="muted">@if($package && $package['price'] !== null && (int) ($presentation['travelers'] ?? $trip->traveler_count) > 1){{ $package['currency'] }} {{ number_format((float) $package['price'] * (int) ($presentation['travelers'] ?? $trip->traveler_count), 2) }} for {{ (int) ($presentation['travelers'] ?? $trip->traveler_count) }} travellers. @endif Shown in its published currency; not converted and not added to the estimate.</td></tr>
+            @endif
         @else
             @foreach($totals as $category => $total)
                 <tr><th scope="row">{{ ['entrance_fee' => 'Admissions', 'local_transport' => 'Local transport', 'intercity_transport' => 'Intercity transport'][$category] ?? ucfirst(str_replace('_', ' ', $category)) }}</th><td class="num">{{ $money($total) }}</td><td></td></tr>

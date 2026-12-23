@@ -15,6 +15,7 @@ class AuthenticationTest extends TestCase
     {
         $response = $this->post(route('register.store'), [
             'name' => 'Asha Traveler',
+            'nationality' => 'nepali',
             'email' => 'asha@example.test',
             'password' => 'TravelSafe#2026',
             'password_confirmation' => 'TravelSafe#2026',
@@ -36,6 +37,7 @@ class AuthenticationTest extends TestCase
         $this->from(route('register'))
             ->post(route('register.store'), [
                 'name' => 'Asha Traveler',
+                'nationality' => 'nepali',
                 'email' => 'existing@example.test',
                 'password' => 'short',
                 'password_confirmation' => 'different',

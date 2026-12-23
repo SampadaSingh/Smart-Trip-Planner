@@ -47,7 +47,9 @@
                 @if($place->aliases->isNotEmpty())
                     <div><dt>Alternate names & transliterations</dt><dd>{{ $place->aliases->pluck('alias')->unique()->implode(', ') }}</dd></div>
                 @endif
-                <div><dt>Entry fee</dt><dd>@if($place->entrance_fee === null)Not listed; check before you go @elseif((float) $place->entrance_fee === 0.0)Free @else{{ $place->entrance_fee }} {{ $place->fee_currency }}{{ $place->fee_basis ? ' '.str_replace('_', ' ', $place->fee_basis) : '' }}@endif</dd></div>
+                @php($visitor = \App\Services\TravelPackages\VisitorType::current())
+                @php($fee = $place->displayFee($visitor))
+                <div><dt>Entry fee{{ $visitor === 'nepali' && $place->nepali_entrance_fee !== null ? ' (Nepali)' : '' }}{{ $visitor === 'nepali' && $place->nepali_entrance_fee === null && (float) $place->entrance_fee > 0 ? ' (standard; Nepali price not recorded)' : '' }}</dt><dd>@if($fee === null && $place->entrance_fee !== null)Depends on your nationality. <a class="text-link" href="{{ auth()->check() ? route('dashboard') : route('login') }}">{{ auth()->check() ? 'Set it in your profile' : 'Log in to see it' }}</a> @elseif($fee === null)Not listed; check before you go @elseif((float) $fee === 0.0)Free @else{{ $fee }} {{ $place->fee_currency }}{{ $place->fee_basis ? ' '.str_replace('_', ' ', $place->fee_basis) : '' }}@endif</dd></div>
                 @if($place->visitor_notes)<div><dt>Visitor notes</dt><dd>{{ $place->visitor_notes }}</dd></div>@endif
             </dl>
             @if($availability['status'] !== 'unknown')@include('geographic.schedule-preview')@endif

@@ -4,9 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\TravelPackage;
 use App\Models\TrekkingRoute;
-use App\Models\TrekkingStage;
-use App\Services\TripDraftService;
 use App\Services\Geographic\TrailPointSampler;
+use App\Services\TravelPackages\VisitorType;
+use App\Services\TripDraftService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -30,7 +30,19 @@ class TrekController extends Controller
             ->union(TravelPackage::visible()->whereNotNull('linked_route_id')->whereNotNull('published_price')->whereNotNull('price_currency')
                 ->orderByDesc('id')->get(['id', 'linked_route_id', 'published_price', 'price_currency'])->keyBy('linked_route_id'));
 
+        $visitor = VisitorType::current();
+        $local = $visitor === 'nepali';
+        if ($local) {
+            // Published prices are foreigner rates, so only a linked travel package can supply a local one.
+            $packages = TravelPackage::visible()->whereNotNull('linked_route_id')->with('localPrice')->get()->keyBy('linked_route_id');
+        }
+
+        if (! $visitor) {
+            $packages = collect();
+        }
+
         return view('treks.index', [
+            'local' => $local,
             'routes' => $routes,
             'packages' => $packages,
             'type' => $request->input('type'),

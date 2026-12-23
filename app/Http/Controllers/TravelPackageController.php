@@ -7,6 +7,8 @@ use App\Models\TravelPackage;
 use App\Models\User;
 use App\Services\CurrencyConverter;
 use App\Services\Recommendations\PackageRecommendationService;
+use App\Services\TravelPackages\LocalPrice;
+use App\Services\TravelPackages\VisitorType;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,14 +36,19 @@ class TravelPackageController extends Controller
         ]));
         $filters['interests'] = array_map(intval(...), array_values($filters['interests'] ?? []));
         $traveler = $this->traveler($request);
-        $currency = $this->currency($request);
-        // The budget is typed in the chosen currency; package prices are compared in US dollars.
-        $search = isset($filters['budget']) ? ['budget' => $this->converter->convert((float) $filters['budget'], $currency, 'USD')] + $filters : $filters;
+        $visitor = VisitorType::current();
+        $currency = $visitor === 'foreigner' ? $this->currency($request) : 'NPR';
+        // Local rates are rupees. A foreign visitor's budget is typed in the chosen currency and compared in US dollars.
+        if (! $visitor) {
+            unset($filters['budget']); // There is no price to compare it with.
+        }
+        $search = isset($filters['budget']) && $visitor === 'foreigner' ? ['budget' => $this->converter->convert((float) $filters['budget'], $currency, 'USD')] + $filters : $filters;
+        $search['visitor'] = $visitor;
         $matching = $this->recommendations->matching($search, $traveler);
         $all = ($filters['view'] ?? null) === 'all' || ! empty($filters['saved']);
         $recommended = $all ? null : $this->recommendations->recommend($traveler, $search);
         $reasons = array_column($recommended['items'] ?? [], 'reason', 'id');
-        $query = TravelPackage::visible()->with('primaryImage');
+        $query = TravelPackage::visible()->with('primaryImage', 'localPrice');
 
         return view('packages.index', [
             'packages' => $all
@@ -49,7 +56,8 @@ class TravelPackageController extends Controller
                 : $query->whereKey(array_keys($reasons))->get()->sortBy(fn ($package) => array_search($package->id, array_keys($reasons), true))->values(),
             'all' => $all,
             'currency' => $currency,
-            'price' => fn (TravelPackage $package) => $this->price($package, $currency),
+            'visitor' => $visitor,
+            'price' => fn (TravelPackage $package) => $this->price($package, $visitor, $currency),
             'total' => $matching->count(),
             'reasons' => $reasons,
             'personalized' => $recommended['personalized'] ?? false,
@@ -91,17 +99,26 @@ class TravelPackageController extends Controller
         return $this->converter->convert(1.0, $allowed[0], $currency) === null ? $allowed[0] : $currency;
     }
 
-    /** @return array{text: string, note: ?string}|null */
-    private function price(TravelPackage $package, string $currency): ?array
+    /** @return array{text: string, lead: string, note: ?string}|null */
+    private function price(TravelPackage $package, ?string $visitor, string $currency): ?array
     {
+        if (! $visitor) {
+            return null;
+        }
+        if ($visitor === 'nepali') {
+            $local = LocalPrice::for($package);
+
+            return $local ? ['text' => LocalPrice::text($local), 'lead' => $local['estimated'] ? 'Local estimate' : 'Local rate', 'note' => $local['note']] : null;
+        }
         if (($text = $package->priceText()) === null) {
             return null;
         }
         $amount = $package->price_currency === $currency ? null
             : $this->converter->convert((float) $package->published_price, $package->price_currency, $currency);
 
-        return $amount === null ? ['text' => $text, 'note' => null] : [
+        return $amount === null ? ['text' => $text, 'lead' => 'Foreign visitor, from', 'note' => null] : [
             'text' => $currency.' '.number_format($amount),
+            'lead' => 'Foreign visitor, from about',
             'note' => 'Converted from '.$text.' at the Nepal Rastra Bank rate of '.CarbonImmutable::parse($this->converter->rates()['date'])->format('j M Y'),
         ];
     }
@@ -118,14 +135,16 @@ class TravelPackageController extends Controller
         if ($traveler) {
             $this->recommendations->recordView($traveler, $package);
         }
-        $package->load(['days', 'images', 'linkedRoute:id,name,slug,is_active']);
+        $package->load(['days', 'images', 'localPrice', 'linkedRoute:id,name,slug,is_active']);
 
-        $currency = $this->currency($request);
+        $visitor = VisitorType::current();
+        $currency = $visitor === 'foreigner' ? $this->currency($request) : 'NPR';
 
         return view('packages.show', [
             'package' => $package,
             'currency' => $currency,
-            'price' => $this->price($package, $currency),
+            'visitor' => $visitor,
+            'price' => $this->price($package, $visitor, $currency),
             'traveler' => $traveler,
             'saved' => $traveler && $this->recommendations->activity($traveler)->get($package->id)?->saved_at !== null,
             'gallery' => $package->images->whereNull('day_number')->values()->whenEmpty(fn () => $package->images->take(1)),

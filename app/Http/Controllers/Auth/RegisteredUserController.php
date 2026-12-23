@@ -36,6 +36,7 @@ class RegisteredUserController extends Controller
             'name' => $validated['name'],
             'email' => $validated['email'],
             'password' => Hash::make($validated['password']),
+            'nationality' => $validated['nationality'],
         ]);
 
         event(new Registered($user));

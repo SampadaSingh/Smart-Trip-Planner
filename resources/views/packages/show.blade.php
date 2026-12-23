@@ -15,13 +15,14 @@
         </div>
         <div class="package-price">
             @if($price)
-                <span>{{ $price['note'] ? 'From about' : 'From' }}</span><strong>{{ $price['text'] }}</strong><span>{{ $package->price_basis ?? '' }}</span>
+                <span>{{ $price['lead'] }}</span><strong>{{ $price['text'] }}</strong><span>{{ $package->price_basis ?? 'per person' }}</span>
                 @if($price['note'])<small>{{ $price['note'] }}</small>@endif
-                @if($package->price_valid_until)<small>Offer until {{ $package->price_valid_until->format('j M Y') }}</small>@endif
+                @if($visitor === 'foreigner' && $package->price_valid_until)<small>Offer until {{ $package->price_valid_until->format('j M Y') }}</small>@endif
             @else
-                <span>Price not listed</span>
+                @if($visitor)<span>{{ $visitor === 'nepali' ? 'Local rate not available. Ask the operator.' : 'Price not listed' }}</span>@endif
             @endif
-            @if($price)@include('packages.partials.currency')@endif
+            @include('packages.partials.visitor')
+            @if($price && $visitor === 'foreigner')@include('packages.partials.currency')@endif
             @if($traveler)
                 <form method="POST" action="{{ $saved ? route('packages.unsave', $package) : route('packages.save', $package) }}">
                     @csrf @if($saved) @method('DELETE') @endif
@@ -90,6 +91,7 @@
         </ol>
     </section>
 
+    @if($visitor === 'nepali')<p class="field-hint">The inclusions below are the operator's foreign visitor package. A local booking may differ, for example on airport pick-up and Kathmandu hotel nights.</p>@endif
     <section class="package-lists">
         <div><h2>Included</h2><ul>@forelse($package->inclusions ?? [] as $item)<li>{{ $item }}</li>@empty<li>Not listed</li>@endforelse</ul></div>
         <div><h2>Not included</h2><ul>@forelse($package->exclusions ?? [] as $item)<li>{{ $item }}</li>@empty<li>Not listed</li>@endforelse</ul></div>

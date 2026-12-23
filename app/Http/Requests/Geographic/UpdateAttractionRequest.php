@@ -59,6 +59,7 @@ class UpdateAttractionRequest extends FormRequest
             'mobility_suitability' => ['sometimes', 'nullable', Rule::in(Attraction::SUITABILITY_VALUES)],
             'wheelchair_accessible' => ['sometimes', 'nullable', Rule::in(['yes', 'limited', 'no', 'unknown'])],
             'entrance_fee' => ['nullable', 'regex:/^\d{1,8}(?:\.\d{1,2})?$/D'],
+            'nepali_entrance_fee' => ['sometimes', 'nullable', 'regex:/^\d{1,8}(?:\.\d{1,2})?$/D'],
             'fee_currency' => ['sometimes', 'required', Rule::in(array_keys(config('travel.currencies')))],
             'fee_basis' => ['sometimes', 'nullable', Rule::in(['per_person', 'per_group'])],
             'fee_verified_at' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],

@@ -33,6 +33,7 @@ class ProfileService
                 'email' => $data['email'],
                 'phone' => $data['phone'] ?? null,
                 'preferred_currency' => $data['preferred_currency'],
+                'nationality' => $data['nationality'] ?? $user->nationality,
             ])->save();
 
             $preferences = [
