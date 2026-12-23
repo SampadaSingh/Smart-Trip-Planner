@@ -8,11 +8,11 @@ Last updated: **2026-12-23 (Asia/Kathmandu)**.
 - The calendar follows the current places: changes saved but not yet activated show straight away (with a note), and places removed from the trip's list drop off. No before/after comparison page (owner's decision).
 - No database changes. Feature test added; checked in the browser at desktop and phone widths on a throwaway SQLite database. 614 of 615 PHP tests pass (the failure is the earlier transport one).
 
-## 2026-12-23: Visit progress and duplicating a trip
+## 2026-12-23: Visit progress
 
 - On the active itinerary each visit can be started, marked done, skipped or undone, with actual arrival and leaving times. A visit cannot be started or marked done before its day. Records go to `visit_records`, so done visits count in travel history.
 - Progress moves to the new version when a re-planned itinerary is activated. Re-planning does not yet keep finished visits fixed in place.
-- "Duplicate trip" on the trip page copies settings, places and daily hours into a new draft, not itineraries, expenses or companions.
+- Duplicating a trip (FR-026) was built and then removed at the owner's request.
 - No database changes. `REQUIREMENTS_TRACEABILITY.md` also corrected: expense tracking and print/PDF export were already built.
 - Verification: 612 of 613 PHP tests and 49 JavaScript tests pass (the failure is the earlier PlanningReferenceManagementTest transport one); visit buttons checked in the browser on a throwaway SQLite database.
 - Still missing: skip/delay replanning of only the affected part (FR-018), sharing, voting and notifications (FR-031 to 033).

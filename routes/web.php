@@ -82,7 +82,6 @@ Route::middleware(['auth', 'auth.session', 'role:traveler'])
             ->whereNumber('version')->middleware('throttle:12,1')->name('itineraries.add');
         Route::post('/trips/{trip}/itineraries/{version}/stops/{stop}/progress', [ItineraryController::class, 'progress'])
             ->whereNumber(['version', 'stop'])->name('itineraries.progress');
-        Route::post('/trips/{trip}/duplicate', [TripController::class, 'duplicate'])->middleware('throttle:12,1')->name('trips.duplicate');
         Route::put('/trips/{trip}/stops', [TripController::class, 'stops'])->name('trips.stops');
         Route::post('/trips/{trip}/restore', [TripController::class, 'restore'])->withTrashed()->name('trips.restore');
         Route::resource('trips', TripController::class)->withTrashed(['show']);

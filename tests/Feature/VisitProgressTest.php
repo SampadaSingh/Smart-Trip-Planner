@@ -107,22 +107,4 @@ class VisitProgressTest extends TestCase
         $this->assertSame('completed', DB::table('itinerary_stops')->where('id', $newStop)->value('status'));
         $this->assertSame($newStop, (int) DB::table('visit_records')->sole()->itinerary_stop_id);
     }
-
-    public function test_a_duplicate_copies_settings_and_places_but_not_itineraries(): void
-    {
-        $this->itinerary();
-        $this->trip->attractions()->attach($this->catalog['places'][0]->id, ['preference_type' => 'must_visit', 'is_selected' => true, 'stop_order' => 1]);
-        $this->trip->destinations()->attach($this->catalog['destination']->id, ['sequence' => 1]);
-
-        $this->actingAs($this->owner)->post(route('traveler.trips.duplicate', $this->trip))->assertRedirect();
-
-        $copy = Trip::whereKeyNot($this->trip->id)->sole();
-        $this->assertSame('Copy of Valley days', $copy->title);
-        $this->assertSame('draft', $copy->status);
-        $this->assertSame([$this->catalog['places'][0]->id], $copy->attractions()->pluck('attractions.id')->all());
-        $this->assertSame(1, $copy->destinations()->count());
-        $this->assertSame(0, DB::table('itinerary_versions')->where('trip_id', $copy->id)->count());
-
-        $this->actingAs(ItineraryFixture::traveler())->post(route('traveler.trips.duplicate', $this->trip))->assertForbidden();
-    }
 }
