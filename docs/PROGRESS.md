@@ -2,6 +2,15 @@
 
 Last updated: **2026-12-23 (Asia/Kathmandu)**.
 
+## 2026-12-23: Redesigned trek and package detail pages
+
+- Three columns on wide screens: price and key facts, photos with tabs below (Overview, Map, Inclusions, Details), and an itinerary that scrolls on its own. Two columns on tablets, one on phones. At 1366x768 the Everest Base Camp page went from 6.2 screens to 1.4.
+- Photos: one large and up to three small, a swipe slider on phones, and a full-screen viewer. Shared parts are in `resources/views/components/detail/`, `detail.css` and `detail-page.js`.
+- "Show on map" in a mapped route's itinerary opens the Map tab.
+- Routes have no photos of their own, so they show catalog photos of places within about 1 km, or "No photos yet" (3 of the 5 unmatched routes).
+- Not added because no data exists: booking or inquiry, equipment, safety advice, cancellation policy, FAQs, suitable audience.
+- No database changes. PHP tests pass except the earlier transport one; 49 JavaScript tests and the build pass; checked in the browser from 375 to 1920 px wide on a throwaway SQLite database.
+
 ## 2026-12-23: Treks and packages on one page
 
 - `/packages` ("Treks & packages") lists the packages plus the mapped routes no package describes; `/treks` redirects there. Day hikes have their own tab. One navigation link replaces two.

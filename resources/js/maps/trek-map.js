@@ -69,10 +69,12 @@ export function initializeTrekMap(L, manager) {
             const marker = stopMarkers.get(stage.to_stop);
             if (!line && marker) map.setView(marker.getLatLng(), 13);
             marker?.openPopup();
+            manager.element?.scrollIntoView?.({ block: 'nearest' });
         }, { signal: owner.signal });
     });
 
-    const fit = () => { const bounds = layer.getBounds(); if (bounds.isValid()) map.fitBounds(bounds, { padding: [25, 25], maxZoom: 14 }); };
+    // A map in a closed tab has no size to fit into yet; the tab fits it when it opens.
+    const fit = () => { if (map.getSize?.().x < 60) return; const bounds = layer.getBounds(); if (bounds.isValid()) map.fitBounds(bounds, { padding: [25, 25], maxZoom: 14 }); };
     manager.fit = fit;
     fit();
     manager.notify(trek.routes ? 'Click a route to open it.' : 'Solid lines follow mapped paths; dashed lines are straight-line estimates.');

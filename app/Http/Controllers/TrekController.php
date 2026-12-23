@@ -37,6 +37,7 @@ class TrekController extends Controller
 
         return view('treks.show', [
             'route' => $trek,
+            'photos' => $catalog->photos($trek),
             'days' => $trek->stages->groupBy('day_number'),
             'reference' => VisitorType::current() === 'foreigner' ? $catalog->reference($trek) : null,
             'mapConfig' => ['tiles' => config('geographic.tiles'), 'trek' => self::stageMap($trek)],

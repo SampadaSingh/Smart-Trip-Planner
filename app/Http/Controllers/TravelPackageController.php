@@ -170,6 +170,12 @@ class TravelPackageController extends Controller
 
         return view('packages.show', [
             'package' => $package,
+            'photos' => $package->images->sortBy(fn ($image) => [$image->day_number !== null, $image->source_order])->map(fn ($image) => [
+                'src' => $image->image_url, 'thumb' => $image->thumbnail_url ?? $image->image_url,
+                'alt' => $image->alt_text ?? $image->caption ?? $package->name, 'caption' => $image->caption,
+                'credit' => $image->creator || $image->license ? ($image->creator ?? 'creator not stated') : null,
+                'creditUrl' => null, 'license' => $image->license, 'licenseUrl' => $image->license_url,
+            ])->values()->all(),
             'route' => $route,
             'routeDays' => $route?->stages->groupBy('day_number'),
             'mapConfig' => $route ? ['tiles' => config('geographic.tiles'), 'trek' => TrekController::stageMap($route)] : null,
@@ -178,9 +184,7 @@ class TravelPackageController extends Controller
             'price' => $this->price($package, $visitor, $currency),
             'traveler' => $traveler,
             'saved' => $traveler && $this->recommendations->activity($traveler)->get($package->id)?->saved_at !== null,
-            'gallery' => $package->images->whereNull('day_number')->values()->whenEmpty(fn () => $package->images->take(1)),
             'dayImages' => $package->images->whereNotNull('day_number')->groupBy('day_number'),
-            'missing' => $package->missingFields(),
         ]);
     }
 }

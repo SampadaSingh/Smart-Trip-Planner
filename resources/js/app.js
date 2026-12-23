@@ -9,6 +9,7 @@ import { initializeWorkspaceCalendar } from './workspace-calendar.js';
 import { initializeWorkspaceForms } from './workspace-forms.js';
 import { initializeExpenses } from './expenses.js';
 import { initializeTripMenus } from './trip-menu.js';
+import { initializeDetailPage } from './detail-page.js';
 import { initializeConfirmForms } from './admin-confirm.js';
 import { initializeAdminModals, initializeAdminShell } from './admin-modal.js';
 
@@ -19,6 +20,7 @@ initializeWorkspaceForms();
 initializeExpenses();
 initializeConfirmForms();
 initializeTripMenus();
+initializeDetailPage();
 if (document.body.classList.contains('admin-page')) {
     initializeAdminModals();
     initializeAdminShell();
