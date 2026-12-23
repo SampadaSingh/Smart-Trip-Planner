@@ -2,6 +2,13 @@
 
 Last updated: **2026-12-23 (Asia/Kathmandu)**.
 
+## 2026-12-23: Site header and navigation on Explore
+
+- Explore now has the same header and navigation as the other pages: the traveler header when signed in (shared as `components/workspace-header.blade.php`), the public one for guests and admins. The icon rail and separate top bar are gone.
+- The place list and map fill the screen below the header. "Full map" is a tab next to Explore and Saved choices on every screen size. On phones the menu opens over the page.
+- Fixed on phones: "Show on map" and "Full map" opened a map that was off centre and partly grey, because it was drawn while hidden.
+- PHP tests pass except the earlier transport one; 49 JavaScript tests and the build pass.
+
 ## 2026-12-23: Redesigned trek and package detail pages
 
 - Three columns on wide screens: price and key facts, photos with tabs below (Overview, Map, Inclusions, Details), and an itinerary that scrolls on its own. Two columns on tablets, one on phones. At 1366x768 the Everest Base Camp page went from 6.2 screens to 1.4.

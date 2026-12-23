@@ -139,12 +139,12 @@ export function initializeDiscovery(root, manager) {
     function select(place, reveal = true, focus = false) {
         place = displayPlace(place);
         selected = place;
+        if (root.hasAttribute?.('data-planner-workspace') && focus) { root.dispatchEvent(new CustomEvent('planner:show-map')); manager.reveal?.(); }
         manager.markers.select(placeKey(place), reveal);
         for (const card of list.querySelectorAll('[data-place-card]')) card.classList.toggle('is-selected', card.dataset.placeCard === placeKey(place));
         details.replaceChildren(textElement('p', place.category || 'Place', 'eyebrow'), textElement('h2', place.name));
         details.hidden = false;
         details.classList?.add?.('has-selection');
-        if (root.hasAttribute?.('data-planner-workspace') && focus) root.dispatchEvent(new CustomEvent('planner:show-map'));
         details.append(textElement('p', [place.destination, place.address].filter(Boolean).join(' · ')));
         if (place.image_url) {
             const image = document.createElement('img'); image.src = place.image_url; image.alt = place.name; image.loading = 'lazy'; image.className = 'planner-detail-photo'; details.append(image);

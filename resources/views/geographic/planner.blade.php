@@ -20,27 +20,14 @@
             'days' => $itineraryDays->map(fn ($day) => ['date' => $day->itinerary_date, 'number' => $day->day_number])->all()] : null,
     ];
 @endphp
-<div class="planner-shell planner-discovery-first" data-discovery data-planner-workspace data-view="{{ request('view') === 'route' || request()->has('profile') ? 'route' : 'explore' }}">
-    <nav class="planner-rail" aria-label="Workspace navigation">
-        <a class="planner-logo" href="{{ route('landing') }}" aria-label="Smart Trip Planner home" title="Home"><x-planner-icon name="mountain" /></a>
-        <div class="planner-rail-links">
-            <button type="button" data-planner-view="explore" class="planner-rail-link" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'false' : 'true' }}" aria-label="Explore places" title="Explore places"><x-planner-icon name="search" /></button>
-            <button type="button" data-planner-view="route" class="planner-rail-link" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'true' : 'false' }}" aria-label="Places — saved choices" title="Places — saved choices"><x-planner-icon name="pin" /></button>
-            <button type="button" data-planner-view="map" class="planner-rail-link" aria-pressed="false" aria-label="Full map" title="Full map"><x-planner-icon name="map" /></button>
-        </div>
-        <a class="planner-avatar" href="{{ $canRoute ? route('dashboard') : route('login') }}" aria-label="{{ $canRoute ? 'Your account' : 'Sign in' }}" title="{{ $canRoute ? auth()->user()->name : 'Sign in' }}">{{ $canRoute ? mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) : 'S' }}</a>
-    </nav>
-    <header class="planner-topbar">
-        <div class="planner-breadcrumb"><a href="{{ route('landing') }}">Smart Trip</a><span aria-hidden="true">/</span><strong>Explore Nepal</strong></div>
-        <div class="planner-top-actions"><span class="planner-live-label"><span></span>Your next adventure starts here</span><a class="planner-account-button" href="{{ $canRoute ? route('dashboard') : route('login') }}">{{ $canRoute ? 'My workspace' : 'Sign in to plan' }}<x-planner-icon name="arrow" /></a></div>
-    </header>
+<div class="planner-shell" data-discovery data-planner-workspace data-view="{{ request('view') === 'route' || request()->has('profile') ? 'route' : 'explore' }}">
     <nav class="planner-view-switch" aria-label="Workspace panels">
         <button type="button" data-planner-view="explore" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'false' : 'true' }}">Explore</button>
         <button type="button" data-planner-view="route" aria-pressed="{{ request('view') === 'route' || request()->has('profile') ? 'true' : 'false' }}">Saved choices <span data-route-count>0</span></button>
         <button type="button" class="planner-map-tab" data-planner-view="map" aria-pressed="false">Full map</button>
     </nav>
     <main class="planner-discovery" id="main-content" tabindex="-1">
-        <div class="planner-discovery-heading"><h1>Explore places</h1><p>Find a stop, then view it on the map or add it to your trip.</p></div>
+        <div class="planner-discovery-heading"><h1>Explore places</h1></div>
         @if($traveler)<form method="GET" action="{{ route('geographic.explore') }}" class="planner-trip-context"><input type="hidden" name="catalog" value="{{ $sourceCatalog ? 'sources' : 'attractions' }}"><div class="form-field"><label for="trip-selector">Planning for</label><select id="trip-selector" name="trip_id"><option value="">Preview only (unsaved)</option>@foreach($draftTrips as $draft)<option value="{{ $draft->id }}" @selected($selectedTrip?->id===$draft->id)>{{ $draft->title }}</option>@endforeach</select></div><div class="planner-trip-actions"><button class="button button-outline button-small" type="submit">Use trip</button><a class="text-link" href="{{ route('traveler.trips.create') }}">New trip</a></div>@if($selectedTrip)<p class="planner-trip-summary"><strong>{{ $selectedTrip->title }}</strong><span>{{ $selectedTrip->start_date?->format('M j') }} – {{ $selectedTrip->end_date?->format('M j, Y') }}</span><a class="text-link" href="{{ route('traveler.trips.show',$selectedTrip) }}">Back to trip overview</a>@if($editableItinerary)<a class="text-link" href="{{ route('traveler.itineraries.show', [$selectedTrip, $editableItinerary->id]) }}">Open itinerary</a>@endif</p>@endif</form>@else<a class="planner-trip-prompt" href="{{ route('login') }}">Sign in to save your choices <span aria-hidden="true">→</span></a>@endif
         <form method="GET" action="{{ route('geographic.explore') }}" data-place-search class="planner-search-form">
             @if($selectedTrip)<input type="hidden" name="trip_id" value="{{ $selectedTrip->id }}">@endif
