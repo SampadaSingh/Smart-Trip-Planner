@@ -31,7 +31,7 @@ The 2026-12-04 transport/scheduling slice passed 41 focused PHP tests / 589 asse
 | FR-023 | Actual expenses | `ExpenseController`, expense workspace | Implemented core; feature tests exist | 9 |
 | FR-024 | Calendar | `ItineraryController::calendar`, `itinerary-calendar` view | Implemented; feature test | 9 |
 | FR-025 | Persistence | Trip/version tables, revisioned services | Partial; reload/ownership tests, full journey pending | 8, 9 |
-| FR-026 | Duplicate trip | No traveler route found | Not wanted (owner, 2026-12-23) | — |
+| FR-026 | Duplicate trip | `TripDraftService::duplicate`, My Trips actions menu | Implemented; copies settings and places into a draft; feature tested | — |
 | FR-027 | Print/export | `ItineraryController::print` | Implemented through browser print to PDF; no server-made PDF | 9 |
 | FR-028 | Admin place management | Geographic admin/governance controllers | Partial; CRUD/review tested, live catalog sparse | 9 |
 | FR-029 | Import | OSM/Wikidata import services/jobs | Partial; isolated tests, live completeness unverified | 9 |

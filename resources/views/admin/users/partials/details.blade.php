@@ -28,7 +28,7 @@
             @foreach ($trips as $trip)
                 <li>
                     <span><strong>{{ $trip->title }}</strong><small>{{ $trip->start_date?->format('M j, Y') ?? 'No dates' }}</small></span>
-                    @include('admin.partials.trip-status', ['status' => $trip->status])
+                    @include('admin.partials.trip-status', ['trip' => $trip])
                 </li>
             @endforeach
         </ul>

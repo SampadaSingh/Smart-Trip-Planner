@@ -37,16 +37,18 @@
             <a class="text-link" href="{{ route('traveler.trips.index') }}">My trips</a>
             <h1>{{ $trip->title }}</h1>
             <p>{{ $trip->start_date->format('M j') }} – {{ $trip->end_date->format('M j, Y') }} · {{ $destinations->pluck('name')->join(' → ') ?: 'Choose a destination' }}</p>
+            @if($trip->description)<p class="trip-plan-description">{{ $trip->description }}</p>@endif
         </div>
         <div class="trip-overview-actions">
-            <a class="button button-outline button-small" href="{{ route('traveler.expenses.show', $trip) }}">Expenses &amp; budget</a>
+            @can('expenses', $trip)<a class="button button-outline button-small" href="{{ route('traveler.expenses.show', $trip) }}">Expenses &amp; budget</a>@endcan
             @can('update', $trip)
                 <a class="button button-outline button-small" href="{{ route('traveler.trips.edit', $trip) }}">Edit trip</a>
                 <a class="button {{ $activeItinerary ? 'button-outline' : 'button-primary' }} button-small" href="{{ $exploreUrl }}">Explore places</a>
             @endcan
             @if($activeItinerary)
-                <a class="button button-primary button-small" href="{{ route('traveler.itineraries.show', [$trip, $activeItinerary->id]) }}">Open active itinerary</a>
+                <a class="button button-primary button-small" href="{{ route('traveler.itineraries.show', [$trip, $activeItinerary->id]) }}">{{ $trip->state() === 'completed' ? 'Review itinerary' : 'Open active itinerary' }}</a>
             @endif
+            @include('traveler.trips.actions', ['trip' => $trip, 'activeItineraryId' => $activeItinerary?->id, 'onTripPage' => true])
         </div>
     </header>
 
@@ -69,7 +71,7 @@
 
         <div class="itinerary-sidebar trip-plan-content">
             <section id="trip-overview" class="trip-plan-overview">
-                <p class="trip-plan-status">{{ $trip->trashed() ? 'Archived draft' : ucfirst($trip->status) }}</p>
+                <p class="trip-plan-status">{{ ucfirst($trip->state()) }}</p>
                 <h2>{{ $trip->start_date->format('M j, Y') }} – {{ $trip->end_date->format('M j, Y') }}</h2>
                 <p>{{ $trip->traveler_count }} {{ Str::plural('traveler', $trip->traveler_count) }} · {{ $trip->timezone }}</p>
                 <div id="trip-budget" class="trip-plan-budget">
@@ -178,26 +180,6 @@
                     <p class="field-hint mt-2">{{ $day->date }} · {{ $day->is_rest_day ? 'Rest day' : substr($day->starts_at, 0, 5).' – '.substr($day->ends_at, 0, 5) }}</p>
                 @endforeach
             </section>
-
-            @can('delete', $trip)
-                <details class="trip-plan-section">
-                    <summary>Archive this draft</summary>
-                    <p class="field-hint mt-2">You can restore it from My trips with its settings and stops.</p>
-                    <form method="POST" action="{{ route('traveler.trips.destroy', $trip) }}" class="mt-3">
-                        @csrf
-                        @method('DELETE')
-                        <input type="hidden" name="input_revision" value="{{ $trip->input_revision }}">
-                        <button type="submit" class="button button-outline button-small">Archive draft</button>
-                    </form>
-                </details>
-            @endcan
-            @can('restore', $trip)
-                <form method="POST" action="{{ route('traveler.trips.restore', $trip) }}" class="trip-plan-section">
-                    @csrf
-                    <input type="hidden" name="input_revision" value="{{ $trip->input_revision }}">
-                    <button class="button button-primary button-small" type="submit">Restore draft</button>
-                </form>
-            @endcan
         </div>
 
         <div class="itinerary-map">
@@ -206,4 +188,6 @@
             <p class="field-hint itinerary-map-note">No route lines are drawn for saved choices. Stops without coordinates stay in the list only.</p>
         </div>
     </div>
+
+    @include('traveler.trips.confirm-dialog')
 @endsection

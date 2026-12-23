@@ -43,7 +43,7 @@ class UserController extends Controller
 
         return $this->modalView($request, 'admin.users.partials.details', [
             'user' => $record,
-            'trips' => $record->trips()->latest('id')->limit(5)->get(['id', 'user_id', 'title', 'trip_type', 'status', 'start_date', 'end_date']),
+            'trips' => $record->trips()->latest('id')->limit(5)->get(['id', 'user_id', 'title', 'trip_type', 'status', 'start_date', 'end_date', 'timezone', 'archived_at']),
             'savedPlaces' => $record->savedPlaces()->count(),
         ], $record->name, 'admin.users.index');
     }

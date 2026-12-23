@@ -2,6 +2,17 @@
 
 Last updated: **2026-12-23 (Asia/Kathmandu)**.
 
+## 2026-12-23: Trip lifecycle and the new My Trips page
+
+- Why every trip said "Draft": nothing ever set another status. Why "Archive" was odd: it soft deleted, and completed trips had no state at all.
+- One service (`app/Services/TripLifecycle.php`) now decides Draft, Upcoming, Current, Completed, Archived or Deleted. Upcoming, Current and automatic completion are read from the dates in the trip's timezone (both dates included), so no scheduled job is needed. Only draft, planned, manually completed, `archived_at` and `deleted_at` are stored.
+- My Trips has Upcoming, Current and History tabs, with Drafts and Archived as secondary links, a cover photo from the catalog and one actions menu per trip. Delete and Mark completed ask for confirmation. Delete is a soft delete.
+- Creating a trip makes it Upcoming (or Current). "Save as draft" or a trip with no destination stays a draft. A trip that is not a draft cannot be saved with an end date in the past. The create form now takes a name, a description and several destinations in order.
+- Duplicate is back (FR-026), as part of this request: the copy is a draft. Itineraries, expenses and companions stay with the original; rest days and visit dates are copied only from an upcoming trip.
+- Migration `2026_12_23_000003_add_trip_lifecycle` applied to local MySQL: old archived trips moved from `deleted_at` to `archived_at`, and drafts with a destination became planned (12 trips: 9 upcoming, 1 current, 2 completed). A copy of the trips table from before is in `storage/app/backups/`.
+- Verification: PHP tests pass except the earlier PlanningReferenceManagementTest transport one; 49 JavaScript tests and the build pass; checked in the browser at desktop and phone widths on a throwaway SQLite database.
+- Still missing: re-planning a current trip does not lock visits already done (FR-018). A trip completed by mistake cannot be reopened (duplicate it instead).
+
 ## 2026-12-23: Trip calendar (FR-024)
 
 - A "Calendar" button on an itinerary opens a week grid of the trip days with each visit coloured by status. Picking a day lists its planned times, actual times and status. Read-only; editing stays on the itinerary screen. On phones the grid shows coloured bars and the day list shows the names.

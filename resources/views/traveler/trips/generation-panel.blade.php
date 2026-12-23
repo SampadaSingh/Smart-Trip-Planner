@@ -2,6 +2,14 @@
     <h2>Itinerary</h2>
     @if(! $itineraryStorageReady)
         <p class="field-hint mt-2">Itinerary storage is unavailable in this environment.</p>
+    @elseif(auth()->user()->cannot('update', $trip))
+    <div class="mt-4 flex flex-wrap items-center gap-4">
+        @if($activeItinerary)
+            <a class="text-link" href="{{ route('traveler.itineraries.show', [$trip, $activeItinerary->id]) }}">Open active itinerary · Version {{ $activeItinerary->version_number }}</a>
+        @else
+            <p class="field-hint">No itinerary was activated for this trip.</p>
+        @endif
+    </div>
     @else
     <p class="field-hint mt-2">We find reviewed attractions in your destinations and plan from your interests, budget, transport, pace and daily hours. Attraction choices are optional refinements. The estimate covers reviewed admissions and dated transport price estimates. A proposal becomes your active itinerary when you activate it.</p>
     @if($setupIssues)

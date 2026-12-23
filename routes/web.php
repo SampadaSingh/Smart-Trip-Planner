@@ -67,13 +67,13 @@ Route::middleware(['auth', 'auth.session', 'role:traveler'])
         Route::post('/trips/{trip}/itinerary-runs', [ItineraryController::class, 'store'])
             ->middleware('throttle:12,1')->name('itineraries.store');
         Route::get('/trips/{trip}/itinerary-runs/{run}', [ItineraryController::class, 'run'])
-            ->whereNumber('run')->withTrashed()->name('itineraries.run');
+            ->whereNumber('run')->name('itineraries.run');
         Route::get('/trips/{trip}/itineraries/{version}', [ItineraryController::class, 'show'])
-            ->whereNumber('version')->withTrashed()->name('itineraries.show');
+            ->whereNumber('version')->name('itineraries.show');
         Route::get('/trips/{trip}/itineraries/{version}/print', [ItineraryController::class, 'print'])
-            ->whereNumber('version')->withTrashed()->name('itineraries.print');
+            ->whereNumber('version')->name('itineraries.print');
         Route::get('/trips/{trip}/itineraries/{version}/calendar', [ItineraryController::class, 'calendar'])
-            ->whereNumber('version')->withTrashed()->name('itineraries.calendar');
+            ->whereNumber('version')->name('itineraries.calendar');
         Route::post('/trips/{trip}/itineraries/{version}/activate', [ItineraryController::class, 'activate'])
             ->whereNumber('version')->name('itineraries.activate');
         Route::post('/trips/{trip}/itineraries/{version}/edit', [ItineraryController::class, 'edit'])
@@ -83,8 +83,11 @@ Route::middleware(['auth', 'auth.session', 'role:traveler'])
         Route::post('/trips/{trip}/itineraries/{version}/stops/{stop}/progress', [ItineraryController::class, 'progress'])
             ->whereNumber(['version', 'stop'])->name('itineraries.progress');
         Route::put('/trips/{trip}/stops', [TripController::class, 'stops'])->name('trips.stops');
-        Route::post('/trips/{trip}/restore', [TripController::class, 'restore'])->withTrashed()->name('trips.restore');
-        Route::resource('trips', TripController::class)->withTrashed(['show']);
+        foreach (['archive', 'restore', 'complete'] as $action) {
+            Route::post("/trips/{trip}/$action", [TripController::class, $action])->name("trips.$action");
+        }
+        Route::post('/trips/{trip}/duplicate', [TripController::class, 'duplicate'])->middleware('throttle:12,1')->name('trips.duplicate');
+        Route::resource('trips', TripController::class);
         Route::get('/dashboard', TravelerDashboardController::class)->name('dashboard');
         Route::post('/recommendations/plan', [RecommendationController::class, 'plan'])->middleware('throttle:12,1')->name('recommendations.plan');
         Route::get('/profile', [TravelerProfileController::class, 'edit'])->name('profile');

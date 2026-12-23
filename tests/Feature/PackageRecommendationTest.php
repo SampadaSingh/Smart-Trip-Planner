@@ -212,7 +212,7 @@ class PackageRecommendationTest extends TestCase
 
     private function trip(User $user, Destination $destination, $start, int $days, array $attributes = []): Trip
     {
-        $trip = $user->trips()->create($attributes + ['title' => 'Fixture trip', 'destination_id' => $destination->id, 'trip_type' => 'city', 'traveler_count' => 1,
+        $trip = $user->trips()->create($attributes + ['status' => 'planned', 'title' => 'Fixture trip', 'destination_id' => $destination->id, 'trip_type' => 'city', 'traveler_count' => 1,
             'start_date' => $start->toDateString(), 'end_date' => $start->copy()->addDays($days - 1)->toDateString()]);
         $trip->destinations()->attach($destination->id, ['sequence' => 1]);
 

@@ -14,6 +14,7 @@ class NepaliTripCostTest extends TestCase
 
     public function test_admission_is_the_travellers_ticket_times_the_group_size(): void
     {
+        $this->travelTo('2026-12-01');
         $catalog = ItineraryFixture::catalog();
         $traveler = ItineraryFixture::traveler();
         $place = $catalog['places'][0];

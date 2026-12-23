@@ -18,6 +18,13 @@ class TripDraftWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // The fixed December dates below are still ahead.
+        $this->travelTo('2026-12-01 12:00:00');
+    }
+
     private function payload(array $overrides = []): array
     {
         return array_replace([
@@ -335,7 +342,8 @@ class TripDraftWorkflowTest extends TestCase
         $this->choices($trip, [], 1)->assertConflict();
         $this->deleteJson(route('traveler.trips.destroy', $trip), ['input_revision' => 1])->assertConflict();
         $this->assertSame('Current title', $trip->fresh()->title);
-        $this->delete(route('traveler.trips.destroy', $trip), ['input_revision' => 2])->assertRedirect();
+        $trip->forceFill(['status' => 'planned'])->save();
+        $this->post(route('traveler.trips.archive', $trip), ['input_revision' => 2])->assertRedirect();
         $this->postJson(route('traveler.trips.restore', $trip), ['input_revision' => 2])->assertConflict();
     }
 
@@ -345,15 +353,17 @@ class TripDraftWorkflowTest extends TestCase
         $owner = User::factory()->create();
         $trip = $this->draft($owner);
         $this->choices($trip, [['attraction_id' => $a->id, 'preference_type' => 'preferred', 'is_selected' => true]])->assertOk();
-        $this->delete(route('traveler.trips.destroy', $trip), ['input_revision' => 2])->assertRedirect(route('traveler.trips.index'));
-        $this->assertSoftDeleted($trip);
+        $trip->forceFill(['status' => 'planned'])->save();
+        $this->post(route('traveler.trips.archive', $trip), ['input_revision' => 2])->assertRedirect(route('traveler.trips.index', ['tab' => 'archived']));
+        $this->assertNotSoftDeleted($trip);
+        $this->assertNotNull($trip->fresh()->archived_at);
         $this->assertDatabaseHas('trip_attraction_preferences', ['trip_id' => $trip->id, 'attraction_id' => $a->id]);
-        $this->get(route('traveler.trips.show', $trip))->assertOk()->assertSee('Restore draft');
-        $this->get(route('geographic.explore', ['trip_id' => $trip->id]))->assertNotFound();
-        $this->get(route('traveler.trips.edit', $trip))->assertNotFound();
+        $this->get(route('traveler.trips.show', $trip))->assertOk()->assertSee('Restore');
+        $this->get(route('geographic.explore', ['trip_id' => $trip->id]))->assertForbidden();
+        $this->get(route('traveler.trips.edit', $trip))->assertForbidden();
         $this->actingAs(User::factory()->create())->post(route('traveler.trips.restore', $trip), ['input_revision' => 3])->assertForbidden();
         $this->actingAs($owner)->post(route('traveler.trips.restore', $trip), ['input_revision' => 3])->assertRedirect(route('traveler.trips.show', $trip));
-        $this->assertFalse($trip->fresh()->trashed());
+        $this->assertNull($trip->fresh()->archived_at);
         $this->assertSame(4, $trip->fresh()->input_revision);
     }
 
@@ -361,10 +371,10 @@ class TripDraftWorkflowTest extends TestCase
     {
         $this->get(route('traveler.trips.index'))->assertRedirect(route('login'));
         $trip = $this->draft(User::factory()->create());
-        $trip->update(['status' => 'planned']);
+        $trip->update(['status' => 'completed']);
         $this->get(route('traveler.trips.show', $trip))->assertOk();
         $this->put(route('traveler.trips.update', $trip), $this->payload(['input_revision' => 1]))->assertForbidden();
-        $this->delete(route('traveler.trips.destroy', $trip), ['input_revision' => 1])->assertForbidden();
+        $this->post(route('traveler.trips.archive', $trip), ['input_revision' => 1])->assertForbidden();
         $admin = User::factory()->create();
         $admin->forceFill(['role' => 'admin'])->save();
         $this->actingAs($admin)->get(route('traveler.trips.index'))->assertForbidden();

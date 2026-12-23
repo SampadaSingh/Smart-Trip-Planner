@@ -16,16 +16,31 @@ class TripDraftRequest extends FormRequest
         return $this->route('trip') ? $this->user()->can('update', $this->route('trip')) : $this->user()->can('create', Trip::class);
     }
 
+    /** "Save as draft" keeps unfinished planning, so only what a trip row cannot do without is required. */
+    private function savingDraft(): bool
+    {
+        return $this->boolean('save_draft');
+    }
+
+    private function guided(): bool
+    {
+        return $this->boolean('guided_create') && ! $this->route('trip');
+    }
+
     protected function prepareForValidation(): void
     {
+        if ($this->savingDraft() && is_array($this->input('destination_ids'))) {
+            $this->merge(['destination_ids' => array_values(array_filter($this->input('destination_ids'), fn ($id) => $id !== '' && $id !== null))]);
+        }
         if ($this->boolean('guided_create') && ! $this->route('trip')) {
             $ids = $this->input('destination_ids');
-            $destinationId = is_array($ids) && count($ids) === 1 && isset($ids[0]) && is_scalar($ids[0])
+            $destinationId = is_array($ids) && isset($ids[0]) && is_scalar($ids[0])
                 && preg_match('/^[1-9][0-9]*$/D', (string) $ids[0]) ? (int) $ids[0] : null;
             $destination = $destinationId ? Destination::find($destinationId) : null;
             $restDays = $this->boolean('rest_days_enabled') ? $this->input('rest_days') : [];
             $this->merge([
-                'title' => $destination ? $destination->name.' trip' : '',
+                'title' => filled($this->input('title')) ? $this->input('title')
+                    : ($destination ? $destination->name.' trip' : ($this->savingDraft() ? 'Untitled trip' : '')),
                 'trip_type' => 'city', 'timezone' => 'Asia/Kathmandu', 'budget_currency' => 'NPR',
                 'budget_flexibility' => 'flexible', 'travel_pace' => 'balanced',
                 'indoor_outdoor_preference' => 'mixed',
@@ -55,13 +70,15 @@ class TripDraftRequest extends FormRequest
 
     public function rules(): array
     {
-        $guided = $this->boolean('guided_create') && ! $this->route('trip');
+        $guided = $this->guided() && ! $this->savingDraft();
         $guidedCodes = ['public-bus', 'kathmandu-day-taxi', 'private-car', 'motorcycle-scooter', 'bicycle', 'walking'];
         $rules = [
             'user_id' => ['prohibited'], 'status' => ['prohibited'], 'trip_id' => ['prohibited'],
             'input_revision' => $this->route('trip') ? ['required', 'integer', 'min:1'] : ['prohibited'],
             'guided_create' => $this->route('trip') ? ['prohibited'] : ['sometimes', 'boolean'],
             'title' => ['required', 'string', 'max:180'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'save_draft' => ['sometimes', 'boolean'],
             'trip_type' => ['required', Rule::in(['city', 'intercity', 'hiking', 'trekking'])],
             'trekking_route_id' => [Rule::requiredIf(in_array($this->input('trip_type'), ['hiking', 'trekking'], true)), 'nullable', 'integer',
                 Rule::exists('trekking_routes', 'id')->where('is_active', true)],
@@ -79,7 +96,7 @@ class TripDraftRequest extends FormRequest
             'route_type' => ['required', Rule::in(['open', 'return_to_start'])],
             'daily_start_time' => ['required', 'date_format:H:i'],
             'daily_end_time' => ['required', 'date_format:H:i', 'after:daily_start_time'],
-            'destination_ids' => [$guided ? 'required' : 'sometimes', 'array', $guided ? 'size:1' : 'max:20'],
+            'destination_ids' => [$guided ? 'required' : 'sometimes', 'array', 'max:20'],
             'destination_ids.*' => ['required', 'integer', 'distinct', Rule::exists('destinations', 'id')->where('is_active', true)],
             'transport_mode_ids' => [$guided ? 'required' : 'sometimes', 'array', $guided ? 'min:1' : 'max:20', 'max:20'],
             'transport_mode_ids.*' => ['required', 'integer', 'distinct', Rule::exists('transport_modes', 'id')->where(fn ($q) => $q->where('is_active', true)
@@ -118,11 +135,23 @@ class TripDraftRequest extends FormRequest
     public function after(): array
     {
         return [function (Validator $validator) {
+            // Only a draft may sit in the past; anything else would drop straight into History.
+            if (! $this->savingDraft() && ! $validator->errors()->hasAny(['start_date', 'end_date', 'timezone'])
+                && $this->input('end_date') < now($this->input('timezone'))->toDateString()) {
+                $validator->errors()->add('end_date', 'These dates have passed. Choose an end date of today or later, or save it as a draft.');
+            }
             if (! $validator->errors()->hasAny(['start_date', 'end_date'])
                 && Carbon::parse($this->input('start_date'))->diffInDays(Carbon::parse($this->input('end_date'))) > 89) {
                 $validator->errors()->add('end_date', 'A trip draft supports at most 90 days.');
             }
-            if ($this->boolean('guided_create') && ! $this->route('trip')) {
+            if ($this->guided() && ! $this->savingDraft()) {
+                if (! $validator->errors()->hasAny(['start_date', 'end_date', 'destination_ids', 'rest_days'])) {
+                    $planningDays = Carbon::parse($this->input('start_date'))->diffInDays(Carbon::parse($this->input('end_date'))) + 1
+                        - count(is_array($this->input('days')) ? $this->input('days') : []);
+                    if (count((array) $this->input('destination_ids')) > max(1, $planningDays)) {
+                        $validator->errors()->add('destination_ids', 'Allow at least one sightseeing day for each destination.');
+                    }
+                }
                 $selectedModes = array_filter((array) $this->input('transport_mode_ids', []), 'is_scalar');
                 if (! in_array((string) $this->input('primary_transport_mode_id'), array_map('strval', $selectedModes), true)) {
                     $validator->errors()->add('primary_transport_mode_id', 'Choose a planning mode from your selected transport modes.');

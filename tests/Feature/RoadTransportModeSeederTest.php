@@ -58,6 +58,7 @@ class RoadTransportModeSeederTest extends TestCase
 
     public function test_a_new_road_mode_can_be_saved_on_a_trip_draft(): void
     {
+        $this->travelTo('2026-12-01');
         $this->seed(RoadTransportModeSeeder::class);
         $bus = TransportMode::where('mode_code', 'kathmandu-day-taxi')->firstOrFail();
         $user = User::factory()->create();

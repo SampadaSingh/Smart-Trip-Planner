@@ -8,6 +8,7 @@ use App\Models\GenerationRun;
 use App\Models\Trip;
 use App\Models\User;
 use App\Services\Geographic\GeographicException;
+use App\Services\TripLifecycle;
 use App\Services\VisitProgress;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -409,7 +410,7 @@ final class ItineraryGenerationRuns
 
     private function current(?Trip $trip, GenerationRun $run): bool
     {
-        return $trip !== null && ! $trip->trashed() && $trip->status === 'draft'
+        return $trip !== null && in_array($trip->state(), TripLifecycle::EDITABLE, true)
             && (int) $trip->user_id === (int) $run->requested_by_user_id && $trip->input_revision === $run->input_revision;
     }
 

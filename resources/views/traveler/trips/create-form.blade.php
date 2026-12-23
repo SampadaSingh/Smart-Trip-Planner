@@ -1,5 +1,5 @@
 @php
-    $selectedDestination = old('destination_ids.0', $prefill['destination_id'] ?? null);
+    $selectedDestinations = array_values((array) old('destination_ids', [$prefill['destination_id'] ?? null])) ?: [null];
     $selectedTagIds = old('interest_tag_ids', array_keys($selectedInterests));
     $selectedModeIds = array_map('strval', old('transport_mode_ids', $selectedModes));
     $transportLabels = ['public-bus' => 'Bus', 'kathmandu-day-taxi' => 'Taxi', 'private-car' => 'Private car', 'motorcycle-scooter' => 'Bike / scooter', 'bicycle' => 'Bicycle', 'walking' => 'Walking'];
@@ -29,14 +29,16 @@
 
             <section data-trip-step="0" aria-labelledby="step-places-title" class="space-y-7">
                 <div><p class="text-xs font-semibold uppercase tracking-widest text-sky">Step 01 / 03</p><h2 id="step-places-title" class="mt-1 text-2xl font-semibold text-brand-deep">Where are you going?</h2><p class="mt-2 text-sm text-muted">Search a destination and choose real locations for the route. Coordinates stay behind the scenes.</p></div>
-                <div class="form-field">
-                    <label for="destination_search">Destination <span class="text-error" aria-label="required">*</span></label>
-                    <x-destination-picker id="destination_search" name="destination_ids[]" :value="$selectedDestination" required data-destination-search
-                        describedby="destination-help" :invalid="$errors->has('destination_ids')"
-                        placeholder="Search Kathmandu, Pokhara, Ghandruk…" />
-                    <p id="destination-help" class="text-xs text-muted">Choose a destination from the search suggestions.</p>
-                    @error('destination_ids')<p class="text-sm text-error">{{ $message }}</p>@enderror
-                </div>
+                <div class="form-field"><label for="title">Trip name</label><input id="title" name="title" type="text" maxlength="180" value="{{ old('title') }}" placeholder="Leave blank to use the destination">@error('title')<p class="text-sm text-error">{{ $message }}</p>@enderror</div>
+                <div class="form-field"><label for="description">Description (optional)</label><textarea id="description" name="description" rows="3" maxlength="2000">{{ old('description') }}</textarea>@error('description')<p class="text-sm text-error">{{ $message }}</p>@enderror</div>
+                <fieldset data-destination-search aria-describedby="destination-help">
+                    <legend class="text-sm font-medium text-ink">Destinations <span class="text-error" aria-label="required">*</span></legend>
+                    <p id="destination-help" class="mb-3 text-xs text-muted">Choose from the search suggestions. Add more places and use the arrows to set the order you visit them.</p>
+                    <div data-editor-list="destinations" class="space-y-3">@foreach($selectedDestinations as $id) @include('traveler.trips.destination-row', ['destinationId' => $id]) @endforeach</div>
+                    <template data-editor-template="destinations">@include('traveler.trips.destination-row', ['destinationId' => null])</template>
+                    <button class="button button-outline button-small mt-3" type="button" data-editor-add="destinations">Add destination</button>
+                    @error('destination_ids')<p class="mt-2 text-sm text-error">{{ $message }}</p>@enderror
+                </fieldset>
                 <div>@include('traveler.trips.location-field', ['prefix'=>'start', 'label'=>'Starting'])</div>
                 <div class="border-t border-line pt-6">
                     <div class="form-field"><label for="route_type">Ending location</label><select id="route_type" name="route_type"><option value="open" @selected(old('route_type', 'open') === 'open')>Finish at the last place or choose a different location</option><option value="return_to_start" @selected(old('route_type') === 'return_to_start')>Return to my starting location</option></select></div>
@@ -74,8 +76,8 @@
                 <div class="border-t border-line pt-6"><label class="flex cursor-pointer items-center gap-3 font-semibold text-brand-deep"><input type="checkbox" name="rest_days_enabled" value="1" data-rest-enabled @checked(old('rest_days_enabled') == '1')><span>Include rest days</span></label><p class="mt-1 text-sm text-muted">Rest dates have no regular sightseeing stops. Light activities are not currently scheduled.</p><div class="mt-4" data-rest-section @unless(old('rest_days_enabled')) hidden @endunless><p class="mb-3 text-sm font-medium">Choose dates within your trip:</p><div class="flex flex-wrap gap-2" data-rest-dates data-initial-rest="{{ json_encode(old('rest_days', [])) }}"></div><p class="mt-3 text-sm text-muted" data-rest-summary aria-live="polite"></p></div>@error('rest_days')<p class="mt-2 text-sm text-error">{{ $message }}</p>@enderror</div>
             </section>
 
-            <div class="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6"><button type="button" class="button button-outline" data-trip-back hidden>← Back</button><span class="hidden sm:block"></span><button type="button" class="button button-primary" data-trip-next hidden>Continue →</button><button type="submit" class="button button-primary" data-trip-submit>Create trip</button></div>
+            <div class="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6"><button type="button" class="button button-outline" data-trip-back hidden>← Back</button><span class="hidden sm:block"></span><button type="button" class="button button-primary" data-trip-next hidden>Continue →</button><button type="submit" class="button button-primary" data-trip-submit>Create trip</button><button type="submit" class="text-link" name="save_draft" value="1" formnovalidate>Save as draft</button></div>
         </div>
-        <aside class="min-w-0 lg:sticky lg:top-8 lg:self-start" aria-label="Trip summary"><div class="border-l-4 border-brand bg-sage p-5 sm:p-6"><p class="text-xs font-semibold uppercase tracking-widest text-brand">Your trip at a glance</p><p class="mt-4 text-lg font-semibold text-brand-deep" data-summary-destination>Choose a destination</p><dl class="mt-5 space-y-3 text-sm"><div class="flex justify-between gap-3 border-t border-line pt-3"><dt>Trip length</dt><dd class="font-semibold tabular-nums" data-summary-days>—</dd></div><div class="flex justify-between gap-3 border-t border-line pt-3"><dt>Rest days</dt><dd class="font-semibold tabular-nums" data-summary-rest>0</dd></div><div class="flex justify-between gap-3 border-t border-line pt-3"><dt>Budget</dt><dd class="font-semibold tabular-nums" data-summary-budget>—</dd></div></dl><p class="mt-6 text-xs leading-5 text-muted">Your trip will be saved first. You can review it, add places and start itinerary generation from the trip page.</p></div></aside>
+        <aside class="min-w-0 lg:sticky lg:top-8 lg:self-start" aria-label="Trip summary"><div class="border-l-4 border-brand bg-sage p-5 sm:p-6"><p class="text-xs font-semibold uppercase tracking-widest text-brand">Your trip at a glance</p><p class="mt-4 text-lg font-semibold text-brand-deep" data-summary-destination>Choose a destination</p><dl class="mt-5 space-y-3 text-sm"><div class="flex justify-between gap-3 border-t border-line pt-3"><dt>Trip length</dt><dd class="font-semibold tabular-nums" data-summary-days>—</dd></div><div class="flex justify-between gap-3 border-t border-line pt-3"><dt>Rest days</dt><dd class="font-semibold tabular-nums" data-summary-rest>0</dd></div><div class="flex justify-between gap-3 border-t border-line pt-3"><dt>Budget</dt><dd class="font-semibold tabular-nums" data-summary-budget>—</dd></div></dl><p class="mt-6 text-xs leading-5 text-muted">Your trip will be saved first. You can add places, see them on the map and generate the itinerary from the trip page. A draft only needs dates.</p></div></aside>
     </form>
 </div>

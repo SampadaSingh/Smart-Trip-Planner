@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Services\TripLifecycle;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -19,6 +21,7 @@ class Trip extends Model
         'destination_id', 'daily_start_time', 'daily_end_time', 'traveler_count',
         'budget_flexibility', 'travel_pace', 'traveler_type', 'primary_transport_mode_id',
         'title',
+        'description',
         'trip_type',
         'trekking_route_id',
         'start_date',
@@ -41,6 +44,7 @@ class Trip extends Model
         return [
             'start_date' => 'date',
             'end_date' => 'date',
+            'archived_at' => 'datetime',
             'budget_amount' => 'decimal:2',
             'input_revision' => 'integer',
             'start_latitude' => 'decimal:7',
@@ -48,6 +52,17 @@ class Trip extends Model
             'end_latitude' => 'decimal:7',
             'end_longitude' => 'decimal:7',
         ];
+    }
+
+    /** One of the TripLifecycle constants. */
+    public function state(): string
+    {
+        return app(TripLifecycle::class)->state($this);
+    }
+
+    public function scopeInState(Builder $query, string ...$states): Builder
+    {
+        return app(TripLifecycle::class)->filter($query, ...$states);
     }
 
     public function trekkingRoute(): BelongsTo

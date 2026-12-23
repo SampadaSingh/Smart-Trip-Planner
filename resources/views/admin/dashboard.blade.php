@@ -62,7 +62,7 @@
                                     <td>{{ $trip->user?->name ?? 'Unknown traveler' }}<small>{{ $trip->title }}</small></td>
                                     <td>{{ $trip->primaryDestination?->name ?? $trip->destinations->first()?->name ?? 'Not selected' }}</td>
                                     <td class="admin-nowrap">{{ $trip->start_date?->format('M j, Y') ?? 'No dates' }}</td>
-                                    <td>@include('admin.partials.trip-status', ['status' => $trip->status])</td>
+                                    <td>@include('admin.partials.trip-status', ['trip' => $trip])</td>
                                 </tr>
                             @endforeach
                         </tbody>

@@ -12,7 +12,9 @@ use App\Models\TrekkingRoute;
 use App\Models\Trip;
 use App\Services\Planning\ItineraryInput;
 use App\Services\Planning\TrekPlanner;
+use App\Services\TripCovers;
 use App\Services\TripDraftService;
+use App\Services\TripLifecycle;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -22,18 +24,28 @@ use Illuminate\Validation\Rule;
 
 class TripController extends Controller
 {
-    public function index(Request $request)
+    private const TABS = [
+        'upcoming' => TripLifecycle::UPCOMING, 'current' => TripLifecycle::CURRENT, 'history' => TripLifecycle::COMPLETED,
+        'drafts' => TripLifecycle::DRAFT, 'archived' => TripLifecycle::ARCHIVED,
+    ];
+
+    public function index(Request $request, TripCovers $covers)
     {
         Gate::authorize('viewAny', Trip::class);
 
-        $trips = $request->user()->trips()->withTrashed()->with(['destinations:id,name,province', 'trekkingRoute:id,name,slug,region,difficulty,max_altitude_m,route_type'])
-            ->latest('updated_at')->paginate(15);
-        // The itinerary each card opens: the active version, else the newest draft.
-        $versions = DB::table('itinerary_versions')->whereIn('trip_id', $trips->getCollection()->modelKeys())->whereIn('status', ['active', 'draft'])
-            ->orderByRaw("CASE status WHEN 'active' THEN 0 ELSE 1 END")->orderByDesc('id')
-            ->get(['id', 'trip_id', 'status', 'total_estimated_cost', 'currency'])->groupBy('trip_id')->map->first();
+        $tab = $request->query('tab');
+        $tab = is_string($tab) && isset(self::TABS[$tab]) ? $tab : 'upcoming';
+        [$column, $direction] = ['upcoming' => ['start_date', 'asc'], 'current' => ['end_date', 'asc'], 'history' => ['end_date', 'desc'],
+            'drafts' => ['updated_at', 'desc'], 'archived' => ['archived_at', 'desc']][$tab];
+        $trips = $request->user()->trips()->inState(self::TABS[$tab])
+            ->with(['destinations:id,name', 'primaryDestination:id,name', 'trekkingRoute:id,name,region'])
+            ->orderBy($column, $direction)->orderBy('id', $direction)->paginate(12)->withQueryString();
+        // "Edit remaining itinerary" opens the plan being travelled.
+        $itineraries = DB::table('itinerary_versions')->whereIn('trip_id', $trips->getCollection()->modelKeys())
+            ->where('status', 'active')->pluck('id', 'trip_id');
 
-        return view('traveler.trips.index', ['trips' => $trips, 'versions' => $versions]);
+        return view('traveler.trips.index', ['trips' => $trips, 'tab' => $tab, 'itineraries' => $itineraries,
+            'covers' => $covers->for($trips->getCollection())]);
     }
 
     public function create(Request $request)
@@ -57,8 +69,9 @@ class TripController extends Controller
     {
         $trip = $service->create($request->user(), $request->validated());
 
-        return redirect()->route('traveler.trips.show', $trip)->with('status',
-            $request->boolean('guided_create') ? 'Trip created. Review it, then generate your itinerary.' : 'Trip draft created. Account defaults were copied into this trip.');
+        return redirect()->route('traveler.trips.show', $trip)->with('status', $trip->state() === TripLifecycle::DRAFT
+            ? 'Draft saved. Continue planning whenever you are ready.'
+            : 'Trip created. Add places, then generate your itinerary.');
     }
 
     public function show(Request $request, Trip $trip, TripDraftService $service)
@@ -178,19 +191,43 @@ class TripController extends Controller
 
     public function destroy(Request $request, Trip $trip, TripDraftService $service)
     {
-        Gate::authorize('delete', $trip);
-        $data = $request->validate(['input_revision' => ['required', 'integer', 'min:1'], 'user_id' => ['prohibited']]);
-        $service->archive($request->user(), $trip, $data['input_revision']);
+        $service->delete($request->user(), $trip, $this->revision($request, 'delete', $trip));
 
-        return redirect()->route('traveler.trips.index')->with('status', 'Draft archived. Its settings and stops are preserved.');
+        return redirect()->route('traveler.trips.index')->with('status', "Deleted {$trip->title}.");
+    }
+
+    public function archive(Request $request, Trip $trip, TripDraftService $service)
+    {
+        $service->archive($request->user(), $trip, $this->revision($request, 'archive', $trip));
+
+        return redirect()->route('traveler.trips.index', ['tab' => 'archived'])->with('status', "Archived {$trip->title}. You can restore it at any time.");
     }
 
     public function restore(Request $request, Trip $trip, TripDraftService $service)
     {
-        Gate::authorize('restore', $trip);
-        $data = $request->validate(['input_revision' => ['required', 'integer', 'min:1'], 'user_id' => ['prohibited']]);
-        $service->archive($request->user(), $trip, $data['input_revision'], true);
+        $service->restore($request->user(), $trip, $this->revision($request, 'restore', $trip));
 
-        return redirect()->route('traveler.trips.show', $trip)->with('status', 'Draft restored.');
+        return redirect()->route('traveler.trips.show', $trip)->with('status', 'Trip restored.');
+    }
+
+    public function complete(Request $request, Trip $trip, TripDraftService $service)
+    {
+        $service->complete($request->user(), $trip, $this->revision($request, 'complete', $trip));
+
+        return redirect()->route('traveler.trips.index', ['tab' => 'history'])->with('status', "{$trip->title} is in your history.");
+    }
+
+    public function duplicate(Request $request, Trip $trip, TripDraftService $service)
+    {
+        $copy = $service->duplicate($request->user(), $trip);
+
+        return redirect()->route('traveler.trips.edit', $copy)->with('status', 'Trip copied. Check the dates, then save it.');
+    }
+
+    private function revision(Request $request, string $ability, Trip $trip): int
+    {
+        Gate::authorize($ability, $trip);
+
+        return (int) $request->validate(['input_revision' => ['required', 'integer', 'min:1'], 'user_id' => ['prohibited']])['input_revision'];
     }
 }

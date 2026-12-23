@@ -10,6 +10,7 @@ use App\Services\Planning\PlanningReadinessService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class TripDraftService
@@ -35,9 +36,47 @@ class TripDraftService
                 $trip->transportModes()->attach($defaults->default_transport_mode_id);
             }
             $this->settings($trip, $data);
+            $this->publish($trip, $data);
             $trip->save();
 
             return $trip->refresh();
+        });
+    }
+
+    /** A trip stays a draft only while the traveller says so or it has nowhere to go yet. */
+    private function publish(Trip $trip, array $data): void
+    {
+        if ($trip->status !== 'planned' && $trip->status !== 'completed') {
+            $trip->status = ! ($data['save_draft'] ?? false) && app(TripLifecycle::class)->hasPlan($trip) ? 'planned' : 'draft';
+        }
+    }
+
+    /**
+     * A new draft with the same settings and places, so its dates can be set before it is planned.
+     * Itineraries, expenses and companions stay with the original.
+     */
+    public function duplicate(User $actor, Trip $trip): Trip
+    {
+        return DB::transaction(function () use ($actor, $trip) {
+            Gate::forUser($actor)->authorize('duplicate', $trip);
+            $copy = $trip->replicate(['status', 'input_revision', 'deleted_at', 'archived_at']);
+            $copy->status = 'draft';
+            $copy->title = Str::limit('Copy of '.$trip->title, 180, '');
+            $copy->save();
+            // Day-specific choices only carry over while those dates are still ahead.
+            $keepDates = $trip->state() === TripLifecycle::UPCOMING;
+            $tables = ['trip_preferences', 'trip_destinations', 'trip_interests', 'trip_transport_modes', 'trip_attraction_preferences'];
+            foreach ($keepDates ? [...$tables, 'trip_day_availabilities'] : $tables as $table) {
+                foreach (DB::table($table)->where('trip_id', $trip->id)->get() as $row) {
+                    $values = array_merge(Arr::except((array) $row, ['id']), ['trip_id' => $copy->id]);
+                    if (! $keepDates && array_key_exists('visit_date', $values)) {
+                        $values['visit_date'] = null;
+                    }
+                    DB::table($table)->insert($values);
+                }
+            }
+
+            return $copy->refresh();
         });
     }
 
@@ -46,6 +85,7 @@ class TripDraftService
         return $this->mutate($actor, $trip, $data['input_revision'], 'update', function (Trip $locked) use ($data) {
             $before = $this->fingerprint($locked);
             $this->settings($locked, $data);
+            $this->publish($locked, $data);
 
             return $before !== $this->fingerprint($locked);
         });
@@ -65,7 +105,7 @@ class TripDraftService
         if (array_key_exists('trip_type', $data)) {
             $data['trekking_route_id'] = in_array($data['trip_type'], ['hiking', 'trekking'], true) ? ($data['trekking_route_id'] ?? null) : null;
         }
-        $trip->fill(Arr::only($data, ['title', 'trip_type', 'trekking_route_id', 'start_date', 'end_date', 'timezone', 'traveler_count',
+        $trip->fill(Arr::only($data, ['title', 'description', 'trip_type', 'trekking_route_id', 'start_date', 'end_date', 'timezone', 'traveler_count',
             'budget_amount', 'budget_currency', 'budget_flexibility', 'travel_pace', 'route_type', 'daily_start_time', 'daily_end_time',
             'traveler_type',
             'start_location_text', 'end_location_text', 'start_latitude', 'start_longitude', 'end_latitude', 'end_longitude']));
@@ -153,13 +193,24 @@ class TripDraftService
         });
     }
 
-    public function archive(User $actor, Trip $trip, int $revision, bool $restore = false): Trip
+    public function archive(User $actor, Trip $trip, int $revision): Trip
     {
-        return $this->mutate($actor, $trip, $revision, $restore ? 'restore' : 'delete', function (Trip $locked) use ($restore) {
-            $restore ? $locked->restore() : $locked->delete();
+        return $this->mutate($actor, $trip, $revision, 'archive', fn (Trip $locked) => $locked->forceFill(['archived_at' => now()])->save());
+    }
 
-            return true;
-        });
+    public function restore(User $actor, Trip $trip, int $revision): Trip
+    {
+        return $this->mutate($actor, $trip, $revision, 'restore', fn (Trip $locked) => $locked->forceFill(['archived_at' => null])->save());
+    }
+
+    public function complete(User $actor, Trip $trip, int $revision): Trip
+    {
+        return $this->mutate($actor, $trip, $revision, 'complete', fn (Trip $locked) => $locked->forceFill(['status' => 'completed'])->save());
+    }
+
+    public function delete(User $actor, Trip $trip, int $revision): Trip
+    {
+        return $this->mutate($actor, $trip, $revision, 'delete', fn (Trip $locked) => (bool) $locked->delete());
     }
 
     private function mutate(User $actor, Trip $trip, int $revision, string $ability, callable $change): Trip

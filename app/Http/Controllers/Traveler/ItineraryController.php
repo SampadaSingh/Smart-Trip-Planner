@@ -182,7 +182,7 @@ class ItineraryController extends Controller
     /** Marks one visit of the active itinerary as started, done, skipped or not yet. */
     public function progress(Request $request, Trip $trip, int $version, int $stop, VisitProgress $progress)
     {
-        Gate::authorize('view', $trip);
+        Gate::authorize('recordVisits', $trip);
         $version = $this->versionQuery($trip)->where('id', $version)->first();
         abort_if($version === null, 404);
         abort_unless($version->status === 'active', 409, 'Only the active itinerary records visits.');

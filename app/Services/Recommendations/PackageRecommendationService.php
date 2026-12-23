@@ -8,6 +8,7 @@ use App\Models\TravelPackageLocalPrice;
 use App\Models\User;
 use App\Services\TravelHistory;
 use App\Services\TravelPackages\LocalPrice;
+use App\Services\TripLifecycle;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -116,8 +117,8 @@ final class PackageRecommendationService
         if ($user) {
             $history = $this->history->for($user);
             $next = $user->trips()->with(['destinations:id,name', 'primaryDestination:id,name', 'interests'])
-                ->whereDate('end_date', '>=', today())->whereNotIn('status', ['completed', 'cancelled'])->latest('id')->first();
-            $latest = $next ?? $user->trips()->latest('id')->first();
+                ->inState(...TripLifecycle::EDITABLE)->whereDate('end_date', '>=', today())->latest('id')->first();
+            $latest = $next ?? $user->trips()->whereNull('archived_at')->latest('id')->first();
             $weights = fn ($tags, string $pivot) => $tags->where('is_active', true)->mapWithKeys(fn ($tag) => [$tag->id => (float) $tag->pivot->{$pivot}])->filter(fn ($weight) => $weight > 0)->all();
             $profile['interests'] = $profile['interests'] ?: $weights($user->defaultInterests()->get(), 'weight')
                 ?: ($next ? $weights($next->interests, 'importance_weight') : []);

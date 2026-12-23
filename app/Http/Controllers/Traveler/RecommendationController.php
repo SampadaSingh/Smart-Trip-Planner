@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Destination;
 use App\Models\Trip;
 use App\Services\TripDraftService;
+use App\Services\TripLifecycle;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +31,7 @@ class RecommendationController extends Controller
         $destination = Destination::where('is_active', true)->whereIn('destination_type', ['city', 'town'])
             ->whereNotNull('latitude')->findOrFail($data['destination_id']);
 
-        $existing = $request->user()->trips()->whereIn('trip_type', ['city', 'intercity'])->latest('id')->get()
+        $existing = $request->user()->trips()->inState(...TripLifecycle::EDITABLE)->whereIn('trip_type', ['city', 'intercity'])->latest('id')->get()
             ->first(function (Trip $trip) use ($destination, $days) {
                 $ids = DB::table('trip_destinations')->where('trip_id', $trip->id)->pluck('destination_id')->all() ?: array_filter([$trip->destination_id]);
 

@@ -78,7 +78,7 @@ final class TripRecommendationService
         $preferences = $user->preferences;
         $interests = $user->defaultInterests()->where('is_active', true)->get()
             ->mapWithKeys(fn ($tag) => ['tag-'.$tag->id => (float) $tag->pivot->weight])->filter(fn ($weight) => $weight > 0)->all();
-        $trips = $user->trips()->with(['destinations:id,name', 'trekkingRoute:id,name,linked_route_id'])->get();
+        $trips = $user->trips()->whereNull('archived_at')->with(['destinations:id,name', 'trekkingRoute:id,name,linked_route_id'])->get();
         $versions = DB::table('itinerary_versions')->whereIn('trip_id', $trips->modelKeys())
             ->orderByRaw("CASE status WHEN 'active' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END")->orderByDesc('id')
             ->get(['id', 'trip_id', 'status'])->groupBy('trip_id')->map->first();

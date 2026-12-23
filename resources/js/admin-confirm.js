@@ -1,4 +1,4 @@
-// State-changing admin forms carry data-confirm="message" (and optionally data-confirm-label).
+// State-changing forms (admin pages and trip actions) carry data-confirm="message" (and optionally data-confirm-label).
 // `ask` may answer synchronously (true/false) or with a Promise from the styled confirmation dialog.
 export function initializeConfirmForms(root = document, ask = askConfirmation) {
     root.querySelectorAll('form[data-confirm]').forEach((form) => {
@@ -9,7 +9,7 @@ export function initializeConfirmForms(root = document, ask = askConfirmation) {
                 delete form.dataset.confirmed;
                 return;
             }
-            const answer = ask(form.dataset.confirm, { confirmLabel: form.dataset.confirmLabel });
+            const answer = ask(form.dataset.confirm, { confirmLabel: form.dataset.confirmLabel, title: form.dataset.confirmTitle });
             if (answer === true) return;
             event.preventDefault();
             if (answer === false || typeof answer?.then !== 'function') return;
@@ -34,7 +34,10 @@ export function askConfirmation(message, { title = 'Please confirm', confirmLabe
     const accept = dialog.querySelector('[data-confirm-accept]');
     const cancel = dialog.querySelector('[data-confirm-cancel]');
     accept.textContent = confirmLabel || 'Confirm';
-    const returnFocus = doc.activeElement;
+    let returnFocus = doc.activeElement;
+    // Opening the dialog closes a menu popover, so go back to the button that opened that menu.
+    const menu = returnFocus?.closest?.('[popover]');
+    if (menu) returnFocus = doc.querySelector(`[popovertarget="${menu.id}"]`) ?? returnFocus;
 
     return new Promise((resolve) => {
         const finish = (result) => {

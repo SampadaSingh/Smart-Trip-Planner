@@ -15,9 +15,9 @@ final class TravelHistory
      */
     public function for(User $user, ?int $exceptTripId = null): array
     {
-        $trips = $user->trips()->with(['destinations:id,name', 'primaryDestination:id,name'])
+        $trips = $user->trips()->whereNull('archived_at')->with(['destinations:id,name', 'primaryDestination:id,name'])
             ->when($exceptTripId, fn ($query) => $query->whereKeyNot($exceptTripId))->get();
-        $past = $trips->filter(fn (Trip $trip) => $trip->end_date->isPast() || $trip->status === 'completed');
+        $past = $trips->filter(fn (Trip $trip) => $trip->state() === TripLifecycle::COMPLETED);
         $completed = DB::table('itinerary_stops as stop')->join('itinerary_days as day', 'day.id', '=', 'stop.itinerary_day_id')
             ->join('itinerary_versions as version', 'version.id', '=', 'day.itinerary_version_id')
             ->whereIn('version.trip_id', $trips->modelKeys())->where('version.status', 'active')->where('stop.status', 'completed')

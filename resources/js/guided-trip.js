@@ -6,8 +6,8 @@ export function initializeGuidedTrip(root = document) {
     const back = form.querySelector('[data-trip-back]');
     const next = form.querySelector('[data-trip-next]');
     const submit = form.querySelector('[data-trip-submit]');
-    const destination = form.querySelector('[data-destination-search] [data-picker-text]');
-    const destinationId = form.querySelector('[data-destination-search] [data-picker-value]');
+    const destinationList = form.querySelector('[data-destination-search]');
+    const destinationIds = () => [...destinationList.querySelectorAll('[data-picker-value]')];
     const dates = [form.querySelector('[name="start_date"]'), form.querySelector('[name="end_date"]')];
     const restEnabled = form.querySelector('[data-rest-enabled]');
     const restSection = form.querySelector('[data-rest-section]');
@@ -44,7 +44,9 @@ export function initializeGuidedTrip(root = document) {
             if (!field.checkValidity()) { field.reportValidity(); return false; }
         }
         if (index === 0) {
-            if (!destinationId.value) return invalid(destination, 'Choose a destination from the suggestions.');
+            if (!destinationIds().length) return invalid(form.querySelector('[name="title"]'), 'Add at least one destination.');
+            const unpicked = destinationIds().find(input => !input.value);
+            if (unpicked) return invalid(unpicked.parentElement.querySelector('[data-picker-text]'), 'Choose a destination from the suggestions.');
             for (const prefix of ['start', 'end']) {
                 const location = form.querySelector(`[data-trip-location="${prefix}"]`);
                 if (location.disabled || (prefix === 'end' && !location.querySelector('[data-location-label]').value.trim())) continue;
@@ -67,8 +69,8 @@ export function initializeGuidedTrip(root = document) {
         return true;
     };
     const updateDestination = () => {
-        form.querySelector('[data-summary-destination]').textContent = destinationId.value ? destination.value : 'Choose a destination';
-        destination.setCustomValidity('');
+        const names = destinationIds().filter(input => input.value).map(input => input.parentElement.querySelector('[data-picker-text]').value);
+        form.querySelector('[data-summary-destination]').textContent = names.join(' → ') || 'Choose a destination';
     };
     const updateDates = () => {
         const start = dates[0].value ? new Date(`${dates[0].value}T12:00:00`) : null;
@@ -113,7 +115,8 @@ export function initializeGuidedTrip(root = document) {
         if (selected.size && !radios.some(radio => radio.checked)) radios.find(radio => !radio.disabled).checked = true;
     };
 
-    destinationId.addEventListener('change', updateDestination);
+    destinationList.addEventListener('change', updateDestination);
+    destinationList.addEventListener('click', updateDestination);
     dates.forEach(date => date.addEventListener('change', updateDates));
     restEnabled.addEventListener('change', updateRest);
     restDates.addEventListener('change', updateRest);
@@ -129,6 +132,14 @@ export function initializeGuidedTrip(root = document) {
     back.addEventListener('click', () => show(Math.max(0, current - 1)));
     next.addEventListener('click', () => { if (validate(current)) show(current + 1); });
     form.addEventListener('submit', event => {
+        // A draft only needs its dates; the server checks the rest of what was filled in.
+        if (event.submitter?.name === 'save_draft') {
+            if (dates[0].value && dates[1].value) return;
+            event.preventDefault();
+            show(1);
+            invalid(dates[0].value ? dates[1] : dates[0], 'A draft needs its start and end dates.');
+            return;
+        }
         for (let i = 0; i < steps.length; i++) {
             show(i);
             if (!validate(i)) { event.preventDefault(); return; }
