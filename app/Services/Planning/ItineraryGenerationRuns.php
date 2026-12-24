@@ -84,13 +84,18 @@ final class ItineraryGenerationRuns
         $this->editAssert($input['revision'] === $revision, 'The trip changed. Reload it before editing.');
         $points = array_replace($summary['points'], $input['points']);
         $days = $summary['days'];
-        $durations = array_replace($summary['visit_durations'] ?? [], $requestedDurations);
+        // Settings of a visit that leaves the plan leave with it.
+        $durations = array_intersect_key(array_replace($summary['visit_durations'] ?? [], $requestedDurations), array_fill_keys($newIds, true));
         foreach ($durations as $id => $minutes) {
             $this->editAssert(in_array($id, $newIds, true) && is_int($minutes) && $minutes >= 1 && $minutes <= 2880,
                 'Visit duration must be between 1 and 2880 minutes.');
         }
         $zone = new DateTimeZone($input['timezone']);
         foreach ($requestedDayStarts as $date => $startTime) {
+            if ($startTime === $days[$date]['start']) {
+                // The page sends every day. A travel day may already start before the usual hours.
+                continue;
+            }
             $this->editAssert(is_string($startTime) && preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/', $startTime), 'Choose a valid day start time.');
             $instant = DateTimeImmutable::createFromFormat('!Y-m-d H:i', $date.' '.$startTime, $zone);
             $this->editAssert($instant !== false && $instant->format('Y-m-d H:i') === $date.' '.$startTime
@@ -116,7 +121,7 @@ final class ItineraryGenerationRuns
         } catch (GeographicException $exception) {
             throw ValidationException::withMessages(['edits' => 'Current travel calculation is unavailable: '.$exception->getMessage().' No proposal was saved.']);
         }
-        $locks = array_replace($summary['locks'] ?? [], $requestedLocks);
+        $locks = array_intersect_key(array_replace($summary['locks'] ?? [], $requestedLocks), array_fill_keys($newIds, true));
         // A destination the saved plan already passed through without a visit does not block edits.
         $covered = array_merge([], ...array_column($summary['validation']['days'] ?? [], 'destinations')) ?: array_keys($input['destinations']);
         $constraints = ['timezone' => $input['timezone'], 'days' => $days, 'visits' => [],
@@ -136,8 +141,11 @@ final class ItineraryGenerationRuns
                 'seconds' => isset($durations[$id]) ? $durations[$id] * 60 : $place['seconds'],
                 'cost_minor' => $place['cost_minor'], 'hours' => $place['hours'], 'mandatory' => $place['priority'] === 'must_visit', 'lock' => $lock];
         }
-        $schedule = $optimizeDate === null ? $this->scheduler->withoutRepairs()->optimize($constraints, $requestedOrders, $matrix)
-            : $this->scheduler->optimizeDay($constraints, $requestedOrders, $optimizeDate, $matrix);
+        // Optimizing a day never moves a visit that has started, is done or was skipped.
+        $fixed = array_filter($requestedOrders[$optimizeDate] ?? [], fn ($id) => ($statuses[(int) substr($id, 6)]->status ?? 'planned') !== 'planned');
+        $plan = fn (array $constraints) => $optimizeDate === null ? $this->scheduler->withoutRepairs()->optimize($constraints, $requestedOrders, $matrix)
+            : $this->scheduler->optimizeDay($constraints, $requestedOrders, $optimizeDate, $matrix, $fixed);
+        $schedule = $plan($constraints);
         if ($schedule['status'] !== 'feasible') {
             // Free time and map suggestions only filled the day, so a visit the traveller wants may replace them.
             $lighter = $constraints;
@@ -147,7 +155,7 @@ final class ItineraryGenerationRuns
                 }
             }
             if ($lighter !== $constraints) {
-                $retry = $this->scheduler->withoutRepairs()->optimize($lighter, $requestedOrders, $matrix);
+                $retry = $plan($lighter);
                 if ($retry['status'] === 'feasible') {
                     [$schedule, $constraints, $days] = [$retry, $lighter, $lighter['days']];
                 }
@@ -158,14 +166,20 @@ final class ItineraryGenerationRuns
             $this->editFailure($schedule['reasons'], $input));
         $validation = $this->scheduler->validate($constraints, $schedule['timeline'], $matrix);
         $this->editAssert($validation['status'] === 'feasible', $this->editFailure($validation['reasons'], $input));
-        $proposal = ['status' => 'succeeded', 'diagnostics' => ['reasons' => [], 'assumptions' => ['Edited visits were validated against reviewed hours, mode-specific travel and the trip budget.'],
-            'provider' => $matrix->source, 'scheduling' => array_diff_key($schedule, array_flip(['timeline', 'days', 'orders', 'removed']))],
+        // Places left out earlier are still left out, for the same reason, unless this edit placed or removed them.
+        $omissions = array_values(array_filter(GenerationRun::where('trip_id', $trip->id)->where('result_version_id', $sourceId)->first()?->diagnostics['omissions'] ?? [],
+            fn ($issue) => ! isset($issue['visit']) || (isset($input['attractions'][$issue['visit']]) && ! in_array($issue['visit'], [...$newIds, ...$removed], true))));
+        $optimization = isset($schedule['optimization']) ? ['date' => $optimizeDate] + $schedule['optimization'] : null;
+        $proposal = ['status' => 'succeeded', 'diagnostics' => ['reasons' => [], 'omissions' => $omissions, 'assumptions' => ['Edited visits were validated against reviewed hours, mode-specific travel and the trip budget.'],
+            'coverage' => ItineraryGenerator::revisedCoverage($summary['coverage'] ?? [], $schedule['timeline'], $matrix),
+            'optimized_routes' => $optimization === null ? [] : [$optimizeDate => $optimization],
+            'provider' => $matrix->source, 'scheduling' => array_diff_key($schedule, array_flip(['timeline', 'days', 'orders', 'removed', 'optimization']))],
+            'optimization' => $optimization,
             'timeline' => $schedule['timeline'], 'validation' => $validation, 'days' => $days, 'points' => $points,
             'matrix' => $matrix, 'matrix_evidence' => $this->travel->used($evidence, $schedule['timeline']), 'version_reason' => 'manual_edit',
             'stop_reasons' => array_intersect_key($summary['stop_reasons'] ?? [], array_flip($newIds))
                 + ($addAttraction === null ? [] : ['place-'.$addAttraction => 'You added this place']),
-            'stays' => $summary['stays'] ?? [], 'locks' => array_filter($locks),
-            'visit_durations' => array_intersect_key($durations, array_fill_keys($newIds, true)),
+            'stays' => $summary['stays'] ?? [], 'locks' => array_filter($locks), 'visit_durations' => $durations,
             'visit_statuses' => collect($statuses)->mapWithKeys(fn ($status, $id) => ['place-'.$id => $status->status])->all(),
             'removed_by_you' => array_values(array_diff(array_unique([...($summary['removed_by_you'] ?? []), ...$removed]), $newIds)),
             'unplaced' => array_diff_key($summary['unplaced'] ?? [], array_fill_keys($newIds, true))];
@@ -249,6 +263,7 @@ final class ItineraryGenerationRuns
         }
         $snapshot = $this->inputs->capture($trip);
         abort_unless($snapshot['revision'] === $revision, 409, 'The trip changed. Reload it before generating.');
+        $snapshot['removed_by_you'] = $this->removedByHand($trip, $snapshot);
         $hash = hash('sha256', json_encode($snapshot, JSON_THROW_ON_ERROR));
 
         return DB::transaction(function () use ($actor, $trip, $revision, $key, $head, $snapshot, $hash) {
@@ -292,6 +307,16 @@ final class ItineraryGenerationRuns
 
             return $run;
         }, 3);
+    }
+
+    /** @return list<string> visits removed by hand from the newest saved itinerary that no newer choice asks for again */
+    private function removedByHand(Trip $trip, array $snapshot): array
+    {
+        $newest = DB::table('itinerary_versions')->where('trip_id', $trip->id)->orderByDesc('version_number')->first(['id', 'algorithm_summary_json']);
+        $removed = $newest === null ? [] : (json_decode($newest->algorithm_summary_json ?? '{}', true)['removed_by_you'] ?? []);
+        $before = $removed ? GenerationRun::where('trip_id', $trip->id)->where('result_version_id', $newest->id)->first()?->input_snapshot : null;
+
+        return ItineraryInput::stillRemoved($removed, $before ?? [], $snapshot);
     }
 
     private function supersedePending(int $tripId): void

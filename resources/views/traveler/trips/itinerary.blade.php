@@ -121,7 +121,7 @@
             <h2>Trip estimate</h2>
             <p class="mt-2 text-lg font-semibold">{{ $version->currency }} {{ number_format((float) $version->total_estimated_cost, 2) }}</p>
             @if($unpriced = $routes->flatten(1)->whereNull('estimated_cost')->count())<p class="field-hint mt-1">{{ $unpriced }} {{ $unpriced === 1 ? 'journey is' : 'journeys are' }} not priced and not in this total.</p>@endif
-            <p class="mt-2">{{ $version->total_distance_km }} km {{ ($run?->input_snapshot['mode']['profile'] ?? null) === null ? 'estimated' : 'by road' }} · {{ $version->total_travel_minutes }} min travel</p>
+            <p class="mt-2">{{ $distance($routes->flatten(1)) }} · {{ $version->total_travel_minutes }} min travel</p>
             <p class="field-hint mt-2">Estimated admissions and transport only; lodging and meals are not included. Your actual spending is kept separately: <a class="text-link" href="{{ route('traveler.expenses.show', $trip) }}">record and review expenses</a>.</p>
             @if($totals->isNotEmpty())
                 <details><summary class="text-link">Estimate breakdown</summary>
@@ -191,7 +191,7 @@
                 @endforeach
             </ul>
             @if($provider = ($run->diagnostics['provider'] ?? []))
-                <p class="field-hint mt-3">{{ $provider['distance_type'] === 'road' ? 'Road data' : 'Travel estimate' }} from {{ strtoupper($provider['provider']) }} ({{ $provider['profile'] }}), calculated {{ Carbon\CarbonImmutable::parse($provider['retrieved_at'])->setTimezone($timezone)->format('M j, Y H:i') }}.</p>
+                <p class="field-hint mt-3">{{ ['road' => 'Road data', 'path' => 'Walking path data'][$provider['distance_type']] ?? 'Travel estimate' }} from {{ strtoupper($provider['provider']) }} ({{ $provider['profile'] }}), calculated {{ Carbon\CarbonImmutable::parse($provider['retrieved_at'])->setTimezone($timezone)->format('M j, Y H:i') }}.</p>
             @endif
         </section>
     @endif

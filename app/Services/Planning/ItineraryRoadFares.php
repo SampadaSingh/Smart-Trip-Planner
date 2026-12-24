@@ -31,7 +31,7 @@ final class ItineraryRoadFares
                     continue;
                 }
                 $leg = $road->leg($from, $to);
-                if (($input['mode']['profile'] ?? null) !== null && $this->anchor($from, $origin) && $this->anchor($to, $target)
+                if (($input['mode']['profile'] ?? null) === 'driving' && $this->anchor($from, $origin) && $this->anchor($to, $target)
                     && ($leg === null || $this->implausible($leg, $origin, $target))) {
                     // The journey itself is never dropped for missing road data. It is estimated and marked as such.
                     $leg = $this->factory->estimatedMatrix([$from => $origin, $to => $target],
@@ -39,7 +39,10 @@ final class ItineraryRoadFares
                     $leg = $leg === null ? null : $leg + ['estimated' => true];
                 }
                 if ($leg === null) {
-                    $legs[$from][$to] = null;
+                    // Known unreachable. A leg without any evidence stays missing, which means unknown.
+                    if ($road->status($from, $to) === 'unreachable') {
+                        $legs[$from][$to] = null;
+                    }
 
                     continue;
                 }

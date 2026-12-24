@@ -38,7 +38,7 @@ test('day changes, card and marker selection, exploration focus and mobile contr
         created.push(marker); return marker;
     } };
     const manager = { element: { closest: () => root }, config: { itinerary: { days: [
-        { id: '1', color: '#167c68', stops: [{ id: 's1', number: 1, name: 'First', latitude: 28, longitude: 84, visited: true }], routes: [route] },
+        { id: '1', color: '#167c68', stops: [{ id: 's1', number: 1, name: 'First', latitude: 28, longitude: 84, visited: true }, { id: 'meal', number: null, name: 'Lunch', latitude: 28, longitude: 84 }], routes: [route] },
         { id: '2', color: '#8054b3', stops: [{ id: 's2', number: 1, name: 'Second', latitude: 29, longitude: 84 }], routes: [] },
     ], explore: [{ id: 'e1', number: 1, name: 'Explore', latitude: 28, longitude: 84 }] } }, map: { fitBounds() {}, panTo() {}, invalidateSize() { this.invalidated = true; } }, notify() {} };
     try {
@@ -49,6 +49,7 @@ test('day changes, card and marker selection, exploration focus and mobile contr
         const workspace = initializeItineraryWorkspace(L, manager);
         assert.match(created[0].options.icon.className, /is-visited/); assert.match(created[0].options.icon.className, /is-stop/);
         assert.equal(lines[0].color, '#167c68');
+        assert.equal(created.length, 1, 'breaks have no pin');
         const press = button => click({ target: { closest: () => button } });
         press(node({ itinerarySelect: 's1' }));
         assert.equal(cards[0].button.attributes['aria-pressed'], 'true');

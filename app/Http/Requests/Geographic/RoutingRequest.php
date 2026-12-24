@@ -24,6 +24,7 @@ class RoutingRequest extends FormRequest
             }],
             'points.*.latitude' => ['required', 'numeric', 'between:-90,90'],
             'points.*.longitude' => ['required', 'numeric', 'between:-180,180'],
+            'free_ends' => ['sometimes', 'boolean'],
             'profile' => ['bail', 'required', 'string', Rule::in(config('geographic.preview_profiles', ['driving', 'walking'])),
                 function (string $attribute, mixed $value, \Closure $fail) {
                     // Walking is served by the foot router under its driving path, so it needs that profile too.

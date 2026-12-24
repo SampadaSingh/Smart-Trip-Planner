@@ -84,7 +84,8 @@ export function initializeItineraryWorkspace(L, manager) {
         const color = exploring ? '#b66b22' : day?.color;
         const kind = exploring ? 'explore' : day?.kind === 'choices' ? 'choice' : 'stop';
         for (const stop of exploring ? config.itinerary.explore : day?.stops || []) {
-            if (stop.latitude == null || stop.longitude == null) continue;
+            // Breaks and waiting have no number and no pin.
+            if (stop.number == null || stop.latitude == null || stop.longitude == null) continue;
             const point = [Number(stop.latitude), Number(stop.longitude)];
             if (!point.every(Number.isFinite) || Math.abs(point[0]) > 90 || Math.abs(point[1]) > 180) continue;
             const title = `${stop.number}. ${stop.name}${stop.visited ? ' · Visited' : ''}`;

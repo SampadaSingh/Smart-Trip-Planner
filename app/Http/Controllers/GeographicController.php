@@ -178,7 +178,7 @@ class GeographicController extends Controller
 
     public function optimizeRoute(RoutingRequest $request, RouteOptimizationService $service): JsonResponse
     {
-        return response()->json(['data' => $service->optimize($request->validated('points'), $request->validated('profile'))]);
+        return response()->json(['data' => $service->optimize($request->validated('points'), $request->validated('profile'), $request->boolean('free_ends'))]);
     }
 
     public function save(Attraction $attraction, Request $request)

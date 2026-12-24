@@ -89,8 +89,8 @@ final class ItinerarySync
 
         $before = $this->selected($run->input_snapshot);
         $now = $this->selected($input);
-        // Visits the traveller took out by hand stay out while their choice is unchanged.
-        $takenOut = array_values(array_intersect($summary['removed_by_you'] ?? [], $now));
+        // Visits the traveller took out by hand stay out until they are chosen anew.
+        $takenOut = ItineraryInput::stillRemoved($summary['removed_by_you'] ?? [], $run->input_snapshot, $input);
         $removed = array_values(array_diff(array_intersect($planned, array_diff($before, $now)), $done));
         $new = array_values(array_diff($now, $planned, $takenOut));
         usort($new, fn ($a, $b) => [$input['attractions'][$a]['priority'] !== 'must_visit', $input['attractions'][$a]['stop_order'] ?? PHP_INT_MAX]
@@ -211,6 +211,7 @@ final class ItinerarySync
         }
         $kept = array_merge([], ...array_values($orders));
         $proposal = ['status' => 'succeeded', 'diagnostics' => ['reasons' => [], 'assumptions' => ['Saved choices were added to the previous itinerary and checked against hours, travel and budget.'],
+            'coverage' => ItineraryGenerator::revisedCoverage($summary['coverage'] ?? [], $schedule['timeline'], $matrix),
             'provider' => $matrix->source, 'scheduling' => array_diff_key($schedule, array_flip(['timeline', 'days', 'orders', 'removed']))],
             'timeline' => $schedule['timeline'], 'validation' => $validation, 'days' => $days, 'points' => $points,
             'matrix' => $matrix, 'matrix_evidence' => $this->travel->used($evidence, $schedule['timeline']), 'version_reason' => 'replan',

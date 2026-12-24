@@ -1,9 +1,11 @@
 import { routeCoordinates } from './route-renderer.js';
 
+const types = { osrm: 'road', osrm_foot: 'path' };
+
 export function createItineraryRoadLoader(url, signal, fetcher = (...args) => fetch(...args)) {
     const cache = new Map();
     return async route => {
-        if (route.status !== 'available' || route.provider !== 'osrm' || !url) throw new Error(route.notes || 'This leg has no supported road route.');
+        if (route.status !== 'available' || !types[route.provider] || !url) throw new Error(route.notes || 'This leg has no supported road route.');
         if (Number(route.distance) > 1000) throw new Error('The saved road result exceeds 1,000 km and is withheld for review.');
         const points = route.points;
         if (!Array.isArray(points) || points.length !== 2 || points.some(point => point?.latitude == null || point?.longitude == null || !Number.isFinite(Number(point.latitude)) || !Number.isFinite(Number(point.longitude)) || Math.abs(Number(point.latitude)) > 90 || Math.abs(Number(point.longitude)) > 180)) throw new Error('Saved endpoint coordinates are unavailable for this road leg.');
@@ -15,7 +17,7 @@ export function createItineraryRoadLoader(url, signal, fetcher = (...args) => fe
             if (!response.ok) throw new Error(body.message || 'Road routing is unavailable.');
             const result = body.data;
             routeCoordinates(result.geometry);
-            if (result.provider !== 'osrm' || result.distance_type !== 'road' || result.profile !== route.profile || !Number.isFinite(result.distance_meters) || result.distance_meters < 0 || result.distance_meters > 1000000 || !Number.isFinite(result.duration_seconds) || result.duration_seconds < 0) throw new Error('The provider returned an unsupported or unusually long road result.');
+            if (result.provider !== route.provider || result.distance_type !== types[route.provider] || result.profile !== route.profile || !Number.isFinite(result.distance_meters) || result.distance_meters < 0 || result.distance_meters > 1000000 || !Number.isFinite(result.duration_seconds) || result.duration_seconds < 0) throw new Error('The provider returned an unsupported or unusually long road result.');
             return result;
         })());
         return cache.get(key);

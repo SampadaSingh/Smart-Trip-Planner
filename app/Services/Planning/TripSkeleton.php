@@ -279,7 +279,7 @@ final class TripSkeleton
             if ($endpoint !== $to) {
                 $share = $number / $parts;
                 $at = fn (string $axis) => round((1 - $share) * (float) $this->points[$from][$axis] + $share * (float) $this->points[$to][$axis], 7);
-                $this->points[$endpoint] = ['label' => 'Overnight stop on the way to '.$this->label($to), 'latitude' => (string) $at('latitude'),
+                $this->points[$endpoint] = ['label' => 'Overnight stop '.($parts > 2 ? $number.' ' : '').'on the way to '.$this->label($to), 'latitude' => (string) $at('latitude'),
                     'longitude' => (string) $at('longitude'), 'destination' => null, 'via' => true];
             }
             $journey[$date] = ['window' => $window, 'seconds' => (int) ceil($seconds / $parts), 'origin' => $origin, 'endpoint' => $endpoint]

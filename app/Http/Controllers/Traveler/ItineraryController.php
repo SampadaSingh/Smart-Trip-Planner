@@ -178,6 +178,8 @@ class ItineraryController extends Controller
             'day_starts.*' => ['required', 'date_format:H:i'],
             'optimize_date' => ['nullable', 'date_format:Y-m-d'],
         ]);
+        // Validation puts days without visits first. The planner needs the dates as they were sent.
+        $data['orders'] = array_replace(array_intersect_key($request->input('orders'), $data['orders']), $data['orders']);
         $proposal = $runs->edit($request->user(), $trip, $version, (int) $data['input_revision'],
             isset($data['generation_head']) ? (int) $data['generation_head'] : null,
             $data['orders'], $data['removed'] ?? [], $data['locks'] ?? [], $data['optimize_date'] ?? null,
@@ -251,7 +253,8 @@ class ItineraryController extends Controller
         $active = $this->versionQuery($trip)->where('status', 'active')->value('id');
         $latest = GenerationRun::where('trip_id', $trip->id)->max('id');
         ['days' => $days, 'stops' => $stops, 'routes' => $routes, 'estimates' => $estimates, 'totals' => $totals, 'timezone' => $timezone,
-            'time' => $time, 'attractions' => $attractions, 'presentation' => $presentation, 'visits' => $visits, 'short' => $short] = $this->versionData($trip, $run, $version);
+            'time' => $time, 'attractions' => $attractions, 'presentation' => $presentation, 'visits' => $visits, 'short' => $short,
+            'arrivals' => $arrivals, 'distance' => $distance] = $this->versionData($trip, $run, $version);
         $describe = fn (array $issue) => $this->describe($issue, $run?->input_snapshot ?? []);
         $destinationIds = $trip->destinations()->pluck('destinations.id')->push($trip->destination_id)->filter();
         $explore = $version === null ? collect() : app(GeographicCatalogService::class)->query([])
@@ -260,7 +263,7 @@ class ItineraryController extends Controller
         $sync = $version?->status === 'active' && Gate::allows('update', $trip) && app(ItinerarySync::class)->pending($trip) !== null;
 
         return view('traveler.trips.itinerary', compact('trip', 'run', 'version', 'active', 'latest',
-            'days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'describe', 'attractions', 'explore', 'presentation', 'visits', 'short') + [
+            'days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'describe', 'attractions', 'explore', 'presentation', 'visits', 'short', 'arrivals', 'distance') + [
                 'sync' => $sync,
                 'missing' => $version === null || $sync ? [] : $this->missingChoices($trip, $run, $presentation),
             ]);
@@ -366,7 +369,57 @@ class ItineraryController extends Controller
             $run?->input_snapshot['points']['start']['label'] ?? null, $run?->input_snapshot['points']['finish']['label'] ?? null];
         $short = fn (?string $text) => ShortAddress::within($text, $addresses);
 
-        return compact('days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'attractions', 'presentation', 'visits', 'short');
+        $arrivals = $this->arrivals($days, $stops, $routes, $presentation);
+        // A total that mixes measured and estimated legs says how much of it is estimated.
+        $distance = function ($legs): string {
+            $estimated = $legs->where('route_status', '!=', 'available');
+            $km = function ($legs): string {
+                $sum = (float) $legs->sum('distance_km');
+
+                return round($sum, $sum < 1 ? 2 : ($sum < 100 ? 1 : 0)).' km';
+            };
+
+            return $km($legs).match (true) {
+                $legs->isEmpty() => ' travel',
+                $estimated->count() === $legs->count() => ' estimated',
+                $estimated->isNotEmpty() => ' ('.$km($estimated).' estimated)',
+                $legs->every(fn ($leg) => $leg->routing_provider === 'osrm_foot') => ' on mapped paths',
+                default => ' by road',
+            };
+        };
+
+        return compact('days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'attractions', 'presentation', 'visits', 'short', 'arrivals', 'distance');
+    }
+
+    /**
+     * The journey to show in front of each stop, by stop. A journey is saved on the visit it leads to, but waiting or a
+     * meal between arriving and that visit comes after the journey, so it is shown in front of those.
+     *
+     * @return array<int, object>
+     */
+    private function arrivals($days, $stops, $routes, array $presentation): array
+    {
+        $arrivals = [];
+        foreach ($days as $day) {
+            $legs = collect($routes->get($day->id, []))->keyBy('to_stop_id');
+            $ends = array_column(array_filter($presentation['timeline'][substr($day->itinerary_date, 0, 10)] ?? [], fn ($event) => $event['type'] === 'travel'), 'end');
+            $list = collect($stops->get($day->id, []))->values();
+            foreach ($list as $index => $stop) {
+                if (! $leg = $legs->get($stop->id)) {
+                    continue;
+                }
+                $at = $index;
+                $begins = fn (object $stop) => CarbonImmutable::parse($stop->planned_arrival, 'UTC')->getTimestamp();
+                $arrived = max([0, ...array_filter($ends, fn ($end) => $end <= $begins($stop))]);
+                while ($arrived > 0 && in_array($stop->stop_type, ['attraction', 'custom'], true) && $at > 0
+                    && in_array($list[$at - 1]->stop_type, ['rest', 'meal'], true) && $begins($list[$at - 1]) >= $arrived) {
+                    $at--;
+                }
+                $arrivals[$list[$at]->id] = $leg;
+            }
+        }
+
+        return $arrivals;
     }
 
     private function versionQuery(Trip $trip)
@@ -398,6 +451,7 @@ class ItineraryController extends Controller
             'break_window' => 'The visit would leave no time for the daily rest break.',
             'break_missing' => 'The visit would leave no time for the daily rest break.',
             'locked_visit_date' => 'The place is fixed to another date.',
+            'removed_by_you' => 'You removed it from an earlier itinerary. To bring it back, make it a must-visit or add it to a date from Explore.',
             'schedule_repair' => 'A better match for your trip took its place.',
             'visit_outside_day' => 'The visit did not fit the daily planning window.',
             'travel_outside_day' => 'The travel did not fit the daily planning window.',

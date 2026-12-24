@@ -43,3 +43,16 @@ test('provider failure and misleading geometry remain explicit errors rather tha
         }
     } finally { globalThis.document = original; }
 });
+
+test('a saved walking path accepts only a path from the path router', async () => {
+    const original = globalThis.document;
+    globalThis.document = { querySelector: () => ({ content: 'test-token' }) };
+    const walk = { ...route, provider: 'osrm_foot', profile: 'walking' };
+    const loader = data => createItineraryRoadLoader('/existing-route', new AbortController().signal, async () => ({ ok: true, json: async () => ({ data }) }));
+    try {
+        const path = { ...road, provider: 'osrm_foot', profile: 'walking', distance_type: 'path' };
+        assert.equal(await loader(path)(walk), path);
+        await assert.rejects(loader({ ...path, distance_type: 'road' })(walk));
+        await assert.rejects(loader(road)(walk));
+    } finally { globalThis.document = original; }
+});

@@ -609,11 +609,14 @@ export function initializeDiscovery(root, manager) {
     });
     on(root.querySelector('[data-route-optimize]'), 'click', async () => {
         const form = root.querySelector('[data-route-form]');
-        if (!form || routePoints.length < 3) { routeStatus.textContent = 'Add an origin, destination and at least one attraction stop before optimizing.'; return; }
+        if (!form || routePoints.length < 3) { routeStatus.textContent = 'Add at least three stops before optimizing.'; return; }
         routeStatus.textContent = 'Finding a shorter and faster attraction order…';
         try {
-            const result = await streams.route.get(manager.config.routeOptimizeUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }, body: JSON.stringify(routePayload(form)) });
+            // Saved choices may be visited in any order. A route the traveller built keeps its origin and destination.
+            const result = await streams.route.get(manager.config.routeOptimizeUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }, body: JSON.stringify({ ...routePayload(form), free_ends: !!trip }) });
             if (!result) return;
+            const { initial_duration_seconds: before, optimized_duration_seconds: after, initial_distance_meters: beforeMeters, optimized_distance_meters: afterMeters } = result.data;
+            if (before != null && after >= before) { await showConnectedRoute(form, 'No shorter order was found. Current route'); return; }
             const byId = new Map(routePoints.map((point, index) => [String(point.id ?? `point:${index}`), point]));
             const ordered = result.data.order.map((id) => byId.get(String(id))).filter(Boolean);
             if (ordered.length !== routePoints.length) throw new Error('The optimized route returned an incomplete attraction order.');
@@ -624,7 +627,8 @@ export function initializeDiscovery(root, manager) {
                 routePoints = ordered;
                 renderRouteStops();
             }
-            await showConnectedRoute(form, 'Route optimized');
+            await showConnectedRoute(form, before == null ? 'The earlier order had no complete route. New order'
+                : `Better order found: ${Math.round(before / 60)} → ${Math.round(after / 60)} minutes, ${(beforeMeters / 1000).toFixed(2)} → ${(afterMeters / 1000).toFixed(2)} km. New order`);
         } catch (exception) { error(routeStatus, exception); }
     });
 

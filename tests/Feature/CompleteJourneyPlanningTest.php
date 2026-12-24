@@ -115,6 +115,44 @@ class CompleteJourneyPlanningTest extends TestCase
         $this->assertStringContainsString('not confirmed', $stops[$changes[0]]->notes);
     }
 
+    public function test_a_journey_split_at_a_hub_and_a_meal_counts_time_distance_and_fare_once(): void
+    {
+        $this->places();
+        $this->plan($this->trip(['Bandipur'], 1, ['daily_start_time' => '06:00', 'daily_end_time' => '20:00']));
+
+        $version = DB::table('itinerary_versions')->sole();
+        $summary = json_decode($version->algorithm_summary_json, true);
+        $seconds = $meters = $still = $cost = $split = $meals = 0;
+        foreach ($summary['timeline'] as $date => $events) {
+            foreach (array_filter($events, fn ($event) => $event['type'] === 'travel') as $event) {
+                $leg = $summary['matrix'][$event['from']][$event['to']];
+                $parts = $leg['stops'] ?? [];
+                $seconds += $event['end'] - $event['start'];
+                $meters += $leg['meters'];
+                $cost += $leg['dated_fares'][$date]['cost_minor'] ?? $leg['cost_minor'] ?? 0;
+                $pauses = array_filter($parts, fn ($part) => ! isset($part['meters']));
+                $still += array_sum(array_column($pauses, 'seconds'));
+                $split += (int) in_array('transfer', array_column($parts, 'kind'), true);
+                $meals += count(array_filter($pauses, fn ($part) => $part['kind'] === 'pause'));
+            }
+        }
+        $this->assertGreaterThan(0, $split, 'The fixture changes vehicles at a hub.');
+        $this->assertGreaterThan(0, $meals, 'The fixture stops for a meal on the way.');
+        $legs = DB::table('itinerary_route_segments')->get();
+        $this->assertGreaterThan(count(array_filter(array_merge(...array_values($summary['timeline'])), fn ($event) => $event['type'] === 'travel')), $legs->count());
+        $this->assertEqualsWithDelta($meters / 1000, $legs->sum('distance_km'), 0.001 * $legs->count());
+        // Waiting at the hub and eating are stops of their own, not travel.
+        $this->assertEqualsWithDelta(($seconds - $still) / 60, $legs->sum('duration_minutes'), 0.01 * $legs->count());
+        $this->assertEquals($cost, round(100 * $legs->sum('estimated_cost')));
+        $this->assertEqualsWithDelta($meters / 1000, $version->total_distance_km, 0.006);
+        // No stop overlaps the next one, including the parts of the split journey.
+        $end = null;
+        foreach (DB::table('itinerary_stops')->orderBy('stop_order')->get() as $stop) {
+            $this->assertTrue($end === null || $stop->planned_arrival >= $end, $stop->title_override);
+            $end = $stop->planned_departure;
+        }
+    }
+
     public function test_a_car_drives_to_the_village_without_a_change(): void
     {
         $this->places();

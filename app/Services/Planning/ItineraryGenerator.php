@@ -16,10 +16,12 @@ use App\Services\Geographic\GeographicException;
  */
 final class ItineraryGenerator
 {
-    public const REVISION = 'complete-journey-v5';
+    public const REVISION = 'complete-journey-v6';
 
     /** Kept with the plan as evidence; the pages no longer repeat it. */
     public const SUGGESTION_NOTE = 'Stops marked "Map suggestion" come from OpenStreetMap and are not verified. Check access, hours and fees locally.';
+
+    private const ESTIMATED_NOTE = 'an estimated travel time because no usable road route was available';
 
     public function __construct(
         private AttractionRanker $ranker,
@@ -85,7 +87,7 @@ final class ItineraryGenerator
 
         // One final check of the whole trip, across every segment.
         $progress('validating');
-        $matrix = $this->travel->matrix($evidence, $skeleton['source']);
+        $matrix = $this->travel->matrix($evidence, $diagnostics['provider']);
         $validation = $this->scheduler->validate([
             'timezone' => $input['timezone'], 'days' => $skeleton['days'], 'visits' => $scheduled, 'budget_minor' => $input['budget_minor'],
             'required_destinations' => array_fill_keys(array_keys($input['destinations']), 1),
@@ -117,6 +119,10 @@ final class ItineraryGenerator
         if ($validation['status'] !== 'feasible') {
             return $this->infeasible($diagnostics, array_values($validation['reasons']));
         }
+        foreach ($diagnostics['optimized_routes'] as $date => $_) {
+            // Free time added later can change the travel of a day, so record what the accepted timetable takes.
+            $diagnostics['optimized_routes'][$date]['scheduled_travel_seconds'] = $validation['days'][$date]['travel_seconds'];
+        }
         $this->explain($timeline, $matrix, $input, $diagnostics);
         $diagnostics['coverage'] = $this->coverage($input, $timeline, $matrix, $scheduled, $skeleton['days']);
         array_unshift($diagnostics['coverage']['notes'], ...$skeleton['warnings']);
@@ -132,7 +138,7 @@ final class ItineraryGenerator
 
         return ['status' => 'succeeded', 'diagnostics' => $diagnostics, 'timeline' => $timeline, 'validation' => $validation,
             'days' => $skeleton['days'], 'points' => $points, 'matrix' => $matrix, 'matrix_evidence' => $evidence,
-            'stop_reasons' => $reasons, 'stays' => $input['package_evidence']['stays'] ?? []];
+            'stop_reasons' => $reasons, 'removed_by_you' => $input['removed_by_you'] ?? [], 'stays' => $input['package_evidence']['stays'] ?? []];
     }
 
     private function assumptions(array $input): array
@@ -165,6 +171,10 @@ final class ItineraryGenerator
                 $diagnostics['omissions'][] = ['code' => 'catalog_evidence', 'destination' => $destination,
                     'message' => trim('No suitable reviewed attraction is available in the bounded destination catalog. '.implode(' ', $summary['missing']))];
             }
+        }
+        foreach (array_intersect($input['removed_by_you'] ?? [], array_keys($input['attractions'])) as $id) {
+            $diagnostics['omissions'][] = ['code' => 'removed_by_you', 'visit' => $id];
+            unset($input['attractions'][$id]);
         }
         foreach ($input['attractions'] as $id => $place) {
             if ($place['issues']) {
@@ -243,7 +253,8 @@ final class ItineraryGenerator
             $ends = array_merge(array_column($segmentDays, 'origin'), array_filter(array_column($segmentDays, 'endpoint')), [$segment['destination']]);
             $local = [];
             if (array_diff_key($candidates, $skeleton['evidence'])) {
-                [$local] = $this->travel->legs($input, array_intersect_key($points, array_flip([...$ends, ...$ids])), $segmentDays);
+                [$local, $source] = $this->travel->legs($input, array_intersect_key($points, array_flip([...$ends, ...$ids])), $segmentDays);
+                $skeleton['source'] = $this->travel->source($skeleton['source'], $source);
             }
             $legs = $this->travel->merge($local, $skeleton['evidence']);
             $matrix = $this->travel->matrix($legs, $skeleton['source']);
@@ -251,7 +262,7 @@ final class ItineraryGenerator
             $schedule = new SegmentSchedule($this->scheduler, $matrix, $input['timezone'], $segmentDays, $candidates,
                 $reserved[$index] + $share, $left - $future, $checks);
             $schedule->plan($this->propose($candidates, $segmentDays, $share, $points, $matrix, $diagnostics));
-            $diagnostics['optimized_routes'] += $schedule->improve(new TwoOpt(maxPasses: 2, maxMoves: 12), $usualOrder);
+            $diagnostics['optimized_routes'] += $schedule->improve(new TwoOpt, $usualOrder);
             $checks = max(0, $checks - $schedule->checks);
             $before = $schedule->cost();
             [$part, $legs, $points, $days] = $this->freeTime($freeTime, $input, $segment, $segmentDays, $schedule, $candidates, $legs,
@@ -440,12 +451,7 @@ final class ItineraryGenerator
         $covered = array_flip(array_column($scheduled, 'destination'));
         $thin = array_values(array_map(fn ($region) => $region['label'], array_diff_key($input['destinations'], $covered)));
         $suggested = array_filter(array_merge([], ...array_values(array_column($days, 'breaks'))), fn ($break) => ($break['kind'] ?? null) === 'sight');
-        $estimated = 0;
-        foreach ($timeline as $date => $events) {
-            foreach ($events as $event) {
-                $estimated += (int) ($event['type'] === 'travel' && ! empty($matrix->leg($event['from'], $event['to'], $date)['estimated']));
-            }
-        }
+        $estimated = self::estimatedJourneys($timeline, $matrix);
         $notes = [];
         if ($thin) {
             $notes[] = 'We have few reviewed places for '.implode(', ', $thin).', so this plan covers the journey, meals and time to explore.';
@@ -454,10 +460,37 @@ final class ItineraryGenerator
             $notes[] = self::SUGGESTION_NOTE;
         }
         if ($estimated > 0) {
-            $notes[] = $estimated.($estimated === 1 ? ' journey uses' : ' journeys use').' an estimated travel time because no usable road route was available. Allow extra time.';
+            $notes[] = self::estimatedNote($estimated);
         }
 
         return ['level' => $estimated > 0 ? 4 : (! $scheduled ? 3 : ($thin || $suggested ? 2 : 1)), 'notes' => $notes];
+    }
+
+    /** The notice above a plan after its visits changed: other notes stay, the count of estimated journeys is taken again. */
+    public static function revisedCoverage(array $coverage, array $timeline, DirectedTravelMatrix $matrix): array
+    {
+        $notes = array_values(array_filter($coverage['notes'] ?? [], fn ($note) => ! str_contains($note, self::ESTIMATED_NOTE)));
+        $estimated = self::estimatedJourneys($timeline, $matrix);
+
+        return ['notes' => $estimated > 0 ? [...$notes, self::estimatedNote($estimated)] : $notes] + $coverage;
+    }
+
+    /** Journeys estimated because the road provider had no usable route, not those of a mode that is always estimated. */
+    private static function estimatedJourneys(array $timeline, DirectedTravelMatrix $matrix): int
+    {
+        $estimated = 0;
+        foreach ($timeline as $date => $events) {
+            foreach ($events as $event) {
+                $estimated += (int) ($event['type'] === 'travel' && ! empty($matrix->leg($event['from'], $event['to'], $date)['estimated']));
+            }
+        }
+
+        return $estimated;
+    }
+
+    private static function estimatedNote(int $count): string
+    {
+        return $count.($count === 1 ? ' journey uses' : ' journeys use').' '.self::ESTIMATED_NOTE.'. Allow extra time.';
     }
 
     /** Tell the traveller about unpriced legs and days left free. */

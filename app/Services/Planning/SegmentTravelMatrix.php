@@ -37,8 +37,9 @@ final class SegmentTravelMatrix
                 // anything longer goes back to the queue, where finished matrices are still cached.
                 if ($exception->status !== 429 || $attempt >= 5 || ($exception->retryAfter ?? 60) > 3) {
                     // 422 means the provider has no roads for these points, so asking again cannot help. Other
-                    // failures are retried through the queue first; the last attempt accepts estimates.
-                    if (($exception->status !== 422 && empty($input['allow_estimates'])) || ($input['mode']['profile'] ?? null) === null) {
+                    // failures are retried through the queue first; the last attempt accepts estimates. The fallback
+                    // speed is a driving speed, so other modes never use it.
+                    if (($exception->status !== 422 && empty($input['allow_estimates'])) || ($input['mode']['profile'] ?? null) !== 'driving') {
                         throw $exception;
                     }
                     $input['mode'] = array_replace($input['mode'], ['profile' => null], config('planner.fallback_route'));
@@ -77,10 +78,19 @@ final class SegmentTravelMatrix
         foreach ($runs as [$runDays, $ids]) {
             [$legs, $from] = $this->legs($input, array_intersect_key($points, array_flip($ids)), $runDays);
             $evidence = $this->merge($evidence, $legs);
-            $source = $from ?: $source;
+            $source = $this->source($source, $from);
         }
 
         return [$this->matrix($evidence, $source), $evidence];
+    }
+
+    /**
+     * The provider behind a plan made of several requests. Legs of a request that fell back to estimates are marked one
+     * by one, so the plan keeps the road provider of the others.
+     */
+    public function source(array $current, array $next): array
+    {
+        return $current === [] || (($current['distance_type'] ?? null) === 'estimated' && $next !== []) ? $next : $current;
     }
 
     public function matrix(array $evidence, array $source): DirectedTravelMatrix

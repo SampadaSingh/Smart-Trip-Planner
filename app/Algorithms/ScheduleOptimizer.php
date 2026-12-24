@@ -116,8 +116,14 @@ final class ScheduleOptimizer
         return $this->validatePlan($this->prepare($constraints), $timeline, $matrix);
     }
 
-    /** Keep every requested visit while trying bounded adjacent swaps on one day. */
-    public function optimizeDay(array $constraints, array $orders, string $date, DirectedTravelMatrix $matrix): array
+    /**
+     * Keep every requested visit and shorten the travel time of one day: neighbour swaps, which can also repair an order
+     * that does not fit, then 2-opt. Every accepted order passed the complete schedule check.
+     *
+     * @param  array<int, string>  $anchors  Zero-based visit index => visit that must stay there.
+     * @return array The schedule, with "optimization": the figures before and after, the accepted moves and the reason to stop.
+     */
+    public function optimizeDay(array $constraints, array $orders, string $date, DirectedTravelMatrix $matrix, array $anchors = []): array
     {
         if (! isset($orders[$date])) {
             throw new InvalidArgumentException('The selected day is outside the itinerary.');
@@ -125,12 +131,18 @@ final class ScheduleOptimizer
         $exact = $this->withoutRepairs();
         $best = $exact->optimize($constraints, $orders, $matrix);
         $bestOrders = $orders;
+        $before = $this->dayFigures($best, $date, $matrix);
+        $swaps = [];
+        $travel = fn (array $result) => $result['status'] === 'feasible' ? $result['days'][$date]['travel_seconds'] : null;
         $tried = [serialize($orders[$date]) => true];
         for ($pass = 0; $pass < min(24, count($orders[$date]) ** 2); $pass++) {
             $improved = false;
             foreach ($bestOrders[$date] as $index => $_) {
                 if ($index + 1 >= count($bestOrders[$date])) {
                     break;
+                }
+                if (isset($anchors[$index]) || isset($anchors[$index + 1])) {
+                    continue;
                 }
                 $candidateOrders = $bestOrders;
                 [$candidateOrders[$date][$index], $candidateOrders[$date][$index + 1]] =
@@ -144,6 +156,7 @@ final class ScheduleOptimizer
                 $candidateTravel = $candidate['days'][$date]['travel_seconds'] ?? PHP_INT_MAX;
                 $bestTravel = $best['days'][$date]['travel_seconds'] ?? PHP_INT_MAX;
                 if ($candidate['status'] === 'feasible' && ($best['status'] !== 'feasible' || $candidateTravel < $bestTravel)) {
+                    $swaps[] = ['first' => $index, 'last' => $index + 1, 'before' => $travel($best), 'after' => $candidateTravel];
                     $best = $candidate;
                     $bestOrders = $candidateOrders;
                     $improved = true;
@@ -154,8 +167,52 @@ final class ScheduleOptimizer
                 break;
             }
         }
+        $reason = 'no_feasible_order';
+        if ($best['status'] === 'feasible') {
+            $order = $bestOrders[$date];
+            $locations = array_map(fn ($id) => $constraints['visits'][$id]['location'], array_combine($order, $order));
+            $day = $constraints['days'][$date];
+            $route = (new TwoOpt(maxStops: $this->maxVisitsPerDay))->improve($order, $locations, $matrix, $day['origin'], $day['endpoint'] ?? null,
+                function (array $proposal) use (&$best, $exact, $constraints, $orders, $date, $matrix, $travel): bool {
+                    $candidate = $exact->optimize($constraints, array_replace($orders, [$date => $proposal]), $matrix);
+                    // Breaks at a place of their own add legs that the bare visit route does not see.
+                    if ($candidate['status'] !== 'feasible' || $travel($candidate) >= $travel($best)) {
+                        return false;
+                    }
+                    $best = $candidate;
 
-        return $best;
+                    return true;
+                }, $anchors);
+            $reason = $route['reason'];
+            foreach ($route['swaps'] as $swap) {
+                $swaps[] = ['before' => (int) ceil($swap['before']), 'after' => (int) ceil($swap['after'])] + $swap;
+            }
+        }
+        $after = $this->dayFigures($best, $date, $matrix);
+
+        return $best + ['optimization' => ['objective' => 'seconds', 'improved' => $after !== null && ($before === null || $after['travel_seconds'] < $before['travel_seconds']),
+            'before' => $before, 'after' => $after, 'swaps' => $swaps, 'reason' => $reason]];
+    }
+
+    /** Order, travel time, distance and transport cost of a feasible day, read from its timeline. Null when it is not feasible. */
+    private function dayFigures(array $result, string $date, DirectedTravelMatrix $matrix): ?array
+    {
+        if ($result['status'] !== 'feasible') {
+            return null;
+        }
+        $meters = $cost = $unpriced = $estimated = 0;
+        foreach ($result['timeline'][$date] as $event) {
+            if ($event['type'] === 'travel') {
+                $leg = $matrix->leg($event['from'], $event['to'], $date);
+                $meters += $leg['meters'];
+                $cost += $leg['cost_minor'];
+                $unpriced += (int) ! empty($leg['unpriced']);
+                $estimated += (int) (! empty($leg['estimated']) || ($matrix->source['distance_type'] ?? null) === 'estimated');
+            }
+        }
+
+        return ['order' => $result['orders'][$date], 'travel_seconds' => $result['days'][$date]['travel_seconds'], 'meters' => (int) round($meters),
+            'cost_minor' => $cost, 'unpriced_legs' => $unpriced, 'estimated_legs' => $estimated];
     }
 
     private function evaluate(array $snapshot, array $orders, DirectedTravelMatrix $matrix, int &$states): array

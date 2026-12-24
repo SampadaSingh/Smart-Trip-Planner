@@ -77,6 +77,7 @@ Defaults are constructor-configurable unless identified as snapshot/provider bou
 | Knapsack | 60 optional items, 100,000,000 minor units of remaining capacity and 50,000 cumulative retained predecessor states |
 | Grouping (per segment) | 60 places, 14 days, 12 visits/day, fixed seeding and one retry of deferred visits |
 | Nearest neighbor | 12 visits/day and 2,000 branch expansions |
+| Optimize one day (`ScheduleOptimizer::optimizeDay`) | Neighbour swaps (which can also repair an order that does not fit), then 2-opt with the same limits. Every accepted order passed the full schedule check with less travel time |
 | 2-opt | 12 visits/day, 50 passes, 3,300 candidate reversals and an improvement tolerance of 1e-9 in the selected unit |
 | Scheduling (limits in `config/planner.php`, see [ITINERARY_GENERATION.md](ITINERARY_GENERATION.md)) | Before 2026-12-22: 14 days, 60 visits total, 12 visits/day, 4 breaks/day, 256 states per day per evaluation and 20 repair evaluations beyond the incumbent |
 | Snapshot limits | 16 opening intervals per requested civil date, 68 timeline events/day at default visit/break caps, and 92 days per reviewed-hours adapter range. OSRM uses the configured 20-point request cap. |

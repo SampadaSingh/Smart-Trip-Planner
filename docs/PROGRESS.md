@@ -2,6 +2,18 @@
 
 Last updated: **2026-12-24 (Asia/Kathmandu)**.
 
+## 2026-12-24: Shortest order is kept, and edits keep what the traveller set
+
+- **Cause of the wrong routes:** after 2-opt, `SegmentSchedule::improve` accepted the packages' usual order even when it took up to 10% longer (since d25df69), and 2-opt itself stopped after 2 passes and 12 moves. The usual order now only breaks ties and 2-opt uses its documented limits. Engine `complete-journey-v6`.
+- **Optimize this day** also uses 2-opt, leaves started and finished visits in place, and shows the figures before and after or says that no shorter order was found.
+- **Edits:** plans with a day without visits, or a travel day that starts early, can be edited again. Saving no longer clears fixed times. A removed visit takes its fixed time and length with it. Reasons for left-out places survive an edit. The page returns to the edited day.
+- A place removed by hand stays out when the trip is generated again.
+- **Labels:** by road, on mapped paths and estimated are told apart, also in mixed totals. A journey is shown before the waiting that follows it. Fixed times are under a collapsed **Set time**.
+- **Optimize route** for Saved choices may now change the first and last stop as well. Before, both were fixed, so three stops could never be reordered.
+- The Explore route preview never returns a longer order than the one asked for, and no longer fails when that order has no complete route.
+- Checks: PHP 721 passed, JavaScript 68 passed, Pint, Blade compilation and `npm run build` passed. Page checked in the browser from rendered test data. No migrations. Not tested: live routing services and the live queue worker.
+- Itineraries saved earlier keep their old order until they are generated or optimized again. Restart the planner worker so that it loads the new engine.
+
 ## 2026-12-24: The three failing tests are fixed
 
 - Route preview, matrix and optimization now answer 422, not 500, when a travel mode's routing profile is switched off (`RoutingRequest`).

@@ -58,6 +58,7 @@ final class ItineraryProposalWriter
                 'stop_reasons' => $proposal['stop_reasons'] ?? [], 'stays' => $proposal['stays'] ?? [],
                 'coverage' => $proposal['diagnostics']['coverage'] ?? [],
                 'unplaced' => $proposal['unplaced'] ?? [], 'removed_by_you' => $proposal['removed_by_you'] ?? [],
+                'optimization' => $proposal['optimization'] ?? null,
             ], JSON_THROW_ON_ERROR),
         ]);
         $dayNumber = $sum = 0;
@@ -252,7 +253,8 @@ final class ItineraryProposalWriter
             ? 'intercity_transport' : 'local_transport';
         $local = ($event['kind'] ?? 'ride') === 'local';
         $first = $event['first'] ?? true;
-        $estimated = $matrix->source['distance_type'] !== 'road' || ! empty($leg['estimated']);
+        // Roads and walking paths are both provider routes.
+        $estimated = ! in_array($matrix->source['distance_type'], ['road', 'path'], true) || ! empty($leg['estimated']);
         $minutes = round($event['seconds'] / 60, 2);
         $distance = round($event['meters'] / 1000, 3);
         if (! $first && $priced) {

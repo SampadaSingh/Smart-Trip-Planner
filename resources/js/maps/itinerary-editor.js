@@ -28,25 +28,38 @@ export function initializeItineraryEditor(root) {
         changed('Order changed locally. Save as a proposal to validate travel, hours, budget and day limits.');
     }
 
+    const minutes = time => { const [hours, rest] = time.split(':').map(Number); return hours * 60 + rest; };
+
     function payload(optimizeDate = null) {
         const orders = {};
         const locks = {};
+        const durations = {};
         const dayStarts = {};
         for (const list of lists) {
             dayStarts[list.dataset.editList] = list.closest('[data-itinerary-day]').querySelector('[data-day-start]').value;
             orders[list.dataset.editList] = visits(list).map(card => {
                 const id = card.dataset.visitId;
-                locks[id] = null;
+                const start = card.querySelector('[data-visit-start]');
+                const end = card.querySelector('[data-visit-end]');
+                // An empty start frees the visit. The length is sent only when the end was changed.
+                locks[id] = start?.value || null;
+                if (end?.value && end.value !== end.defaultValue) {
+                    const length = minutes(end.value) - minutes(start?.value || end.dataset.arrival);
+                    if (!(length > 0)) throw new RangeError('The end of a visit must be after its start.');
+                    durations[id] = length;
+                }
                 return id;
             });
         }
         return { input_revision: Number(root.dataset.editRevision), generation_head: Number(root.dataset.editHead) || null,
-            orders, removed: [...removed], locks, day_starts: dayStarts,
+            orders, removed: [...removed], locks, durations, day_starts: dayStarts,
             ...(optimizeDate ? { optimize_date: optimizeDate } : {}) };
     }
 
     async function save(optimizeDate = null) {
         if (saving) return;
+        let body;
+        try { body = JSON.stringify(payload(optimizeDate)); } catch (exception) { note(exception.message); return; }
         saving = true;
         root.querySelectorAll('[data-save-itinerary], [data-optimize-day]').forEach(button => { button.disabled = true; });
         note(optimizeDate ? 'Optimizing and validating this day…' : 'Validating edits and saving a proposal…');
@@ -54,7 +67,7 @@ export function initializeItineraryEditor(root) {
             const response = await fetch(root.dataset.editUrl, { method: 'POST', credentials: 'same-origin',
                 headers: { Accept: 'application/json', 'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
-                body: JSON.stringify(payload(optimizeDate)) });
+                body });
             const result = await response.json();
             if (!response.ok) {
                 const detail = Object.values(result.errors || {}).flat()[0] || result.message || 'The edit could not be saved.';
@@ -62,7 +75,9 @@ export function initializeItineraryEditor(root) {
                 return;
             }
             delete root.dataset.unsaved;
-            window.location.assign(result.url);
+            // Come back to the day that was edited.
+            const date = optimizeDate || lists.find(list => !list.closest('[data-itinerary-day]').hidden)?.dataset.editList;
+            window.location.assign(date ? `${result.url}?date=${date}` : result.url);
         } catch {
             note('The proposal could not be saved. Check your connection and try again.');
         } finally {
@@ -82,7 +97,7 @@ export function initializeItineraryEditor(root) {
             changed('Optional visit removed locally. Save as a proposal to validate the remaining plan.');
         }
     });
-    root.addEventListener('change', event => { if (event.target.matches('[data-day-start]')) changed('Timing changed locally. Save as a proposal to recalculate travel, arrivals, departures and costs.'); });
+    root.addEventListener('change', event => { if (event.target.matches('[data-day-start], [data-visit-start], [data-visit-end]')) changed('Timing changed locally. Save as a proposal to recalculate travel, arrivals, departures and costs.'); });
     // Keyboard alternative to dragging: up/down reorder, left/right move to the adjacent day.
     root.addEventListener('keydown', event => {
         const handle = event.target.closest?.('.itinerary-drag-handle');

@@ -67,7 +67,8 @@ These are not stored columns.
 ## Managing the active itinerary
 
 - **Visit progress** (planned, in progress, completed, skipped) is recorded only on the active version, in `itinerary_stops.status` and `visit_records`.
-- **Edits** (reorder, move, remove, lock a time, change visit length or a day's start, add a date from Explore, optimize a day) are checked again and saved as a new `draft`. The active version stays until the draft is activated. Saving cancels a generation still waiting. A visit removed by hand is not added back by sync.
+- **Edits** (reorder, move, remove, lock a time, change visit length or a day's start, add a date from Explore, optimize a day) are checked again and saved as a new `draft`. The active version stays until the draft is activated. Saving cancels a generation still waiting. A visit removed by hand is not added back by sync or by generating again, until the place is made a must-visit or added to a date.
+- **Optimize this day** shortens the travel time of one day without moving fixed, started or finished visits. The new version keeps and shows the order, travel time, distance and transport cost before and after (`algorithm_summary_json.optimization`), or says that no shorter order was found.
 - **Calendar** and **PDF** views read the saved versions.
 
 ## Automatic sync with Saved choices
@@ -120,7 +121,7 @@ Any other setting change needs **Generate updated itinerary**.
 
 **Why long trips failed:** first the fixed 14-day cap; then, for anything near it, the all-or-nothing schedule, the missing travel days, the single matrix, and unpriced legs counted as an unknown (so failing) cost. In the running app no worker was processing the queue either, so requests stayed "queued" for good.
 
-## Now (engine `complete-journey-v5`)
+## Now (engine `complete-journey-v6`)
 
 A trip is a journey first: getting there, changes and meals on the way, time at the destination, nights and the way back. Catalog places are added to that frame, so a destination without any still gets a complete plan. The local rules make every decision. Published packages only nudge the ranking.
 

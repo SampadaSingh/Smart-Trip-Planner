@@ -17,6 +17,21 @@ use Illuminate\Validation\ValidationException;
 
 final class ItineraryInput
 {
+    /**
+     * Visits the traveller took out by hand that should stay out of a new plan. Saving the place afterwards, or making it
+     * a must-visit, is a new wish and ends that.
+     *
+     * @param  list<string>  $removed
+     * @return list<string>
+     */
+    public static function stillRemoved(array $removed, array $before, array $now): array
+    {
+        $chosen = fn (array $input, string $id) => ($input['attractions'][$id]['chosen'] ?? false) && $input['attractions'][$id]['priority'] !== 'excluded';
+
+        return array_values(array_filter($removed, fn ($id) => ($now['attractions'][$id]['priority'] ?? null) !== 'must_visit'
+            && ($chosen($before, $id) || ! $chosen($now, $id))));
+    }
+
     /** Selected village destinations ('region-{id}' => true) for the trip being captured. */
     private array $villages = [];
 

@@ -77,7 +77,7 @@ final class SegmentSchedule
         $this->balance();
     }
 
-    /** Shorten each day's route, then prefer the usual order of similar itineraries where it costs little travel. */
+    /** Shorten each day's route. The usual order of similar itineraries only decides between equally short ones. */
     public function improve(TwoOpt $optimizer, array $usualOrder): array
     {
         $diagnostics = [];
@@ -94,8 +94,9 @@ final class SegmentSchedule
                 return isset($usualOrder[$id]) ? array_shift($known) : $id;
             }, $this->orders[$date]);
             $check = $usual === $this->orders[$date] ? null : $this->check($date, $usual);
-            if ($check !== null && $check['issue'] === null && $check['travel'] <= 1.1 * $this->results[$date]['travel']) {
-                $this->accept($date, $usual);
+            if ($check !== null && $check['issue'] === null && $check['travel'] <= $this->results[$date]['travel']
+                && $check['cost'] <= $this->results[$date]['cost'] && $this->accept($date, $usual)) {
+                $diagnostics[$date]['order'] = $usual;
             }
         }
 
