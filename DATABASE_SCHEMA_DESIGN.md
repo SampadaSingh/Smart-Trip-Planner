@@ -1,5 +1,7 @@
 # Database Schema Design: Smart Trip Planner
 
+> **Proposal, not the current schema.** For what is implemented see [DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md#trip-and-itinerary-tables-as-implemented).
+
 ## 1. Database Design Overview
 
 This design uses MariaDB 10.4.32 and Laravel 12 conventions. It follows the requirements in `design.md` without adding booking, payment, real-time location, or complete trail-GIS features.

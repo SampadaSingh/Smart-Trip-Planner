@@ -42,6 +42,38 @@ Desktop uses list/map columns; narrow layouts stack panels and keep map controls
 
 Actual width check: `/explore` and `/admin/geographic` had no document horizontal overflow at all nine listed widths (18 measurements); map heights were 360/440/490 px across narrow/tablet/desktop breakpoints. Browser source was an isolated MySQL fixture schema, not the application's live user storage. Screenshots were reviewed inline only. Personal geolocation consent, actual tile outage/recovery, exhaustive keyboard review and full queued-import native lifecycle remain unverified; no fixture POI is presented as real imported OSM data.
 
+## Trip and itinerary scripts
+
+Added after the geographic work above.
+
+- `generation-modal.js`: the generation popup over the trip page ([behaviour](ITINERARY_GENERATION.md#the-popup)).
+- `itinerary-sync.js`: submits the Saved choices sync when the active itinerary opens.
+- `fresh-on-return.js`: reloads trip and itinerary pages restored by Back or Forward, unless they hold unsaved edits.
+
+## Addresses and typography
+
+**Addresses** are shortened for display only, by `App\Support\ShortAddress`: "Kalanki, कलंकी, Kathmandu-14, …, 44614, Nepal" shows as "Kalanki, Kathmandu".
+
+- The first part is kept (with a house number joined to the next part). The locality is the municipality, else the district, else a ward-numbered city, else the last useful part.
+- Country, province and postcode are dropped, and the script the address starts in (Nepali or English) is preferred.
+- Used for start and end on the trip page, itinerary stops, map, budget lines, assumptions, calendar and PDF. `ShortAddress::within` shortens a known address inside a longer label.
+- The database keeps the full text and coordinates. The edit form shows the full value, because that field is what gets saved.
+
+**Typography** is set in `resources/css/typography.css` for the trip, itinerary, Explore, place and budget views.
+
+| Level | Colour | Weight |
+|---|---|---|
+| Page title (`h1`) | `#12211a` | 760 |
+| Section heading (`h2`) | `#12211a` | 730 |
+| Sub-heading (`h3`) | `#12211a` | 680 |
+| Item title that is not a heading | `#12211a` | 700 |
+| Key values (totals, times, settings) | `#12211a` | 600 |
+| Descriptions, hints, labels | `#516259` | 400 |
+
+Notices, errors and text on the dark trip summary card keep their own colours. Place descriptions are 0.8125rem and Explore card text 12px.
+
+The "not verified" OpenStreetMap message is not repeated on itinerary pages; affected stops carry a **Map suggestion** tag. The stored notes and the map attribution are unchanged.
+
 ## Current boundaries
 
-This interface previews geographic routes and saved places only. It does not generate an itinerary, optimize stops, estimate a budget, assign schedules or claim unimplemented recommendations. The original illustrative landing map remains labeled honestly unless replaced with a real map. Public Nominatim autocomplete and automated tile prefetching are absent.
+The geographic pages described above preview routes and saved places; itineraries are generated from the trip pages ([workflow](ITINERARY_GENERATION.md)). The geographic pages themselves do not generate an itinerary, optimize stops, estimate a budget, assign schedules or claim unimplemented recommendations. The original illustrative landing map remains labeled honestly unless replaced with a real map. Public Nominatim autocomplete and automated tile prefetching are absent.

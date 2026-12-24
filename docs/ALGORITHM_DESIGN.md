@@ -33,7 +33,7 @@ The DoTM extension snapshots only confirmed, active, dated route fare rows into 
 
 ## Editing and recalculation status
 
-Manual add/reorder/move/remove/lock, bounded visit duration and later daily start actions call `ItineraryGenerationRuns` and reschedule/validate a proposal. The active version is retained until explicit activation. A start must remain within trip availability; required breaks and reviewed hours are rechecked. The direct unit case verifies 07:00–07:30, 60 minutes travel, 08:30–09:15, 15 minutes travel, and 09:30–10:30. A longer first visit shifts downstream times; an overlong day is rejected. This is full proposal validation, not yet the SRD's affected-segment-only delay/skip replanning. Trip-wide transport changes update input/revision and need regeneration. Per-leg mode switching remains absent.
+Manual add/reorder/move/remove/lock, bounded visit duration and later daily start actions call `ItineraryGenerationRuns` and reschedule/validate a proposal. The active version is retained until explicit activation (the Saved choices sync is the one exception; see [ITINERARY_GENERATION.md](ITINERARY_GENERATION.md#automatic-sync-with-saved-choices)). A start must remain within trip availability; required breaks and reviewed hours are rechecked. The direct unit case verifies 07:00–07:30, 60 minutes travel, 08:30–09:15, 15 minutes travel, and 09:30–10:30. A longer first visit shifts downstream times; an overlong day is rejected. This is full proposal validation, not yet the SRD's affected-segment-only delay/skip replanning. Trip-wide transport changes update input/revision and need regeneration. Per-leg mode switching remains absent.
 
 ## Required validation before claiming alignment
 

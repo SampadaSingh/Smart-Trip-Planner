@@ -1,5 +1,32 @@
 # Proposed system architecture
 
+## Current implementation: trips and itineraries (2026-12-24)
+
+A Laravel monolith with Blade pages, small vanilla JavaScript modules and a database queue. This section reflects the code; the dated revisions and numbered proposal sections below are kept as history.
+
+```mermaid
+flowchart LR
+    B[Trip, Explore and itinerary pages] --> C[TripController and ItineraryController]
+    C --> D[TripDraftService: settings, Saved choices, revision]
+    C --> R[ItineraryGenerationRuns: request, activate, edit]
+    C --> S[ItinerarySync]
+    R --> Q[(itineraries queue)]
+    Q --> J[GenerateItinerary job]
+    J --> G[ItineraryGenerator or TrekPlanner]
+    R --> W[ItineraryProposalWriter]
+    S --> R
+    D --> DB[(MySQL)]
+    W --> DB
+    C --> T[TripItineraries: derived trip state] --> DB
+    B -. progress popup polls .-> C
+```
+
+- Workflow, sync, revision rules and queue: [ITINERARY_GENERATION.md](ITINERARY_GENERATION.md).
+- Tables and statuses: [DATABASE_DESIGN.md](DATABASE_DESIGN.md#trip-and-itinerary-tables-as-implemented).
+- Address and typography conventions: [UI_IMPLEMENTATION.md](UI_IMPLEMENTATION.md#addresses-and-typography).
+
+Two statements in older sections no longer hold: runs are not named `running`, `succeeded` or `infeasible`, and the active itinerary can be replaced without an explicit activation, but only by the Saved choices sync, which keeps the earlier version.
+
 ## Implemented Step 6 revision — itinerary-first workflow (2026-12-02)
 
 Trip creation uses explicit location search through the existing authenticated Nominatim endpoint. Readable result buttons capture hidden validated coordinates; editing a location label clears its coordinates to prevent a stale label/point pair. Existing unresolved drafts remain stored and generation asks the owner to select a search result. No new geocoder or map dependency was introduced.
@@ -111,7 +138,7 @@ tests/{Feature,Unit,Integration}/
 
 ## 4. Proposed HTTP contract
 
-Keep existing auth names and `/app` and `/admin` prefixes. The trip draft, generation and activation paths use Laravel named routes in Blade. Editing, expenses, progress, replanning and export are proposed.
+*Historical proposal; `routes/web.php` is authoritative.* Keep existing auth names and `/app` and `/admin` prefixes. The trip draft, generation and activation paths use Laravel named routes in Blade. Editing, expenses, progress, replanning and export are proposed.
 
 | Route group | Behavior |
 |---|---|
@@ -128,6 +155,8 @@ Keep existing auth names and `/app` and `/admin` prefixes. The trip draft, gener
 Never authorize a child ID solely because its parent URL is authorized: scope version/day/stop/run/expense to the requested trip. Current admins cannot enter the traveler dashboard; preserve that tested behavior. Admin management does not automatically grant access to travelers' private plans.
 
 ## 5. Generation, saving, and confirmation
+
+*Original proposal. The implemented behaviour is in [ITINERARY_GENERATION.md](ITINERARY_GENERATION.md).*
 
 1. Validate complete generation input separately from incomplete draft storage. Resolve mandatory **destinations** to required day/region coverage and mandatory **attractions** to required visits; one is not a substitute for the other.
 2. Snapshot trip input revision, preferences, catalog versions, local timezone, cost assumptions, and routing data. Filter inactive/excluded/unsupported candidates before scoring.

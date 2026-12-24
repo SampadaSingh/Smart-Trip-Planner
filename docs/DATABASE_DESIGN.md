@@ -1,5 +1,47 @@
 # Database design and migration proposal
 
+## Trip and itinerary tables as implemented
+
+Updated 2026-12-24. This section describes the current code. The dated notes and proposals below it are history; where they differ, this section applies. Behaviour is in [ITINERARY_GENERATION.md](ITINERARY_GENERATION.md).
+
+```mermaid
+erDiagram
+    USERS ||--o{ TRIPS : owns
+    USERS ||--o{ SAVED_PLACES : "wish list"
+    TRIPS ||--o| TRIP_PREFERENCES : has
+    TRIPS ||--o{ TRIP_DESTINATIONS : covers
+    TRIPS ||--o{ TRIP_DAY_AVAILABILITIES : "day windows"
+    TRIPS ||--o{ TRIP_ATTRACTION_PREFERENCES : "Saved choices"
+    ATTRACTIONS ||--o{ TRIP_ATTRACTION_PREFERENCES : chosen
+    ATTRACTIONS ||--o{ SAVED_PLACES : saved
+    TRIPS ||--o{ GENERATION_RUNS : requests
+    TRIPS ||--o{ ITINERARY_VERSIONS : history
+    GENERATION_RUNS |o--o| ITINERARY_VERSIONS : "result_version_id"
+    ITINERARY_VERSIONS ||--o{ ITINERARY_DAYS : has
+    ITINERARY_DAYS ||--o{ ITINERARY_STOPS : orders
+    ITINERARY_VERSIONS ||--o{ ITINERARY_ROUTE_SEGMENTS : has
+    ITINERARY_VERSIONS ||--o{ EXPENSE_ESTIMATES : has
+    ITINERARY_STOPS ||--o{ VISIT_RECORDS : progress
+```
+
+`trips` and the trip-owned `trip_interests` and `trip_transport_modes` hold the rest of the planning inputs.
+
+| Column | Values or role |
+|---|---|
+| `trips.status` | `draft`, `planned`, `completed`. Upcoming and current come from dates; `archived_at` and `deleted_at` record removal |
+| `trips.input_revision` | Raised only by planning inputs |
+| `trips.start_location_text`, `end_location_text` | Full address as chosen; coordinates in `start_/end_latitude` and `_longitude` |
+| `generation_runs.status` | String: `queued`, `processing`, `completed`, `failed`, `cancelled`. An impossible plan is `failed` with `diagnostics.outcome = infeasible` |
+| `generation_runs.stage` | `planning_routes`, `selecting_activities`, `scheduling`, `validating`, `saving` |
+| `generation_runs` (other) | `input_revision`, `idempotency_key`, `input_snapshot`, `result_version_id`, `failure_reason`, `job_id`, `attempts`, `attempt_token`, `lease_until` and timing columns |
+| `itinerary_versions.status` | `draft`, `active`, `superseded`. The generated `active_trip_id` is unique, so one active version per trip |
+| `itinerary_versions.version_reason` | `initial`, `regenerated`, `manual_edit`, `replan` (sync). `demo` exists in the schema and is unused |
+| `itinerary_versions.algorithm_summary_json` | Saved evidence: timeline, days, points, locks, visit lengths, coverage notes, `unplaced`, `removed_by_you` |
+| `itinerary_stops.status` | `planned`, `in_progress`, `completed`, `skipped`; `unavailable` exists in the schema |
+| `trip_attraction_preferences` | `preference_type` (`must_visit`, `preferred`, `excluded`), `is_selected`, `stop_order`, `visit_date`, `notes` |
+
+A version's input revision is read from the run that produced it; versions have no revision column of their own. Edits and syncs also record a `completed` run, so every version has one.
+
 Generation state (2026-12-23): `generation_runs` gains `job_id`, `stage`, `failure_reason`, `queued_at`, `heartbeat_at` and `failed_at`. `status` is a string: queued, processing, completed, failed or cancelled. An impossible plan is `failed` with `diagnostics.outcome = infeasible`.
 
 Persisted generation (Step 5, 2026-12-02) adds `generation_runs` with immutable revision/evidence, deduplication, worker lease and status, diagnostics and a unique nullable result-version reference. `itinerary_versions.active_trip_id` is a generated nullable unique key for active rows. Versions reuse the existing days, stops, route segments, estimates and algorithm records. Origin/finish landmarks are transport stops, so route legs retain their existing stop foreign keys. The additive migration is applied on the configured local MySQL database. See [the migration and seed record](PROGRESS.md#step-5-migration-and-kathmandu-pilot-seed-2026-12-02).

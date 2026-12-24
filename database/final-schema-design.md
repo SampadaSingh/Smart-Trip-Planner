@@ -2,6 +2,8 @@
 
 **Status:** Proposal for review only. No migrations, models, application code, or database tables have been changed.
 
+> **Proposal, not the current schema.** For what is implemented see [DATABASE_DESIGN.md](../docs/DATABASE_DESIGN.md#trip-and-itinerary-tables-as-implemented).
+
 ## 1. Design summary
 
 The inspected XAMPP database is `smart_trip_planner`. It contains 40 tables: the 32 application tables listed in the task and eight Laravel support tables. All tables except `migrations` currently have zero rows; `migrations` contains 24 applied-migration records. `php artisan migrate:status` reports all 24 migrations as applied. The schema was inspected read-only through `information_schema`; `php artisan db:show` itself cannot complete because the MariaDB server lacks `performance_schema.session_status`.

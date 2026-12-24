@@ -45,6 +45,12 @@ All costs are estimates, not quotations or confirmed prices. Users arrange and p
 
 ---
 
+## 0.2 Specification and implementation
+
+This document states what the product should be and how it should feel. It is not a list of finished features. Sections marked **Implemented** describe the current code; details live in [the workflow](docs/ITINERARY_GENERATION.md), [database](docs/DATABASE_DESIGN.md) and [UI](docs/UI_IMPLEMENTATION.md) documents.
+
+---
+
 # 1. Product vision and definition
 
 Smart Trip Planner is a responsive web application that helps travelers plan multi-day trips by combining preference-based attraction selection, route optimization, day-and-time scheduling, budget estimation and itinerary replanning.
@@ -269,6 +275,21 @@ Actual expenses are entered by the traveler as records for personal trip trackin
 15. During the trip, traveler records progress manually.
 16. If a disruption occurs, traveler reports it and requests replanning.
 17. System preserves completed activities and creates a revised itinerary version for the remaining activities.
+
+### Implemented planning workflow
+
+`Create trip → Add Saved choices (optional) → Generate → Review one proposal → Activate → Travel and record progress`
+
+Design rules for this flow:
+
+- The traveller decides when to generate. A generated plan is a proposal until activated.
+- Saved plans are never lost or overwritten. Each change makes a new version.
+- A small change should not cost the traveller their plan: changing only Saved choices updates the active itinerary when it is opened, keeping existing days, order, locked times and progress.
+- A change to the settings marks the itinerary outdated and offers to generate an updated one.
+- Waiting happens over the page the traveller is on, in plain words, with no job numbers.
+- A place that cannot fit is named with the reason, never dropped silently.
+
+Creating a trip is a three-step form (Places; Dates and people; Your style) with a live summary, a shorter grouping than the pages in 12.3. Editing is a single form, where trip type and trek route can be set. Disruption reporting and replanning (steps 16–17) are not implemented; the Saved choices update is not disruption replanning.
 
 ## 3.2 Main administrator workflow
 
@@ -1266,6 +1287,8 @@ Do not expose too many sliders at once. Use simple Low / Medium / High or a limi
 - Do not imply an AI chatbot is generating the itinerary.
 - Provide recoverable error state if generation fails.
 
+**Implemented:** a popup over the current page, not a separate page. It shows four steps (preparing, finding destinations, organizing days, optimizing routes), can be hidden or cancelled, offers Retry on failure and opens the proposal when ready.
+
 ## 12.4 Itinerary and trip management pages
 
 ### I-01 Generated itinerary overview
@@ -1278,6 +1301,8 @@ Do not expose too many sliders at once. Use simple Low / Medium / High or a limi
 - View calendar.
 - View map.
 - Edit and regenerate.
+
+**Implemented:** a proposal shows **Activate itinerary**; the active itinerary and all saved versions are reachable from the trip page.
 
 ### I-02 Day itinerary detail
 - Day number and date.
@@ -1332,6 +1357,8 @@ Do not expose too many sliders at once. Use simple Low / Medium / High or a limi
 - Feasibility warnings.
 - Select preferred version.
 
+**Status:** not implemented. Versions can be opened one at a time; there is no side-by-side comparison, and generation makes one proposal rather than several options.
+
 ### I-07 Itinerary history
 - Version number.
 - Creation time.
@@ -1339,6 +1366,8 @@ Do not expose too many sliders at once. Use simple Low / Medium / High or a limi
 - Active version indicator.
 - View old version.
 - Compare versions.
+
+**Implemented:** the trip page lists saved versions with their number and whether each is active, previously active, a proposal or outdated. Reason for regeneration and comparison are not shown.
 
 ### I-08 Expense overview
 - Estimated total.
@@ -1586,13 +1615,23 @@ Use yellow sparingly. Do not make the whole application dark or place long text 
 
 ## 13.3 Typography
 
-Use Inter, Manrope or DM Sans.
+Use Inter, Manrope or DM Sans. **Implemented:** Inter.
 - Clear page headings.
-- Medium-weight card titles.
+- Card titles firmer than the text below them.
 - Comfortable body text.
 - Tabular numerals for cost, time and duration.
 - Avoid tiny labels.
 - Avoid making every text element bold.
+
+Hierarchy comes from two things together, colour and weight:
+
+| Role | Colour | Weight |
+|---|---|---|
+| Titles and headings | Heading ink `#12211a` | 680–760 |
+| Item titles and key values | Heading ink `#12211a` | 600–700 |
+| Descriptions and supporting text | Soft text `#516259` | 400 |
+
+**Implemented** for trip, itinerary, Explore, place and budget views in `resources/css/typography.css`. These two colours refine Main text and Secondary text in 13.2 for those views; other pages still use the 13.2 tokens. Notices, errors and dark surfaces keep their own contrast. Some Explore and itinerary labels are still smaller than "Avoid tiny labels" intends.
 
 ## 13.4 Visual design principles
 
@@ -1608,6 +1647,7 @@ Use Inter, Manrope or DM Sans.
 - Avoid excessive gradients, glassmorphism, decorative blobs and random illustrations.
 - Do not fill admin forms with travel photography.
 - Make the footer on the public landing page full-width primary green (`#167C68`) with white typography and logo.
+- State a data-quality limit once, close to what it applies to. Prefer a short tag such as **Map suggestion** to a repeated paragraph. Keep required map attribution.
 
 ## 13.5 Navigation
 
@@ -1674,6 +1714,16 @@ Responsive rules:
 
 ---
 
+## 13.7 Place names and addresses
+
+**Implemented.**
+- Show places the way people say them: "Kalanki, Kathmandu", not the full geocoder string.
+- Shorten only for display; keep the full address and coordinates stored.
+- Keep the full value in the field where the traveller edits it.
+- Support Nepali and English names, and show what is available when the locality is unknown.
+
+---
+
 # 14. Database design
 
 ## 14.1 Database principles
@@ -1715,6 +1765,8 @@ Main relationships:
 - A stage references from/to places and optional overnight locations.
 - A destination may have many occasions/events.
 - Administrators create and update reference data.
+
+**Implemented schema:** the tables below are the design specification, and several columns and values differ in the code (for example `trips.status` is `draft`, `planned` or `completed`, trips carry an `input_revision`, and `generation_runs` records each generation). Migrations and [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md#trip-and-itinerary-tables-as-implemented) are authoritative.
 
 ## 14.3 Core tables
 
@@ -2430,6 +2482,8 @@ For plain PHP, retain equivalent folders for controllers, models/repositories, s
 # 16. API / route behavior outline
 
 If using Laravel or a JSON-based backend, use clear route groups and authorization middleware.
+
+**Implemented:** Laravel, with traveller routes under `/app`. The table below is an outline; `routes/web.php` is authoritative.
 
 Example endpoint inventory:
 

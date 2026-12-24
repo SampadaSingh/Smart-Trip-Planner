@@ -1,6 +1,114 @@
-# Itinerary generation
+# Trip and itinerary workflow, and itinerary generation
 
-How a sightseeing trip becomes a proposed itinerary. Treks use `TrekPlanner` and are not covered here. Algorithm details are in [ALGORITHM_DESIGN.md](ALGORITHM_DESIGN.md) and [ALGORITHMS.md](ALGORITHMS.md). Package recommendations are a separate feature: [SCRAPED_PACKAGE_RECOMMENDATIONS.md](SCRAPED_PACKAGE_RECOMMENDATIONS.md).
+The first part follows a trip from creation to an active itinerary, as implemented. The second part, from [Engine](#engine), explains how a sightseeing proposal is calculated. Treks use `TrekPlanner`: they share versions, activation and the popup, but not the engine below, automatic sync or itinerary editing. Tables and statuses are in [DATABASE_DESIGN.md](DATABASE_DESIGN.md#trip-and-itinerary-tables-as-implemented). Algorithm details are in [ALGORITHM_DESIGN.md](ALGORITHM_DESIGN.md) and [ALGORITHMS.md](ALGORITHMS.md). Package recommendations are a separate feature: [SCRAPED_PACKAGE_RECOMMENDATIONS.md](SCRAPED_PACKAGE_RECOMMENDATIONS.md).
+
+## Creating a trip
+
+1. The traveller opens **New trip** (`/app/trips/create`), a three-step form: Places (name, destinations in order, start and end), Dates and people (dates, daily hours, budget, party) and Your style (interests, transport, pace, rest days). The home page form can prefill destination, dates and party size. A trip can also be started from a package recommendation or a trek route. All paths go through `TripDraftService::create`.
+2. The traveller's defaults (pace, indoor or outdoor, interests, transport mode, currency) are copied onto the trip, and what the form submits replaces them. Later profile changes do not alter the trip. The three-step form always uses NPR. Later changes are made on a single edit form.
+3. A trip with a destination or trek route becomes `planned`. It stays `draft` if the traveller saves it as a draft or has chosen nowhere to go.
+4. The trip page lists what is still missing for planning: destination, a start location (picked from search, or a name the destination catalog knows), a named end location, a supported transport mode, the date limit and one planning day per destination.
+5. The traveller adds places (optional) and chooses **Generate itinerary**. Nothing is generated automatically.
+
+`TripLifecycle` works out draft, upcoming, current, completed, archived and deleted. Only draft, upcoming and current trips can be changed.
+
+## Explore and Saved choices
+
+Two different lists exist:
+
+| List | Belongs to | Stored in | Effect on itineraries |
+|---|---|---|---|
+| **Saved choices** | One trip | `trip_attraction_preferences` | Planned and synced |
+| **Saved places** | One traveller | `saved_places` | A personal wish list. Never added to a trip by itself; the interest tags of saved places count a little in ranking |
+
+- In Explore with a trip selected, adding a place or **Select place** saves it to that trip at once (`PUT /app/trips/{trip}/stops`). Without a trip, a signed-in traveller saves to Saved places. A visitor only adds to the road preview.
+- A choice has a priority (`must_visit`, `preferred`, `excluded`), whether it is a selected stop (`is_selected`), an order and an optional date. An unselected or excluded row is not scheduled.
+- A map (OpenStreetMap) place becomes an attraction marked `needs_review` when selected.
+
+## Generating a proposal
+
+1. **Generate** posts the trip's `input_revision`, an `idempotency_key` and the latest run the page saw. The server freezes the inputs into a `generation_runs` row and queues one job.
+2. A popup opens over the current page. There is no waiting page.
+3. The job produces **one** proposal: an `itinerary_versions` row with status `draft`, its days, stops, route legs and estimates.
+4. When it succeeds the popup opens the proposal. A plan that cannot be made ends as a failed run with its reasons, and nothing already saved changes.
+
+A repeated click or a replayed request returns the existing run. A second job is not created for a revision that already has a pending or matching completed run. The Generate button is hidden while a proposal or active itinerary matches the trip.
+
+### The popup
+
+`resources/js/generation-modal.js` shows four steps (Preparing your itinerary, Finding suitable destinations, Organizing daily schedules, Optimizing travel routes), advanced by the stage the job reports.
+
+- It checks after 1.2 seconds, then less often, up to every 10 seconds. After 60 seconds it says planning is taking longer than usual, and after 10 minutes it stops with **Retry**. Five lost checks in a row also offer **Retry**.
+- **Hide** leaves the job running, and the button then reads **View your itinerary** when it is done. **Cancel** cancels the run.
+- A trip opened while a run is pending reopens the popup. A pending run's address redirects there.
+- Without JavaScript the form still posts and the trip page says to reload.
+
+## Selecting and activating a proposal
+
+Generation does not offer several alternatives to choose between. The traveller reviews the proposal and chooses **Activate itinerary**. Edits and "Add to date" create further drafts, so a trip can hold several versions; all are listed on the trip page.
+
+Activation (`ItineraryGenerationRuns::activate`) locks the trip and requires that the proposal is still a `draft`, was built for the current `input_revision`, and that the active version has not changed since the page was loaded. The previous active version becomes `superseded`, visit progress is carried over, and the proposal becomes `active`. A trip has at most one active version, enforced by the database.
+
+## What is kept
+
+Every proposal, edit and sync is stored in MySQL as a new version. Versions are never overwritten or restamped, and reloading or going back shows the saved data. `TripItineraries` derives what the trip page shows:
+
+| State | Meaning |
+|---|---|
+| `not_generated` | No version yet |
+| `generating` | A run for the current revision is pending |
+| `proposed` | A draft for the current revision is waiting |
+| `selected` | The active itinerary matches the trip |
+| `outdated` | Saved versions were built for earlier settings |
+| `failed` | The run for the current revision failed |
+
+These are not stored columns.
+
+## Managing the active itinerary
+
+- **Visit progress** (planned, in progress, completed, skipped) is recorded only on the active version, in `itinerary_stops.status` and `visit_records`.
+- **Edits** (reorder, move, remove, lock a time, change visit length or a day's start, add a date from Explore, optimize a day) are checked again and saved as a new `draft`. The active version stays until the draft is activated. Saving cancels a generation still waiting. A visit removed by hand is not added back by sync.
+- **Calendar** and **PDF** views read the saved versions.
+
+## Automatic sync with Saved choices
+
+When the traveller changes only Saved choices and then opens the active itinerary, `ItinerarySync` updates it without a Generate step. The itinerary page submits this itself (`POST /app/trips/{trip}/itinerary-sync`), with an **Update now** or **Try again** button as fallback.
+
+It applies only when all of these hold:
+
+- the trip is editable and is not a trek;
+- there is an active version built for an earlier revision;
+- no run for the current revision is pending or completed;
+- trip type, dates and day windows, destinations, budget and currency, party size, pace, indoor or outdoor, interests, transport mode, start and finish are all unchanged.
+
+Result: a new version with `version_reason = replan`, activated immediately; the previous one is kept as `superseded`.
+
+- New places try their chosen date first, then the position adding the least straight-line distance. Days before today are not changed, and nothing is placed ahead of a visit that already happened.
+- Existing visits keep their day and order; locked times, visit lengths and progress are kept. Free time and map suggestions may be dropped to make room.
+- Withdrawn places are removed unless already started, completed or skipped.
+- Up to 30 new places are tried at once. A place that does not fit stays in Saved choices and is listed on the itinerary with the reason.
+- If current visits no longer fit, or road times are unavailable, nothing is changed and the reason is shown.
+
+Any other setting change needs **Generate updated itinerary**.
+
+## Revision rules
+
+`trips.input_revision` starts at 1 and records which version of the planning inputs a plan belongs to.
+
+| Change | Raises the revision |
+|---|---|
+| Dates, daily hours, day windows, destinations, budget, party, pace, interests, transport, start or end, indoor or outdoor, trek route | Yes |
+| Saved choices: add, remove, priority, order or date | Yes |
+| Title, description, archive, restore, mark completed | No |
+| Saving with nothing changed | No |
+
+- A version is **outdated** when its run's `input_revision` differs from the trip's.
+- Every change sends the revision it was made from. A stale one gets a 409 and nothing is saved.
+- The edit form also sends a `details_token`, so an old tab cannot undo a rename.
+- A run is failed with `revision_changed` if the trip moved on before or while it was planned. A run that finishes after a newer completed one is cancelled as `superseded`.
+- Itinerary saves also check that no newer run exists.
+
+## Engine
 
 ## Before (engine `transport-estimates-v3`)
 
@@ -103,7 +211,7 @@ All in `config/planner.php`: limits, pace, ranking weights, travel-day rules, jo
 
 `HybridItineraryPlanningTest` (new) covers short and long, city and intercity trips, travel days, split journeys, matrix size, must-visit places, fares, matching, repair, replacement, evidence, history, the queue and failures. `ItineraryGenerationTest`, `SightseeingTripPlanningTest` and `VillageDestinationPlanningTest` cover the existing behaviour.
 
-`CompleteJourneyPlanningTest` plans real journeys against an offline road service and checks every plan for overlaps, order, dates, repeats and the return. `ItineraryQueueReliabilityTest` covers the life of a request. `itinerary-status.test.js` covers the waiting page. `tests/Integration/MySqlItineraryGenerationTest` runs competing processes on MySQL (run it on its own).
+`CompleteJourneyPlanningTest` plans real journeys against an offline road service and checks every plan for overlaps, order, dates, repeats and the return. `ItineraryQueueReliabilityTest` covers the life of a request. `ItineraryPersistenceTest` covers states and revisions, `ItinerarySyncTest` covers sync, and `generation-modal.test.js` covers the popup. `tests/Integration/MySqlItineraryGenerationTest` runs competing processes on MySQL (run it on its own).
 
 ## Known limits
 

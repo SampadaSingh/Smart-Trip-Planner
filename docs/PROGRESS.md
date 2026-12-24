@@ -2,6 +2,12 @@
 
 Last updated: **2026-12-24 (Asia/Kathmandu)**.
 
+## 2026-12-24: Documentation matches the trip and itinerary workflow
+
+- [ITINERARY_GENERATION.md](ITINERARY_GENERATION.md) now covers trip creation through activation, Saved choices, sync, revision rules and the popup.
+- Tables and statuses are in [DATABASE_DESIGN.md](DATABASE_DESIGN.md); address and typography conventions in [UI_IMPLEMENTATION.md](UI_IMPLEMENTATION.md).
+- `design.md`, the README and the architecture document mark what is implemented and what is not. Documentation only.
+
 ## 2026-12-24: Shorter addresses, clearer text, no repeated map disclaimer
 
 - The OpenStreetMap "not verified" message is no longer shown, on old or new plans. Stops it applied to carry a small **Map suggestion** tag. The stored notes are unchanged, and so is the OpenStreetMap map attribution.
