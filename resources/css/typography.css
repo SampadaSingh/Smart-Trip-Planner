@@ -1,0 +1,24 @@
+/* One reading hierarchy for the trip, itinerary, Explore, place and budget views: dark firm headings, softer
+   regular text below them. Colours and weights only, plus a readable floor for the smallest Explore text. */
+:root { --type-heading: #12211a; --type-body: #516259; }
+
+:is(.itinerary-main, .trip-plan-main, .planner-shell, .discovery-layout, .expense-card, .trips-item) h1 { color: var(--type-heading); font-weight: 760; }
+:is(.itinerary-main, .trip-plan-main, .planner-shell, .discovery-layout, .expense-card, .trips-item) h2 { color: var(--type-heading); font-weight: 730; }
+:is(.itinerary-main, .trip-plan-main, .planner-shell, .discovery-layout, .expense-card, .trips-item) h2 a { color: var(--type-heading); }
+:is(.itinerary-main, .trip-plan-main, .planner-shell, .discovery-layout, .expense-card) h3 { color: var(--type-heading); font-weight: 680; }
+.trip-plan-main .trip-plan-overview h2 { color: #fff; }
+/* Titles that are not heading elements. */
+:is(.itinerary-card-select, .planner-route-stops .route-stop-name) { color: var(--type-heading); font-weight: 700; }
+:is(.itinerary-overview-stats strong, .itinerary-visit-times strong, .trip-plan-settings dd, .planner-detail-facts dd) { color: var(--type-heading); font-weight: 600; }
+
+/* Descriptions and supporting text. Notices keep their own colours, and the green summary card stays white. */
+:is(.itinerary-main, .trip-plan-main, .planner-shell, .discovery-layout, .expense-card, .trips-item)
+    p:not(.eyebrow, .notice, .notice p, .trip-plan-overview p, .form-error, [role="alert"]) { color: var(--type-body); font-weight: 400; }
+:is(.itinerary-main, .trip-plan-main, .planner-shell, .discovery-layout, .expense-card) :is(.field-hint, dt, figcaption):not(.notice *, .trip-plan-overview *) { color: var(--type-body); }
+.itinerary-card > p:not(.field-hint) { color: var(--type-body); }
+.planner-detail-list { color: var(--type-body); }
+
+.itinerary-card > p, .trip-plan-stop-description { font-size: .8125rem; line-height: 1.6; }
+.planner-shell .planner-place-copy p, .planner-shell .planner-panel-description, .planner-shell .planner-route-empty p { font-size: 12px; line-height: 1.6; }
+
+.map-suggestion-tag { display: inline-block; margin-top: .35rem; padding: .1rem .5rem; border: 1px solid var(--color-line); border-radius: 999px; color: var(--type-body); font-size: .6875rem; font-weight: 600; }

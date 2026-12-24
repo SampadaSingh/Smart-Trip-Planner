@@ -207,6 +207,25 @@ class ItineraryPersistenceTest extends TestCase
         $this->postJson(route('traveler.itineraries.store', $trip), ['idempotency_key' => (string) Str::uuid()] + $body)->assertStatus(409);
     }
 
+    public function test_long_start_addresses_are_shown_short_and_kept_in_full(): void
+    {
+        $trip = $this->trip();
+        $full = 'Kalanki, कलंकी, Kathmandu-14, Kathmandu Metropolitan City, Kathmandu District, Bagmati Province, 44614, Nepal';
+        $this->put(route('traveler.trips.update', $trip), ItineraryFixture::draft($this->catalog, [
+            'start_location_text' => $full, 'input_revision' => $trip->input_revision,
+        ]))->assertSessionHasNoErrors();
+        $trip->refresh();
+        $version = $this->generate($trip);
+
+        $this->assertSame($full, $trip->start_location_text);
+        foreach ([route('traveler.trips.show', $trip), route('traveler.itineraries.show', [$trip, $version]),
+            route('traveler.itineraries.print', [$trip, $version]), route('traveler.itineraries.calendar', [$trip, $version])] as $url) {
+            $this->get($url)->assertOk()->assertSee('Kalanki, Kathmandu')->assertDontSee('Bagmati Province');
+        }
+        // The editable field still holds what will be saved.
+        $this->get(route('traveler.trips.edit', $trip))->assertSee($full);
+    }
+
     private function trip(): Trip
     {
         $this->catalog = ItineraryFixture::catalog();

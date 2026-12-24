@@ -10,6 +10,9 @@ use LogicException;
 
 final class ItineraryProposalWriter
 {
+    /** Marks a stop taken from the map and not reviewed; pages show it as a short tag. */
+    public const SUGGESTION_NOTE = 'Map suggestion from OpenStreetMap, not verified. Check access, opening hours and any entry fee locally.';
+
     public function __construct(private TrekItineraryWriter $treks) {}
 
     /** The caller holds the parent trip and run locks in a single transaction. */
@@ -139,7 +142,7 @@ final class ItineraryProposalWriter
                     continue;
                 }
                 $stopId = $this->stop($dayId, ++$order, 'custom', $block['label'], $event['start'], $event['end'], ['is_optional' => true,
-                    'notes' => $kind === 'sight' ? 'Map suggestion from OpenStreetMap, not verified. Check access, opening hours and any entry fee locally.'
+                    'notes' => $kind === 'sight' ? self::SUGGESTION_NOTE
                         : 'Unplanned time to walk around, rest or follow local advice.']);
                 if ($pending !== null) {
                     $cost += $this->leg($version, $dayId, $date, $previous, $stopId, $pending, $proposal, $rates, $input);

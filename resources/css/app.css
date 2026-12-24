@@ -13,6 +13,7 @@
 @import "./expenses.css";
 @import "./admin.css";
 @import "./landing.css";
+@import "./typography.css";
 
 @source "../views/**/*.blade.php";
 @source "../js/**/*.js";

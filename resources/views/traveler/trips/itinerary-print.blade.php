@@ -165,15 +165,15 @@
                     @foreach($dayStops as $stop)
                         @php($incoming = $dayRoutes->firstWhere('to_stop_id', $stop->id))
                         @if($stop->stop_type === 'rest')
-                            <tr><td>{{ $stop->stop_order }}</td><td colspan="5">{{ $stop->title_override }}@if($stop->notes)<p class="note">{{ $stop->notes }}</p>@endif</td></tr>
+                            <tr><td>{{ $stop->stop_order }}</td><td colspan="5">{{ $short($stop->title_override) }}@if($stop->notes)<p class="note">{{ $short($stop->notes) }}</p>@endif</td></tr>
                         @elseif($incoming)
                             <tr>
                                 <td>{{ $stop->stop_order }}</td>
-                                <td>{{ $incoming->origin }} → {{ $incoming->target }}</td>
+                                <td>{{ $short($incoming->origin) }} → {{ $short($incoming->target) }}</td>
                                 <td>{{ $incoming->segment_type === 'trek_stage' ? 'Walk' : ucfirst($incoming->routing_profile === 'driving' ? 'jeep/bus' : (string) $incoming->routing_profile) }}</td>
                                 <td class="num">{{ $time($stop->planned_departure, $day->itinerary_date) }} · {{ intdiv((int) $incoming->duration_minutes, 60) }}h{{ sprintf('%02d', (int) $incoming->duration_minutes % 60) }}</td>
                                 <td class="num">{{ $incoming->distance_km ? round($incoming->distance_km, 1).' km' : 'not mapped' }}</td>
-                                <td>{{ $stop->notes }}</td>
+                                <td>{{ $short($stop->notes) }}</td>
                             </tr>
                         @endif
                     @endforeach
@@ -195,11 +195,11 @@
                         @php($place = $attractions->get($stop->attraction_id))
                         <tr>
                             <td>{{ $stop->stop_order }}</td>
-                            <td><strong>{{ $stop->title_override ?? ucfirst($stop->stop_type) }}</strong>
+                            <td><strong>{{ $short($stop->title_override) ?? ucfirst($stop->stop_type) }}</strong>
                                 @if($place?->description)<p class="note">{{ \Illuminate\Support\Str::limit($place->description, 160) }}</p>@endif
                                 @if($stop->stop_type === 'attraction' && ($reason = $presentation['stop_reasons']['place-'.$stop->attraction_id] ?? null))<p class="note">{{ $reason }}</p>@endif
                                 @if($stop->stop_type === 'attraction' && filled($stop->notes))<p class="note">Check before you go: {{ $stop->notes }}</p>@endif
-                                @if($stop->stop_type !== 'attraction' && filled($stop->notes))<p class="note">{{ $stop->notes }}</p>@endif
+                                @if($stop->notes === App\Services\Planning\ItineraryProposalWriter::SUGGESTION_NOTE)<p class="note">Map suggestion</p>@elseif($stop->stop_type !== 'attraction' && filled($stop->notes))<p class="note">{{ $short($stop->notes) }}</p>@endif
                             </td>
                             <td>{{ $time($stop->planned_arrival, $day->itinerary_date) }}</td>
                             <td>{{ $time($stop->planned_departure, $day->itinerary_date) }}</td>
@@ -226,7 +226,7 @@
 
     @if($assumptions = ($run?->diagnostics['assumptions'] ?? []))
         <h2>Planning notes</h2>
-        <ul>@foreach($assumptions as $assumption)<li class="note">{{ $assumption }}</li>@endforeach</ul>
+        <ul>@foreach($assumptions as $assumption)<li class="note">{{ $short($assumption) }}</li>@endforeach</ul>
     @endif
 
     <footer class="attribution">

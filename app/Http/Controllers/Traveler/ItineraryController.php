@@ -10,6 +10,7 @@ use App\Services\Geographic\GeographicCatalogService;
 use App\Services\Planning\ItineraryGenerationRuns;
 use App\Services\Planning\ItinerarySync;
 use App\Services\VisitProgress;
+use App\Support\ShortAddress;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -250,7 +251,7 @@ class ItineraryController extends Controller
         $active = $this->versionQuery($trip)->where('status', 'active')->value('id');
         $latest = GenerationRun::where('trip_id', $trip->id)->max('id');
         ['days' => $days, 'stops' => $stops, 'routes' => $routes, 'estimates' => $estimates, 'totals' => $totals, 'timezone' => $timezone,
-            'time' => $time, 'attractions' => $attractions, 'presentation' => $presentation, 'visits' => $visits] = $this->versionData($trip, $run, $version);
+            'time' => $time, 'attractions' => $attractions, 'presentation' => $presentation, 'visits' => $visits, 'short' => $short] = $this->versionData($trip, $run, $version);
         $describe = fn (array $issue) => $this->describe($issue, $run?->input_snapshot ?? []);
         $destinationIds = $trip->destinations()->pluck('destinations.id')->push($trip->destination_id)->filter();
         $explore = $version === null ? collect() : app(GeographicCatalogService::class)->query([])
@@ -259,7 +260,7 @@ class ItineraryController extends Controller
         $sync = $version?->status === 'active' && Gate::allows('update', $trip) && app(ItinerarySync::class)->pending($trip) !== null;
 
         return view('traveler.trips.itinerary', compact('trip', 'run', 'version', 'active', 'latest',
-            'days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'describe', 'attractions', 'explore', 'presentation', 'visits') + [
+            'days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'describe', 'attractions', 'explore', 'presentation', 'visits', 'short') + [
                 'sync' => $sync,
                 'missing' => $version === null || $sync ? [] : $this->missingChoices($trip, $run, $presentation),
             ]);
@@ -360,7 +361,12 @@ class ItineraryController extends Controller
             ->orderBy('id')->get()->keyBy('itinerary_stop_id');
         $presentation = $version === null ? [] : json_decode($version->algorithm_summary_json ?? '{}', true);
 
-        return compact('days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'attractions', 'presentation', 'visits');
+        // Start and end are shown short; the saved labels keep the full address.
+        $addresses = [$trip->start_location_text, $trip->end_location_text,
+            $run?->input_snapshot['points']['start']['label'] ?? null, $run?->input_snapshot['points']['finish']['label'] ?? null];
+        $short = fn (?string $text) => ShortAddress::within($text, $addresses);
+
+        return compact('days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'attractions', 'presentation', 'visits', 'short');
     }
 
     private function versionQuery(Trip $trip)
@@ -421,7 +427,8 @@ class ItineraryController extends Controller
         }
         if (isset($issue['from'], $issue['to'])) {
             $points = $input['points'] ?? [];
-            $label = fn ($id) => $points[$id]['label'] ?? $input['destinations'][$id]['label'] ?? $id;
+            $label = fn ($id) => in_array($id, ['start', 'finish'], true) ? ShortAddress::from($points[$id]['label'] ?? $id)
+                : $points[$id]['label'] ?? $input['destinations'][$id]['label'] ?? $id;
             $labels[] = $label($issue['from']).' → '.$label($issue['to']);
         }
         $code = $issue['code'];

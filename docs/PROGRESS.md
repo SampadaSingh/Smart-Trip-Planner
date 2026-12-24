@@ -2,6 +2,13 @@
 
 Last updated: **2026-12-24 (Asia/Kathmandu)**.
 
+## 2026-12-24: Shorter addresses, clearer text, no repeated map disclaimer
+
+- The OpenStreetMap "not verified" message is no longer shown, on old or new plans. Stops it applied to carry a small **Map suggestion** tag. The stored notes are unchanged, and so is the OpenStreetMap map attribution.
+- Start and end locations show as "Kalanki, Kathmandu" on the trip page, itinerary, map, budget lines, calendar and PDF (`app/Support/ShortAddress.php`). MySQL keeps the full address and coordinates; the edit form still shows the full value so saving cannot shorten it.
+- Headings are darker and descriptions lighter across trip, itinerary, Explore, place and budget pages (`resources/css/typography.css`).
+- Checks: PHP 699 passed, 1 failed (the transport-profile test that was already failing); `npm run build` passed; desktop and mobile checked in an isolated SQLite browser fixture. No migrations.
+
 ## 2026-12-24: Generation shows in a popup, not a waiting page
 
 - **Generate** stays on the current page and opens a popup (`resources/js/generation-modal.js`) with four steps driven by the job's real stage. It follows the same queued job and status address.

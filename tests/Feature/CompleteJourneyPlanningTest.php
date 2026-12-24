@@ -152,7 +152,7 @@ class CompleteJourneyPlanningTest extends TestCase
         $suggested = $stops->filter(fn ($stop) => str_contains((string) $stop->notes, 'OpenStreetMap'))->pluck('title_override');
         $this->assertEqualsCanonicalizing(['Tundikhel viewpoint', 'Khadga Devi temple', 'Hill museum', 'Bindabasini shrine'], $suggested->all());
         $this->assertNull(DB::table('itinerary_stops')->whereIn('title_override', $suggested)->max('estimated_cost'), 'No price is invented.');
-        $this->get(route('traveler.itineraries.run', [$trip, $run]))->assertSee('not verified');
+        $this->get(route('traveler.itineraries.run', [$trip, $run]))->assertSee('Map suggestion')->assertDontSee('not verified');
     }
 
     public function test_many_places_fill_the_days_up_to_the_pace_without_repeats(): void

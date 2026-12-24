@@ -166,8 +166,8 @@
                     @if($trip->isTrekking())<div class="is-wide"><dt>{{ $trip->trip_type === 'hiking' ? 'Hiking' : 'Trekking' }} route</dt><dd>@if($trip->trekkingRoute)<a class="text-link" href="{{ route('treks.show', $trip->trekkingRoute) }}">{{ $trip->trekkingRoute->name }}</a> · {{ $trip->trekkingRoute->dayCount() }} {{ $trip->trekkingRoute->dayCount() === 1 ? 'day' : 'days' }}@else Not chosen @endif</dd></div>@endif
                     <div><dt>Party and budget</dt><dd>{{ $trip->traveler_type ? ucfirst($trip->traveler_type).' · ' : '' }}{{ ucfirst($trip->budget_flexibility) }} budget</dd></div>
                     <div><dt>Route</dt><dd>{{ $trip->route_type === 'return_to_start' ? 'Return to start' : 'Open route' }}</dd></div>
-                    <div class="is-wide"><dt>Start location</dt><dd>{{ $trip->start_location_text ?: 'Unresolved' }}</dd></div>
-                    <div class="is-wide"><dt>End location</dt><dd>{{ $trip->route_type === 'return_to_start' ? 'Same as start' : ($trip->end_location_text ?: 'Unresolved') }}</dd></div>
+                    <div class="is-wide"><dt>Start location</dt><dd>{{ App\Support\ShortAddress::from($trip->start_location_text) ?: 'Unresolved' }}</dd></div>
+                    <div class="is-wide"><dt>End location</dt><dd>{{ $trip->route_type === 'return_to_start' ? 'Same as start' : (App\Support\ShortAddress::from($trip->end_location_text) ?: 'Unresolved') }}</dd></div>
                     <div><dt>Daily window</dt><dd>{{ substr($trip->daily_start_time, 0, 5) }} – {{ substr($trip->daily_end_time, 0, 5) }}</dd></div>
                     <div><dt>Preferences</dt><dd>{{ ucfirst($trip->travel_pace) }} pace · {{ ucfirst($preference?->indoor_outdoor_preference ?? 'mixed') }}</dd></div>
                     <div class="is-wide"><dt>Transport</dt><dd>{{ $trip->transportModes->map(fn ($mode) => $mode->name.($mode->isSupported() ? '' : ' (currently unavailable)'))->join(', ') ?: 'None selected' }}</dd></div>

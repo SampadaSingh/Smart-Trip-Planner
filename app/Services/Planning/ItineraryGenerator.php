@@ -18,6 +18,9 @@ final class ItineraryGenerator
 {
     public const REVISION = 'complete-journey-v5';
 
+    /** Kept with the plan as evidence; the pages no longer repeat it. */
+    public const SUGGESTION_NOTE = 'Stops marked "Map suggestion" come from OpenStreetMap and are not verified. Check access, hours and fees locally.';
+
     public function __construct(
         private AttractionRanker $ranker,
         private TripSkeleton $skeletons,
@@ -448,7 +451,7 @@ final class ItineraryGenerator
             $notes[] = 'We have few reviewed places for '.implode(', ', $thin).', so this plan covers the journey, meals and time to explore.';
         }
         if ($suggested) {
-            $notes[] = 'Stops marked "Map suggestion" come from OpenStreetMap and are not verified. Check access, hours and fees locally.';
+            $notes[] = self::SUGGESTION_NOTE;
         }
         if ($estimated > 0) {
             $notes[] = $estimated.($estimated === 1 ? ' journey uses' : ' journeys use').' an estimated travel time because no usable road route was available. Allow extra time.';

@@ -5,10 +5,10 @@
         $color = $palette[$index % count($palette)];
         $points = collect($presentation['points'] ?? []);
         $stopNumber = 0;
-        $items = collect($stops->get($day->id, []))->values()->map(function ($stop, $index) use ($points, $attractions, &$stopNumber) {
+        $items = collect($stops->get($day->id, []))->values()->map(function ($stop, $index) use ($points, $attractions, $short, &$stopNumber) {
             $place = $attractions->get($stop->attraction_id);
             $point = $stop->attraction_id ? $points->get('place-'.$stop->attraction_id) : $points->first(fn ($point) => ($point['label'] ?? null) === $stop->title_override);
-            return ['id' => 'stop-'.$stop->id, 'number' => in_array($stop->stop_type, ['rest', 'meal', 'overnight'], true) ? null : ++$stopNumber, 'name' => $stop->title_override ?? ucfirst($stop->stop_type),
+            return ['id' => 'stop-'.$stop->id, 'number' => in_array($stop->stop_type, ['rest', 'meal', 'overnight'], true) ? null : ++$stopNumber, 'name' => $short($stop->title_override) ?? ucfirst($stop->stop_type),
                 'latitude' => $point['latitude'] ?? $place?->latitude, 'longitude' => $point['longitude'] ?? $place?->longitude,
                 'visited' => $stop->status === 'completed'];
         });
@@ -74,9 +74,9 @@
                         @php($isBreak = in_array($stop->stop_type, ['rest', 'meal', 'overnight'], true))
                         <li class="itinerary-card {{ $stop->status === 'completed' ? 'is-visited' : '' }} {{ $isBreak ? 'itinerary-break' : '' }}" @if(! $isBreak) data-itinerary-card="stop-{{ $stop->id }}" @endif @if($editorEnabled && $stop->stop_type === 'attraction') data-visit-id="place-{{ $stop->attraction_id }}" draggable="true" @endif>
                             @if($incoming)<div class="itinerary-transfer"><span aria-hidden="true">↳</span>@if($isTrek)<span>{{ $incoming->segment_type === 'trek_stage' ? 'Walk' : ucfirst($incoming->routing_profile === 'driving' ? 'jeep/bus' : $incoming->routing_profile) }} · about {{ intdiv((int) $incoming->duration_minutes, 60) }}h{{ (int) $incoming->duration_minutes % 60 ? sprintf('%02d', (int) $incoming->duration_minutes % 60) : '' }}{{ $incoming->distance_km ? ' · '.round($incoming->distance_km, 1).' km mapped' : ' · path not mapped' }}</span>@else<span>{{ $incoming->distance_km }} km {{ $incoming->route_status === 'available' ? 'by road' : 'estimated' }} · {{ $incoming->duration_minutes }} min · {{ $incoming->routing_profile === 'local-transfer' ? 'Local jeep, bus or taxi' : ($run?->input_snapshot['mode']['label'] ?? 'Transport') }}</span><small>{{ $incoming->estimated_cost === null ? 'Not priced' : (str_contains((string) $incoming->notes, 'first part of this journey') ? 'Included in the fare above' : $version->currency.' '.number_format((float) $incoming->estimated_cost, 2).' estimate') }}</small>@endif</div>@endif
-                            @if($isBreak)<p>{{ $stop->title_override ?? 'Rest' }}</p>@else
+                            @if($isBreak)<p>{{ $short($stop->title_override) ?? 'Rest' }}</p>@else
                             <div class="itinerary-card-head">
-                            <button type="button" class="itinerary-card-select" data-itinerary-select="stop-{{ $stop->id }}" aria-pressed="false"><span class="itinerary-number">{{ $displayStops['stop-'.$stop->id]['number'] }}</span><span class="itinerary-card-title">{{ $stop->title_override ?? ucfirst($stop->stop_type) }}</span></button>
+                            <button type="button" class="itinerary-card-select" data-itinerary-select="stop-{{ $stop->id }}" aria-pressed="false"><span class="itinerary-number">{{ $displayStops['stop-'.$stop->id]['number'] }}</span><span class="itinerary-card-title">{{ $short($stop->title_override) ?? ucfirst($stop->stop_type) }}</span></button>
                             @if($editorEnabled && $stop->stop_type === 'attraction')<div class="itinerary-edit-actions"><button type="button" class="itinerary-drag-handle" draggable="true" title="Drag to reorder" aria-label="Reorder {{ $stop->title_override }}: drag, or use the arrow keys"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></button>@if($stop->is_optional)<button type="button" data-remove-visit title="Remove" aria-label="Remove {{ $stop->title_override }}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>@endif</div>@endif
                             </div>
                             @endif
@@ -86,7 +86,7 @@
                             @if($version->status === 'active' && in_array($stop->stop_type, ['attraction', 'trek_stage'], true) && auth()->user()?->can('recordVisits', $trip))
                                 @include('traveler.trips.visit-progress')
                             @endif
-                            @if($stop->stop_type === 'attraction' && filled($stop->notes))<details class="itinerary-provisional"><summary>Check before you go</summary><p>{{ $stop->notes }}</p></details>@elseif(($isTrek || $stop->stop_type !== 'attraction') && filled($stop->notes))<p class="field-hint" role="note">{{ $stop->notes }}</p>@endif
+                            @if($stop->stop_type === 'attraction' && filled($stop->notes))<details class="itinerary-provisional"><summary>Check before you go</summary><p>{{ $stop->notes }}</p></details>@elseif($stop->notes === App\Services\Planning\ItineraryProposalWriter::SUGGESTION_NOTE)<span class="map-suggestion-tag">Map suggestion</span>@elseif(($isTrek || $stop->stop_type !== 'attraction') && filled($stop->notes))<p class="field-hint" role="note">{{ $short($stop->notes) }}</p>@endif
 
                         </li>
                     @endforeach

@@ -99,7 +99,7 @@
             @endcan
         </section>
     @endif
-    @if($version && ($coverageNotes = $presentation['coverage']['notes'] ?? []))
+    @if($version && ($coverageNotes = array_values(array_diff($presentation['coverage']['notes'] ?? [], [App\Services\Planning\ItineraryGenerator::SUGGESTION_NOTE]))))
         <section class="notice" id="plan-coverage" role="note">
             @foreach($coverageNotes as $note)<p @class(['mt-1' => ! $loop->first])>{{ $note }}</p>@endforeach
         </section>
@@ -140,7 +140,7 @@
                 <ul class="mt-4 divide-y divide-slate-200">
                     @foreach($estimates as $line)
                         <li class="flex flex-wrap justify-between gap-2 py-3">
-                            <span>{{ $line->description }} <span class="field-hint block">{{ $line->estimate_source }}</span></span>
+                            <span>{{ $short($line->description) }} <span class="field-hint block">{{ $line->estimate_source }}</span></span>
                             <span>{{ $line->currency }} {{ number_format((float) $line->total_cost, 2) }}</span>
                         </li>
                     @endforeach
@@ -187,7 +187,7 @@
             <h2>Planning assumptions</h2>
             <ul class="mt-3 list-disc space-y-2 pl-5">
                 @foreach($assumptions as $assumption)
-                    <li>{{ $assumption }}</li>
+                    <li>{{ $short($assumption) }}</li>
                 @endforeach
             </ul>
             @if($provider = ($run->diagnostics['provider'] ?? []))
