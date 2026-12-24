@@ -4,7 +4,7 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
-        "test:ui": "node --test tests/JavaScript/*.test.js"
+        "test:ui": "node --test tests/JavaScript"
     },
     "devDependencies": {
         "@tailwindcss/forms": "^0.5.2",
