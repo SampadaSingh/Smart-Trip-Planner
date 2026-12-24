@@ -8,7 +8,7 @@
 @if($errors->any())<div class="notice notice-error" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 <form method="POST" action="{{ $trip->exists ? route('traveler.trips.update', $trip) : route('traveler.trips.store') }}" class="space-y-6" data-trip-editor>
 @csrf
-@if($trip->exists) @method('PUT')<input type="hidden" name="input_revision" value="{{ old('input_revision', $trip->input_revision) }}">@endif
+@if($trip->exists) @method('PUT')<input type="hidden" name="input_revision" value="{{ old('input_revision', $trip->input_revision) }}"><input type="hidden" name="details_token" value="{{ old('details_token', App\Services\TripDraftService::detailsToken($trip)) }}">@endif
 <section class="dashboard-section"><h2>Trip details</h2><div class="mt-4 grid gap-4 sm:grid-cols-2">
 @foreach(['title'=>['Trip name','text'], 'start_date'=>['Start date','date'], 'end_date'=>['End date (up to 90 days)','date'], 'traveler_count'=>['Travelers','number'], 'budget_amount'=>['Total budget (needed to generate)','number']] as $name=>$field)
 <div class="form-field"><label for="{{ $name }}">{{ $field[0] }}</label><input id="{{ $name }}" name="{{ $name }}" type="{{ $field[1] }}" value="{{ old($name, in_array($name,['start_date','end_date']) ? $trip->$name?->toDateString() : $trip->$name) }}" @if($name !== 'budget_amount') required @else step="0.01" min="0" @endif @if($name==='traveler_count') min="1" max="100" @endif @if($name==='title') maxlength="180" @endif @if($name==='timezone') list="trip-timezones" @endif></div>

@@ -1,4 +1,5 @@
 import { initializeTripEditors } from './trip-editor';
+import { initializeFreshOnReturn } from './fresh-on-return.js';
 import { initializeCatalogEditors } from './catalog-editor';
 import { initializeNavigation } from './navigation';
 import { initializePlannerWorkspace } from './planner-workspace';
@@ -14,6 +15,7 @@ import { initializeConfirmForms } from './admin-confirm.js';
 import { initializeAdminModals, initializeAdminShell } from './admin-modal.js';
 
 initializeNavigation();
+initializeFreshOnReturn();
 document.addEventListener('change', event => { if (event.target.matches?.('[data-auto-submit]')) event.target.form.requestSubmit(); });
 initializeWorkspaceCalendar();
 initializeWorkspaceForms();

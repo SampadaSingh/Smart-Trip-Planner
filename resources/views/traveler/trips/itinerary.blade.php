@@ -9,7 +9,7 @@
         $stale = $run && $run->input_revision !== $trip->input_revision;
         $categories = ['entrance_fee' => 'Admission', 'local_transport' => 'Local transport', 'intercity_transport' => 'Intercity transport'];
     @endphp
-    <section class="workspace-welcome itinerary-page-header">
+    <section class="workspace-welcome itinerary-page-header" data-fresh-on-return>
         <div>
             <p class="eyebrow">{{ $trip->title }}</p>
             <h1>{{ match($version?->status) {
@@ -61,7 +61,7 @@
         <p class="notice notice-error" role="alert">{{ $errors->first() }}</p>
     @endif
     @if($stale)
-        <p class="notice">This itinerary uses trip revision {{ $run->input_revision }}. The current trip is revision {{ $trip->input_revision }}.</p>
+        <p class="notice" role="status">{{ $version ? 'This itinerary is outdated: the trip changed after it was made.' : 'The trip changed after this request was made.' }} <a class="text-link" href="{{ route('traveler.trips.show', $trip) }}#trip-itinerary">Generate an updated itinerary</a></p>
     @endif
     @if($pending)
         <section class="dashboard-section" data-itinerary-progress="{{ route('traveler.itineraries.run', [$trip, $run]) }}">

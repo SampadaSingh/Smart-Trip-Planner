@@ -5,13 +5,13 @@ namespace App\Http\Controllers\Traveler;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Traveler\TripDraftRequest;
 use App\Http\Requests\Traveler\TripStopsRequest;
-use App\Models\GenerationRun;
 use App\Models\InterestTag;
 use App\Models\TransportMode;
 use App\Models\TrekkingRoute;
 use App\Models\Trip;
 use App\Services\Planning\ItineraryInput;
 use App\Services\Planning\TrekPlanner;
+use App\Services\Planning\TripItineraries;
 use App\Services\TripCovers;
 use App\Services\TripDraftService;
 use App\Services\TripLifecycle;
@@ -126,9 +126,10 @@ class TripController extends Controller
             }
         }
 
-        return view('traveler.trips.show', compact('trip', 'selection', 'itineraryStorageReady', 'setupIssues', 'thinDestinations') + [
-            'generation' => $itineraryStorageReady ? GenerationRun::where('trip_id', $trip->id)->latest('id')->first(['id', 'input_revision', 'status']) : null,
-            'activeItinerary' => $itineraryStorageReady ? DB::table('itinerary_versions')->where('trip_id', $trip->id)->where('status', 'active')->first(['id', 'version_number']) : null,
+        $itineraries = $itineraryStorageReady ? app(TripItineraries::class)->for($trip) : null;
+
+        return view('traveler.trips.show', compact('trip', 'selection', 'itineraryStorageReady', 'setupIssues', 'thinDestinations', 'itineraries') + [
+            'activeItinerary' => $itineraries['active'] ?? null,
             'days' => $days,
             'preference' => DB::table('trip_preferences')->where('trip_id', $trip->id)->first(),
         ]);

@@ -15,6 +15,13 @@ use Illuminate\Validation\ValidationException;
 
 class TripDraftService
 {
+    /**
+     * Trip columns that no planner reads. Changing only these keeps the input revision, so the saved
+     * itinerary stays current. A new column counts as a planning input until it is listed here.
+     */
+    private const NOT_PLANNING_INPUTS = ['title', 'description', 'status', 'archived_at', 'deleted_at',
+        'created_at', 'updated_at', 'input_revision'];
+
     public function create(User $actor, array $data): Trip
     {
         return DB::transaction(function () use ($actor, $data) {
@@ -83,6 +90,9 @@ class TripDraftService
     public function update(User $actor, Trip $trip, array $data): Trip
     {
         return $this->mutate($actor, $trip, $data['input_revision'], 'update', function (Trip $locked) use ($data) {
+            // A rename leaves the revision alone, so the name and description carry their own stale-tab check.
+            abort_if(isset($data['details_token']) && $data['details_token'] !== self::detailsToken($locked), 409,
+                'This trip changed in another tab. Reload before editing; your changes were not saved.');
             $before = $this->fingerprint($locked);
             $this->settings($locked, $data);
             $this->publish($locked, $data);
@@ -146,13 +156,18 @@ class TripDraftService
         $trip->refresh();
 
         return json_encode([
-            Arr::except($trip->getAttributes(), ['created_at', 'updated_at', 'input_revision']),
+            Arr::except($trip->getAttributes(), self::NOT_PLANNING_INPUTS),
             DB::table('trip_preferences')->where('trip_id', $trip->id)->value('indoor_outdoor_preference'),
             DB::table('trip_destinations')->where('trip_id', $trip->id)->orderBy('sequence')->get(['destination_id', 'sequence']),
             DB::table('trip_interests')->where('trip_id', $trip->id)->orderBy('tag_id')->get(['tag_id', 'importance_weight']),
             DB::table('trip_transport_modes')->where('trip_id', $trip->id)->orderBy('transport_mode_id')->pluck('transport_mode_id'),
             DB::table('trip_day_availabilities')->where('trip_id', $trip->id)->orderBy('date')->get(['date', 'starts_at', 'ends_at', 'is_rest_day']),
         ], JSON_THROW_ON_ERROR);
+    }
+
+    public static function detailsToken(Trip $trip): string
+    {
+        return sha1($trip->title."\0".$trip->description);
     }
 
     public function stops(User $actor, Trip $trip, array $data): Trip
@@ -195,24 +210,41 @@ class TripDraftService
 
     public function archive(User $actor, Trip $trip, int $revision): Trip
     {
-        return $this->mutate($actor, $trip, $revision, 'archive', fn (Trip $locked) => $locked->forceFill(['archived_at' => now()])->save());
+        return $this->mutate($actor, $trip, $revision, 'archive', function (Trip $locked) {
+            $locked->forceFill(['archived_at' => now()])->save();
+
+            return false;
+        });
     }
 
     public function restore(User $actor, Trip $trip, int $revision): Trip
     {
-        return $this->mutate($actor, $trip, $revision, 'restore', fn (Trip $locked) => $locked->forceFill(['archived_at' => null])->save());
+        return $this->mutate($actor, $trip, $revision, 'restore', function (Trip $locked) {
+            $locked->forceFill(['archived_at' => null])->save();
+
+            return false;
+        });
     }
 
     public function complete(User $actor, Trip $trip, int $revision): Trip
     {
-        return $this->mutate($actor, $trip, $revision, 'complete', fn (Trip $locked) => $locked->forceFill(['status' => 'completed'])->save());
+        return $this->mutate($actor, $trip, $revision, 'complete', function (Trip $locked) {
+            $locked->forceFill(['status' => 'completed'])->save();
+
+            return false;
+        });
     }
 
     public function delete(User $actor, Trip $trip, int $revision): Trip
     {
-        return $this->mutate($actor, $trip, $revision, 'delete', fn (Trip $locked) => (bool) $locked->delete());
+        return $this->mutate($actor, $trip, $revision, 'delete', function (Trip $locked) {
+            $locked->delete();
+
+            return false;
+        });
     }
 
+    /** $change returns true only when it altered something a planner reads. */
     private function mutate(User $actor, Trip $trip, int $revision, string $ability, callable $change): Trip
     {
         return DB::transaction(function () use ($actor, $trip, $revision, $ability, $change) {

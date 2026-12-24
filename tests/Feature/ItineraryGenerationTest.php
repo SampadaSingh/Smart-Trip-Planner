@@ -192,7 +192,7 @@ class ItineraryGenerationTest extends TestCase
         $this->work();
         $this->assertSame('revision_changed', $queued->fresh()->diagnostics['reasons'][0]['code']);
         $this->activate($trip, $proposal->id, $active->id)->assertConflict();
-        $this->get(route('traveler.itineraries.show', [$trip, $proposal->id]))->assertSee('current trip is revision')->assertDontSee('Activate itinerary');
+        $this->get(route('traveler.itineraries.show', [$trip, $proposal->id]))->assertSee('This itinerary is outdated')->assertDontSee('Activate itinerary');
         $run = $this->requestRun($trip);
         $service = app(ItineraryGenerationRuns::class);
         $claim = $service->claim($trip->id, $run->id);

@@ -175,6 +175,8 @@ final class ItineraryGenerationRuns
             abort_unless($currentHead === $head, 409, 'A newer itinerary run exists. Reload before saving edits.');
             $source = DB::table('itinerary_versions')->where('trip_id', $trip->id)->where('id', $sourceId)->lockForUpdate()->first();
             abort_unless($source && in_array($source->status, ['active', 'draft'], true), 409, 'The itinerary changed. Reload before saving edits.');
+            // The edit is the newer intent, so a generation still waiting for these settings is dropped.
+            $this->supersedePending($trip->id);
             $run = GenerationRun::create(['trip_id' => $trip->id, 'requested_by_user_id' => $actor->id,
                 'input_revision' => $revision, 'idempotency_key' => (string) Str::uuid(),
                 'snapshot_hash' => hash('sha256', json_encode($input, JSON_THROW_ON_ERROR)), 'input_snapshot' => $input,
@@ -266,8 +268,7 @@ final class ItineraryGenerationRuns
                 return $latest;
             }
             // Plans for settings the traveller has since changed are no longer wanted.
-            (clone $runs)->whereIn('status', GenerationRun::PENDING)->get()
-                ->each(fn ($old) => $this->finish($old, GenerationRun::CANCELLED, $this->reason('superseded')));
+            $this->supersedePending($trip->id);
             $run = GenerationRun::create([
                 'trip_id' => $trip->id, 'requested_by_user_id' => $actor->id, 'input_revision' => $revision,
                 'idempotency_key' => $key, 'snapshot_hash' => $hash, 'input_snapshot' => $snapshot,
@@ -277,6 +278,12 @@ final class ItineraryGenerationRuns
 
             return $run;
         }, 3);
+    }
+
+    private function supersedePending(int $tripId): void
+    {
+        GenerationRun::where('trip_id', $tripId)->whereIn('status', GenerationRun::PENDING)->lockForUpdate()->get()
+            ->each(fn ($old) => $this->finish($old, GenerationRun::CANCELLED, $this->reason('superseded')));
     }
 
     /** What a waiting traveller should know. Null while the run is still within its usual time. */
@@ -454,6 +461,12 @@ final class ItineraryGenerationRuns
             }
             if (! $this->current($trip, $run)) {
                 $this->finish($run, GenerationRun::FAILED, $this->reason('revision_changed'));
+
+                return;
+            }
+            // A job that finishes late must not add a version on top of a newer result.
+            if (GenerationRun::where('trip_id', $run->trip_id)->where('id', '>', $run->id)->where('status', GenerationRun::COMPLETED)->exists()) {
+                $this->finish($run, GenerationRun::CANCELLED, $this->reason('superseded'));
 
                 return;
             }

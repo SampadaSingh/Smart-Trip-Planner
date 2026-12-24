@@ -144,7 +144,7 @@ class TripLifecycleTest extends TestCase
         // Restored after its dates passed, it belongs to history.
         $this->travelTo('2027-01-05');
         $this->assertOnlyInTab('archived', $trip);
-        $this->post(route('traveler.trips.restore', $trip), ['input_revision' => 2])->assertRedirect(route('traveler.trips.show', $trip));
+        $this->post(route('traveler.trips.restore', $trip), ['input_revision' => 1])->assertRedirect(route('traveler.trips.show', $trip));
         $this->assertOnlyInTab('history', $trip);
     }
 

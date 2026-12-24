@@ -174,7 +174,7 @@ class TrekPlanningSafetyTest extends TestCase
         // The trek catalog card shows the verified package price; the trip page links the saved itinerary.
         $this->followingRedirects()->get(route('treks.index'))->assertOk()->assertSee('trip-card', false)->assertSee('USD 500')->assertSee('per person · published package');
         $this->get(route('traveler.trips.show', $trip))->assertOk()
-            ->assertSee(route('traveler.itineraries.run', [$trip, $run]), false);
+            ->assertSee(route('traveler.itineraries.show', [$trip, $run->result_version_id]), false);
 
         // An unverified package is never used.
         TrekkingRoute::where('slug', 'ref-fixture-ridge')->update(['readiness_status' => 'imported']);

@@ -75,6 +75,7 @@ class TripDraftRequest extends FormRequest
         $rules = [
             'user_id' => ['prohibited'], 'status' => ['prohibited'], 'trip_id' => ['prohibited'],
             'input_revision' => $this->route('trip') ? ['required', 'integer', 'min:1'] : ['prohibited'],
+            'details_token' => $this->route('trip') ? ['sometimes', 'string', 'size:40'] : ['prohibited'],
             'guided_create' => $this->route('trip') ? ['prohibited'] : ['sometimes', 'boolean'],
             'title' => ['required', 'string', 'max:180'],
             'description' => ['sometimes', 'nullable', 'string', 'max:2000'],

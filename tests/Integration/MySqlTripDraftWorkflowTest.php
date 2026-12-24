@@ -16,6 +16,8 @@ class MySqlTripDraftWorkflowTest extends TestCase
     public function test_native_mysql_upgrade_and_owned_revisioned_stop_persistence(): void
     {
         $this->assertTrue(app()->environment('testing'));
+        // The trip dates below are fixed, so the clock is too.
+        $this->travelTo('2026-12-02');
         $config = config('database.connections.mysql');
         $this->assertEmpty($config['url']);
         $this->assertContains($config['host'], ['localhost', '127.0.0.1', '::1']);

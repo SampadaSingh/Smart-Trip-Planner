@@ -2,6 +2,17 @@
 
 Last updated: **2026-12-24 (Asia/Kathmandu)**.
 
+## 2026-12-24: Saved itineraries stay reachable; only planning changes outdate them
+
+- Why they seemed to disappear: the trip page linked only to the active itinerary, so an unactivated proposal was easy to lose. It now shows **Review proposal**, the active itinerary and every saved version.
+- `App\Services\Planning\TripItineraries` reports a trip as not generated, generating, proposed, selected, outdated or failed. Outdated means built for an older input revision; versions are never restamped. No new tables or columns.
+- Renaming, editing the description, archiving, restoring and completing no longer raise the revision. A hidden `details_token` on the edit form still stops an old tab from undoing a rename.
+- A job that finishes after a newer result is discarded, and saving an itinerary edit cancels a generation still waiting.
+- Back and forward reload trip and itinerary pages; unsaved itinerary edits warn before leaving.
+- No Generate button while a proposal or active itinerary matches the trip.
+- Verification: 675 PHP tests pass and the earlier PlanningReferenceManagementTest transport one still fails; 57 JavaScript tests, 3 MySQL tests and the build pass. Checked in the browser on a throwaway SQLite fixture: generate, back, forward, activate, rename, traveller count change.
+- Versions already outdated by an earlier rename stay outdated; generate again.
+
 ## 2026-12-24: Select place from the map panel
 
 - "Select place" beside "Full details" adds the place to the selected trip, or to Saved places without a trip.

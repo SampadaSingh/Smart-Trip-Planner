@@ -8,6 +8,9 @@ export function initializeItineraryEditor(root) {
     let saving = false;
     const visits = list => [...list.querySelectorAll('[data-visit-id]')];
     const note = message => { status.textContent = message; };
+    // Edits live only in this page until they are saved as a proposal, so leaving asks first.
+    const changed = message => { root.dataset.unsaved = 'true'; note(message); };
+    globalThis.window?.addEventListener('beforeunload', event => { if (root.dataset.unsaved) event.preventDefault(); });
 
     function move(card, direction) {
         const list = card.closest('[data-edit-list]');
@@ -22,7 +25,7 @@ export function initializeItineraryEditor(root) {
             root.querySelector(`[data-itinerary-context="${next.closest('[data-itinerary-day]').dataset.itineraryDay}"]`)?.click();
         } else { note('This visit is already at the edge of the day.'); return; }
         card.querySelector('.itinerary-drag-handle')?.focus();
-        note('Order changed locally. Save as a proposal to validate travel, hours, budget and day limits.');
+        changed('Order changed locally. Save as a proposal to validate travel, hours, budget and day limits.');
     }
 
     function payload(optimizeDate = null) {
@@ -58,6 +61,7 @@ export function initializeItineraryEditor(root) {
                 note(response.status === 409 ? `${detail} Reload this page before editing again.` : detail);
                 return;
             }
+            delete root.dataset.unsaved;
             window.location.assign(result.url);
         } catch {
             note('The proposal could not be saved. Check your connection and try again.');
@@ -75,10 +79,10 @@ export function initializeItineraryEditor(root) {
         else if (button.hasAttribute('data-remove-visit')) {
             const card = button.closest('[data-visit-id]');
             removed.add(card.dataset.visitId); card.remove();
-            note('Optional visit removed locally. Save as a proposal to validate the remaining plan.');
+            changed('Optional visit removed locally. Save as a proposal to validate the remaining plan.');
         }
     });
-    root.addEventListener('change', event => { if (event.target.matches('[data-day-start]')) note('Timing changed locally. Save as a proposal to recalculate travel, arrivals, departures and costs.'); });
+    root.addEventListener('change', event => { if (event.target.matches('[data-day-start]')) changed('Timing changed locally. Save as a proposal to recalculate travel, arrivals, departures and costs.'); });
     // Keyboard alternative to dragging: up/down reorder, left/right move to the adjacent day.
     root.addEventListener('keydown', event => {
         const handle = event.target.closest?.('.itinerary-drag-handle');
@@ -108,7 +112,7 @@ export function initializeItineraryEditor(root) {
         if (target && target !== dragged) list.insertBefore(dragged, target);
         else list.append(dragged);
         dragged = null;
-        note('Order changed locally. Save as a proposal to validate it.');
+        changed('Order changed locally. Save as a proposal to validate it.');
     });
     root.addEventListener('dragend', () => { dragged = null; });
     root.addEventListener('pointerdown', event => {
@@ -129,7 +133,7 @@ export function initializeItineraryEditor(root) {
         const before = target.closest('[data-visit-id]');
         if (before && before !== card) list.insertBefore(card, before);
         else list.append(card);
-        note('Order changed locally. Save as a proposal to validate it.');
+        changed('Order changed locally. Save as a proposal to validate it.');
     });
     root.addEventListener('pointercancel', () => { pointerDrag = null; });
 }

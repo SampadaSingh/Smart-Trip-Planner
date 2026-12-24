@@ -6,6 +6,7 @@ use App\Models\GenerationRun;
 use App\Models\TransportMode;
 use App\Models\Trip;
 use App\Models\User;
+use App\Services\TripDraftService;
 use Database\Seeders\RoadTransportModeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
@@ -337,14 +338,20 @@ class TripDraftWorkflowTest extends TestCase
     public function test_stale_settings_stop_archive_and_restore_edits_return_409_without_overwriting(): void
     {
         $trip = $this->draft(User::factory()->create());
-        $this->put(route('traveler.trips.update', $trip), $this->payload(['input_revision' => 1, 'title' => 'Current title']))->assertSessionHasNoErrors();
+        $opened = TripDraftService::detailsToken($trip->fresh());
+        // The first save changes planning settings, so every other open form is stale.
+        $this->put(route('traveler.trips.update', $trip), $this->payload(['input_revision' => 1, 'title' => 'Current title',
+            'traveler_count' => 3, 'details_token' => $opened]))->assertSessionHasNoErrors();
         $this->putJson(route('traveler.trips.update', $trip), $this->payload(['input_revision' => 1, 'title' => 'Stale title']))->assertConflict();
+        // A tab with the current revision but the old name cannot undo a rename either.
+        $this->putJson(route('traveler.trips.update', $trip), $this->payload(['input_revision' => 2, 'title' => 'Stale title',
+            'traveler_count' => 3, 'details_token' => $opened]))->assertConflict();
         $this->choices($trip, [], 1)->assertConflict();
         $this->deleteJson(route('traveler.trips.destroy', $trip), ['input_revision' => 1])->assertConflict();
         $this->assertSame('Current title', $trip->fresh()->title);
         $trip->forceFill(['status' => 'planned'])->save();
         $this->post(route('traveler.trips.archive', $trip), ['input_revision' => 2])->assertRedirect();
-        $this->postJson(route('traveler.trips.restore', $trip), ['input_revision' => 2])->assertConflict();
+        $this->postJson(route('traveler.trips.restore', $trip), ['input_revision' => 1])->assertConflict();
     }
 
     public function test_archive_and_restore_preserve_trip_settings_and_stops_without_hard_deletion(): void
@@ -361,10 +368,10 @@ class TripDraftWorkflowTest extends TestCase
         $this->get(route('traveler.trips.show', $trip))->assertOk()->assertSee('Restore');
         $this->get(route('geographic.explore', ['trip_id' => $trip->id]))->assertForbidden();
         $this->get(route('traveler.trips.edit', $trip))->assertForbidden();
-        $this->actingAs(User::factory()->create())->post(route('traveler.trips.restore', $trip), ['input_revision' => 3])->assertForbidden();
-        $this->actingAs($owner)->post(route('traveler.trips.restore', $trip), ['input_revision' => 3])->assertRedirect(route('traveler.trips.show', $trip));
+        $this->actingAs(User::factory()->create())->post(route('traveler.trips.restore', $trip), ['input_revision' => 2])->assertForbidden();
+        $this->actingAs($owner)->post(route('traveler.trips.restore', $trip), ['input_revision' => 2])->assertRedirect(route('traveler.trips.show', $trip));
         $this->assertNull($trip->fresh()->archived_at);
-        $this->assertSame(4, $trip->fresh()->input_revision);
+        $this->assertSame(2, $trip->fresh()->input_revision, 'Archiving and restoring change no planning input.');
     }
 
     public function test_auth_role_and_non_draft_mutation_boundaries(): void

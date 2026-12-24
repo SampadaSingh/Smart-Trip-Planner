@@ -43,10 +43,12 @@
             @can('expenses', $trip)<a class="button button-outline button-small" href="{{ route('traveler.expenses.show', $trip) }}">Expenses &amp; budget</a>@endcan
             @can('update', $trip)
                 <a class="button button-outline button-small" href="{{ route('traveler.trips.edit', $trip) }}">Edit trip</a>
-                <a class="button {{ $activeItinerary ? 'button-outline' : 'button-primary' }} button-small" href="{{ $exploreUrl }}">Explore places</a>
+                <a class="button {{ $activeItinerary || ($itineraries['proposal'] ?? null) ? 'button-outline' : 'button-primary' }} button-small" href="{{ $exploreUrl }}">Explore places</a>
             @endcan
             @if($activeItinerary)
                 <a class="button button-primary button-small" href="{{ route('traveler.itineraries.show', [$trip, $activeItinerary->id]) }}">{{ $trip->state() === 'completed' ? 'Review itinerary' : 'Open active itinerary' }}</a>
+            @elseif($itineraries['proposal'] ?? null)
+                <a class="button button-primary button-small" href="{{ route('traveler.itineraries.show', [$trip, $itineraries['proposal']->id]) }}">Review proposal</a>
             @endif
             @include('traveler.trips.actions', ['trip' => $trip, 'activeItineraryId' => $activeItinerary?->id, 'onTripPage' => true])
         </div>
@@ -55,7 +57,7 @@
     @if(session('status'))<p class="notice notice-success" role="status">{{ session('status') }}</p>@endif
     @if($errors->any())<p class="notice notice-error" role="alert">{{ $errors->first() }}</p>@endif
 
-    <div class="itinerary-workspace trip-plan-workspace" data-itinerary-workspace data-mobile-panel="day">
+    <div class="itinerary-workspace trip-plan-workspace" data-itinerary-workspace data-mobile-panel="day" data-fresh-on-return>
         <nav class="itinerary-mobile-controls" aria-label="Trip view">
             <button type="button" data-itinerary-panel="day" aria-pressed="true">Plan</button>
             <button type="button" data-itinerary-panel="map" aria-pressed="false">Map</button>
