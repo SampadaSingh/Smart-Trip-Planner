@@ -15,10 +15,10 @@ class AuthenticationTest extends TestCase
     {
         $response = $this->post(route('register.store'), [
             'name' => 'Asha Traveler',
+            'nationality' => 'nepali',
             'email' => 'asha@example.test',
             'password' => 'TravelSafe#2026',
             'password_confirmation' => 'TravelSafe#2026',
-            'terms' => '1',
             'role' => 'admin',
         ]);
 
@@ -30,19 +30,20 @@ class AuthenticationTest extends TestCase
         $this->assertTrue(Hash::check('TravelSafe#2026', $user->password));
     }
 
-    public function test_registration_validates_duplicate_email_password_confirmation_and_terms(): void
+    public function test_registration_validates_duplicate_email_password_confirmation(): void
     {
         User::factory()->create(['email' => 'existing@example.test']);
 
         $this->from(route('register'))
             ->post(route('register.store'), [
                 'name' => 'Asha Traveler',
+                'nationality' => 'nepali',
                 'email' => 'existing@example.test',
                 'password' => 'short',
                 'password_confirmation' => 'different',
             ])
             ->assertRedirect(route('register'))
-            ->assertSessionHasErrors(['email', 'password', 'terms']);
+            ->assertSessionHasErrors(['email', 'password']);
 
         $this->assertDatabaseCount('users', 1);
     }

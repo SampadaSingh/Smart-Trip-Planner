@@ -58,6 +58,7 @@ class DemoUserSeeder extends Seeder
                     'name' => $account['name'], 'email' => $email,
                     'password' => Hash::make($password), 'role' => $role,
                     'is_active' => true, 'preferred_currency' => 'NPR',
+                    'nationality' => $role === 'traveler' ? 'nepali' : null,
                 ])->save();
 
                 if ($role === 'traveler') {

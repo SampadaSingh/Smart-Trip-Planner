@@ -22,7 +22,7 @@
             <span class="summary-number">{{ $tripCount }}</span>
             <span class="summary-label">Saved trip plans</span>
         </div>
-        <p>Create a draft, set your travel preferences and choose stops in Explore.</p>
+        <p>Plan a trip, set your travel preferences and choose stops in Explore.</p>
     </section>
 
     <section class="dashboard-section" id="my-trips">
@@ -37,7 +37,7 @@
                 @foreach ($ongoingTrips as $trip)
                     <article class="trip-row">
                         <div>
-                            <span class="trip-status">Ongoing</span>
+                            <span class="trip-status">Current</span>
                             <h3><a href="{{ route('traveler.trips.show', $trip) }}">{{ $trip->title }}</a></h3>
                             <p>{{ $trip->start_date->format('M j, Y') }} – {{ $trip->end_date->format('M j, Y') }}</p>
                         </div>
@@ -49,7 +49,7 @@
                 @foreach ($upcomingTrips as $trip)
                     <article class="trip-row">
                         <div>
-                            <span class="trip-status">{{ ucfirst($trip->status) }} · {{ ucfirst($trip->trip_type) }}</span>
+                            <span class="trip-status">Upcoming · {{ ucfirst($trip->trip_type) }}</span>
                             <h3><a href="{{ route('traveler.trips.show', $trip) }}">{{ $trip->title }}</a></h3>
                             <p>{{ $trip->start_date->format('M j, Y') }} – {{ $trip->end_date->format('M j, Y') }}</p>
                         </div>
@@ -61,7 +61,7 @@
                 <span class="empty-state-mark" aria-hidden="true">+</span>
                 <div>
                     <h3>No trips planned yet</h3>
-                    <p>Create a trip draft to keep dates, preferences and selected stops together.</p>
+                    <p>Create a trip to keep dates, preferences and selected stops together.</p>
                     <a class="text-link" href="{{ route('geographic.explore') }}">Explore destinations <span aria-hidden="true">&rarr;</span></a>
                 </div>
             </div>
@@ -69,6 +69,8 @@
     </section>
 
     <section class="dashboard-section"><div class="dashboard-section-heading"><h2>Current drafts</h2><a class="text-link" href="{{ route('traveler.trips.index') }}">View all trips</a></div><div class="trip-list">@forelse($draftTrips as $trip)<article class="trip-row"><div><h3><a class="text-link" href="{{ route('traveler.trips.show',$trip) }}">{{ $trip->title }}</a></h3><p>{{ $trip->start_date->format('M j, Y') }} – {{ $trip->end_date->format('M j, Y') }} · {{ $trip->traveler_count }} travelers · Revision {{ $trip->input_revision }}</p></div><a class="button button-outline button-small" href="{{ route('geographic.explore',['trip_id'=>$trip->id,'catalog'=>'attractions']) }}">Choose stops</a></article>@empty<p class="quiet-empty">No drafts yet. Use Plan a new trip to get started.</p>@endforelse</div></section>
+
+    @include('traveler.partials.recommendations')
     <div class="dashboard-two-column">
         <section class="dashboard-section" id="recent-trips">
             <div class="dashboard-section-heading">

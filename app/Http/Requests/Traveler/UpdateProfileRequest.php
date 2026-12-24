@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Traveler;
 
+use App\Services\TravelPackages\VisitorType;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -40,10 +41,12 @@ class UpdateProfileRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'string', 'email', 'max:190', Rule::unique('users', 'email')->ignore($this->user()->id)],
+            'nationality' => ['sometimes', 'required', Rule::in(array_keys(VisitorType::OPTIONS))],
             'phone' => ['nullable', 'string', 'max:30'],
             'preferred_currency' => ['required', 'string', Rule::in(array_keys(config('travel.currencies')))],
             'default_travel_pace' => ['required', Rule::in(['relaxed', 'balanced', 'packed'])],
             'indoor_outdoor_preference' => ['required', Rule::in(['indoor', 'outdoor', 'mixed'])],
+            'preferred_trek_difficulty' => ['sometimes', 'nullable', Rule::in(['easy', 'moderate', 'hard'])],
             'current_password' => Rule::when($emailChanged, ['required', 'string', 'current_password:web'], ['exclude']),
             'default_transport_mode_id' => ['sometimes', 'nullable', 'integer', Rule::exists('transport_modes', 'id')->where(fn ($query) => $query->where('is_active', true)
                 ->where(fn ($query) => $query->whereIn('routing_profile', config('geographic.osrm.profiles', []))

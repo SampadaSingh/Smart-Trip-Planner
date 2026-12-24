@@ -1,6 +1,350 @@
 # Development progress and next steps
 
-Last updated: **2026-12-06 (Asia/Kathmandu)**.
+Last updated: **2026-12-23 (Asia/Kathmandu)**.
+
+## 2026-12-23: Complete itineraries and a reliable queue
+
+- Why requests stayed "queued": nothing was running a worker for the `itineraries` queue, and nothing noticed. Why others failed: a destination without reviewed places (most of the 3,661) was refused, although only about 100 places in 16 destinations are reviewed.
+- Engine `complete-journey-v5` plans the whole journey: meals and changes on the way (Bandipur through Dumre), time at the destination, nights and the return. Without reviewed places it uses free time and labelled OpenStreetMap suggestions. Missing or absurd road routes become labelled estimates.
+- Queue: runs are queued, processing, completed, failed or cancelled, with heartbeat, stage and reason. Lost jobs and stopped workers are recovered, attempts are limited, and waiting requests fail visibly after 15 minutes. Locally a request starts its own worker. Production: `deploy/supervisor/`.
+- The waiting page updates by itself, shows the real stage, and has cancel and retry.
+- Migration `2026_12_23_000005_track_itinerary_generation_state` applied to local MySQL (new columns on `generation_runs`, two statuses renamed, reversible). A copy of the table from before is in `storage/app/backups/`.
+- The dates in `MySqlItineraryGenerationTest` had passed, so its trips were locked; it now uses future dates.
+- Verification: 667 PHP tests pass and the earlier PlanningReferenceManagementTest transport one still fails; 55 JavaScript tests, 2 MySQL concurrency tests and the build pass. Checked in the browser on a throwaway copy of the MySQL database: Bandipur 1 day, Pokhara 3 days, Lo Manthang 7 days, Kathmandu 2 hours, automatic display, waiting notice, cancel, queue deadline, retry, activate and reopen.
+- See [ITINERARY_GENERATION.md](ITINERARY_GENERATION.md).
+
+## 2026-12-23: Site header and navigation on Explore
+
+- Explore now has the same header and navigation as the other pages: the traveler header when signed in (shared as `components/workspace-header.blade.php`), the public one for guests and admins. The icon rail and separate top bar are gone.
+- The place list and map fill the screen below the header. "Full map" is a tab next to Explore and Saved choices on every screen size. On phones the menu opens over the page.
+- Fixed on phones: "Show on map" and "Full map" opened a map that was off centre and partly grey, because it was drawn while hidden.
+- PHP tests pass except the earlier transport one; 49 JavaScript tests and the build pass.
+
+## 2026-12-23: Redesigned trek and package detail pages
+
+- Three columns on wide screens: price and key facts, photos with tabs below (Overview, Map, Inclusions, Details), and an itinerary that scrolls on its own. Two columns on tablets, one on phones. At 1366x768 the Everest Base Camp page went from 6.2 screens to 1.4.
+- Photos: one large and up to three small, a swipe slider on phones, and a full-screen viewer. Shared parts are in `resources/views/components/detail/`, `detail.css` and `detail-page.js`.
+- "Show on map" in a mapped route's itinerary opens the Map tab.
+- Routes have no photos of their own, so they show catalog photos of places within about 1 km, or "No photos yet" (3 of the 5 unmatched routes).
+- Not added because no data exists: booking or inquiry, equipment, safety advice, cancellation policy, FAQs, suitable audience.
+- No database changes. PHP tests pass except the earlier transport one; 49 JavaScript tests and the build pass; checked in the browser from 375 to 1920 px wide on a throwaway SQLite database.
+
+## 2026-12-23: Treks and packages on one page
+
+- `/packages` ("Treks & packages") lists the packages plus the mapped routes no package describes; `/treks` redirects there. Day hikes have their own tab. One navigation link replaces two.
+- 11 of the 16 mapped routes have a matching package (`config/trek_route_links.php` and `config/trek_references.php`) and now show once: the package page carries the route map, stages and "Plan this trek". The other 5 keep their own page.
+- Both detail pages show the same facts in the same order, with "Not listed" for gaps. No values were invented.
+- Nothing was removed from the database: trip planning, maps and two saved trips depend on the mapped routes.
+- Admin: one "Treks & Packages" menu item with tabs (Mapped routes, Packages, Import history). The two admin tables still have their own columns.
+- Migration `2026_12_23_000004_link_duplicate_trek_packages` applied to local MySQL (sets 5 links).
+- Verification: PHP tests pass except the earlier transport one; 49 JavaScript tests and the build pass; checked in the browser on a throwaway SQLite copy of the catalog.
+- Gaps still open: only 12 of 82 imported treks have every day located, unmatched routes have no price, photos, lodging or meals, and many distances are missing.
+
+## 2026-12-23: Trip lifecycle and the new My Trips page
+
+- Why every trip said "Draft": nothing ever set another status. Why "Archive" was odd: it soft deleted, and completed trips had no state at all.
+- One service (`app/Services/TripLifecycle.php`) now decides Draft, Upcoming, Current, Completed, Archived or Deleted. Upcoming, Current and automatic completion are read from the dates in the trip's timezone (both dates included), so no scheduled job is needed. Only draft, planned, manually completed, `archived_at` and `deleted_at` are stored.
+- My Trips has Upcoming, Current and History tabs, with Drafts and Archived as secondary links, a cover photo from the catalog and one actions menu per trip. Delete and Mark completed ask for confirmation. Delete is a soft delete.
+- Creating a trip makes it Upcoming (or Current). "Save as draft" or a trip with no destination stays a draft. A trip that is not a draft cannot be saved with an end date in the past. The create form now takes a name, a description and several destinations in order.
+- Duplicate is back (FR-026), as part of this request: the copy is a draft. Itineraries, expenses and companions stay with the original; rest days and visit dates are copied only from an upcoming trip.
+- Migration `2026_12_23_000003_add_trip_lifecycle` applied to local MySQL: old archived trips moved from `deleted_at` to `archived_at`, and drafts with a destination became planned (12 trips: 9 upcoming, 1 current, 2 completed). A copy of the trips table from before is in `storage/app/backups/`.
+- Verification: PHP tests pass except the earlier PlanningReferenceManagementTest transport one; 49 JavaScript tests and the build pass; checked in the browser at desktop and phone widths on a throwaway SQLite database.
+- Still missing: re-planning a current trip does not lock visits already done (FR-018). A trip completed by mistake cannot be reopened (duplicate it instead).
+
+## 2026-12-23: Trip calendar (FR-024)
+
+- A "Calendar" button on an itinerary opens a week grid of the trip days with each visit coloured by status. Picking a day lists its planned times, actual times and status. Read-only; editing stays on the itinerary screen. On phones the grid shows coloured bars and the day list shows the names.
+- The calendar follows the current places: changes saved but not yet activated show straight away (with a note), and places removed from the trip's list drop off. No before/after comparison page (owner's decision).
+- No database changes. Feature test added; checked in the browser at desktop and phone widths on a throwaway SQLite database. 614 of 615 PHP tests pass (the failure is the earlier transport one).
+
+## 2026-12-23: Visit progress
+
+- On the active itinerary each visit can be started, marked done, skipped or undone, with actual arrival and leaving times. A visit cannot be started or marked done before its day. Records go to `visit_records`, so done visits count in travel history.
+- Progress moves to the new version when a re-planned itinerary is activated. Re-planning does not yet keep finished visits fixed in place.
+- Duplicating a trip (FR-026) was built and then removed at the owner's request.
+- No database changes. `REQUIREMENTS_TRACEABILITY.md` also corrected: expense tracking and print/PDF export were already built.
+- Verification: 612 of 613 PHP tests and 49 JavaScript tests pass (the failure is the earlier PlanningReferenceManagementTest transport one); visit buttons checked in the browser on a throwaway SQLite database.
+- Still missing: skip/delay replanning of only the affected part (FR-018), sharing, voting and notifications (FR-031 to 033).
+
+## 2026-12-23: Local (Nepali) and foreign visitor package prices
+
+- Registration and the traveller profile record nationality. Only the saved nationality picks the rate (the "Rates for" switch was removed). Guests and accounts without one see no package price. `traveler@smarttrip.test` is set to Nepali.
+- Foreign visitors see the imported price. Nepali visitors see an entered local price, else a labelled estimate from `config/local_pricing.php`, else "not available". The foreign price is never converted into a local one.
+- Local prices are entered in Admin > Imported packages or imported with `php artisan catalog:local-prices file.csv` (`--template` writes the file to fill in). Package budget filter, recommendations, trek cards and dashboard trek ideas follow the visitor type.
+- Migration `2026_12_23_000001_add_local_traveler_pricing` applied to local MySQL (additive).
+- The per-day estimate rates are assumptions to be confirmed with local operators; no Nepali trek package price was found online.
+- Tests: the only remaining failure is the earlier PlanningReferenceManagementTest transport one.
+- Attraction entry fees: `nepali_entrance_fee` added (migration `2026_12_23_000002`, applied to local MySQL). The planner, trip ideas, place page, map data and fee filters use it for Nepali travellers. Seven unpriced imported places received the fees recorded in `NepalVerifiedCatalogSeeder` (not re-checked online). A missing Nepali price falls back to the standard fee and says so.
+
+## Package prices in other currencies (2026-12-22)
+
+The packages list and package pages have a Currency menu (USD by default; NPR, INR, EUR, GBP, AUD, CAD, CNY, JPY). Prices are converted with Nepal Rastra Bank's daily rate (middle of buy and sell), cached 12 hours; the last good rate is used if the bank cannot be reached, and USD is shown if there is none. The budget filter uses the chosen currency. Saved prices are not changed.
+
+## Route evidence removed from the plan (2026-12-22)
+
+The "Travel legs and route evidence" section is gone from each day. Distance, time, price and "Not priced" still show between stops.
+
+## Less text on each stop (2026-12-22)
+
+The on-screen plan no longer shows "Planned" or "Why this stop" (owner's decision; the reasons are still saved and printed). The drag and remove icons sit beside the place name.
+
+## Simpler itinerary editing (2026-12-22)
+
+Each visit now has only two small icons: drag (or arrow keys) and remove. Drag onto a day in the side rail to move it there. The Up, Down, Day and Remove buttons, visit minutes and fixed start time are gone.
+
+## Shorter stop warning (2026-12-22)
+
+The long "Check before you go" box on each itinerary stop is now a small label that opens to show the details. The printed plan still shows the full text.
+
+## 76 places marked reviewed with assumed values (2026-12-22)
+
+On the owner's decision, for this student project: 76 temples, lakes and city parks in the local database are now "verified". **Nothing was checked.** Each was given assumed values (open 09:00-17:00 daily, free entry, a typical visit length, accessibility "not assessed"), and every source note says so. Travellers no longer see the "Check before you go" warning on them, so this must be undone or really reviewed before any public use. Museums, national parks, durbar squares, caves and ticketed temples were left unreviewed.
+
+Undo: `php storage/app/private/demo_review.php undo` (the script and backup are local and not in git).
+
+## Stuck itinerary requests (2026-12-22)
+
+A Bandipur trip stayed "queued" because no `itineraries` worker was running. Its request was also made by the older planner, and Bandipur has no attractions within 15 km in the catalogue (only 14 of 3,661 active destinations have places of their own).
+
+- "Try again" now replaces a request made by an older planner instead of queueing it again.
+- The trip page says when a destination has no places, before anything is queued.
+- Open: `catalog:promote-nearby --destination=Bandipur` can add 4 imported map places; nothing was added yet.
+
+## Hybrid itinerary generation and package recommendations (2026-12-22)
+
+Two separate pieces of work. Details: [ITINERARY_GENERATION.md](ITINERARY_GENERATION.md) and [SCRAPED_PACKAGE_RECOMMENDATIONS.md](SCRAPED_PACKAGE_RECOMMENDATIONS.md).
+
+**Phase 1: itinerary generation**
+
+- [x] Rank places by interests first, spread across them, with a reason on every stop
+- [x] Use travel history and published packages as small ranking signals only
+- [x] Pace as a maximum; drop, move or replace optional places instead of failing
+- [x] Keep must-visit places, or show the exact reason one does not fit
+- [x] Trips up to 30 days (`PLANNER_MAX_DAYS`) in segments, with travel days and one matrix per segment
+- [x] Legs without a usable fare stay in the plan as "Not priced"
+- [x] Queue limits aligned, failures logged, message after 30 seconds, "Try again" for a lost job
+- [x] Tests
+
+**Phase 2: package recommendations**
+
+- [x] 9 ranked packages with reasons; popularity when nothing matches
+- [x] Search, filters, "View all packages", save a package
+- [x] Source name and last update as plain text on package pages
+- [x] Tests
+
+**Why long trips failed:** a fixed 14-day cap, one all-or-nothing schedule for the whole trip, no travel days, one shared routing matrix, and unpriced legs treated as a failure. No worker was processing the `itineraries` queue either.
+
+**Changed decision:** the brief asks for the source website and update date on packages, so that part of "Source details removed from traveller pages" below no longer applies to packages. There is still no link, button or yellow notice.
+
+**Database:** one new table, `travel_package_activity` (`php artisan migrate`; already run on the local database).
+
+**Files:** new `app/Services/Planning/{AttractionRanker,PackageItineraryEvidence,SegmentSchedule,SegmentTravelMatrix,TripSkeleton}.php`, `app/Services/TravelHistory.php`, `app/Services/Recommendations/PackageRecommendationService.php`, `config/{planner,package_recommendations}.php`, the migration, two test files and two documents. Changed: the planning services, `GenerateItinerary`, `PreferenceScorer`, `ScheduleOptimizer`, `DirectedTravelMatrix`, `AppServiceProvider`, the itinerary, trip and package controllers, `TripDraftRequest`, `TravelPackage`, `routes/web.php`, `config/queue.php`, `composer.json`, the itinerary, trip form, package and privacy views, `itinerary.css`, `packages.css`, `guided-trip.js`, `itinerary-status.js` and existing tests.
+
+**Verification:** 596 of 597 PHP tests and all 49 JavaScript tests pass. The one failure is the older `PlanningReferenceManagementTest::test_transport_choices_only_expose_configured_profiles_and_preserve_legacy_rows` noted in earlier entries. On a throwaway copy of the catalogue, with a local stand-in for the routing server, a 16-day Kathmandu and Pokhara trip was queued in the browser, showed the message after 30 seconds, was left alone by a default-queue worker, and was finished by the `itineraries` worker in 4 seconds. All 200 packages were reachable through "View all".
+
+**Limits:** see the end of both documents. Requests queued before this change end with "please generate again" once a worker runs, because their engine version is old.
+
+## Internal data-quality details hidden from travellers (2026-12-22)
+
+Place pages, the explore map and trip pages no longer show readiness, quality score, verification or review status, or the missing-data checklist, and the two matching search filters are gone. Empty fields are left out. Travellers still get plain warnings: "Not listed; check before you go" for an unknown fee, "Check before you go" on provisional stops, and a note that a pin may not mark the entrance. Admin pages are unchanged.
+
+## Source details removed from traveller pages (2026-12-22)
+
+On the owner's decision, traveller pages no longer say where package, route or place data came from: no link to the operator's site, no yellow "imported / not verified" notice, and no source rows, links or sentences (packages, treks, trip plans, the printed plan, place pages). Admin still shows all of it. Kept because the licences require them: photo creator and licence, and the OpenStreetMap map credit.
+
+## Imported travel packages published (2026-12-22)
+
+All 200 imported packages were marked reviewed and published on the owner's decision with `php artisan catalog:publish-packages [--admin=email] [--dry-run]`. **They were published in bulk, not checked one by one**, so no reviewer is recorded; the previous state of each is in `admin_activity_logs` (`travel.package.bulk_published`). A later import still adds new packages as "Needs review", and flags changed ones as "Source changed" without overwriting them. This replaces the "unpublished" status in the import section below.
+
+Admin: "Travel Packages" now has its own sidebar entry and a dashboard card with total and published counts.
+
+## Minimal login and signup pages (2026-12-22)
+
+The photo panel is gone from the login, register, forgot/reset/confirm password and verify email pages. They now show one white card centred on pale green, using only the `design.md` palette. The privacy/terms checkbox was removed from signup (owner's decision; acceptance was never stored), so signup now differs from `design.md` P-04. The privacy page and its footer link remain. Spacing is compact, and on short wide windows the signup fields sit in pairs, so signup fits without scrolling. Password hints sit above the input so a phone keyboard does not cover them, input borders are darker, and after a failed submit the cursor starts in the first field with an error. Other fields, validation and routes are unchanged. Files: `auth/register.blade.php`, `RegisterRequest`, `layouts/guest.blade.php`, `components/auth/field.blade.php`, `resources/css/landing.css`.
+
+## Traveler interests (2026-12-22)
+
+Added 15 interests (Culture & Heritage to Camping & Outdoor Activities) through `InterestTagSeeder`, shown in the profile and the trip form. The seeder is safe to rerun and never renames an existing tag. To add them elsewhere: `php artisan db:seed --class=InterestTagSeeder`.
+
+`php artisan catalog:link-interests [--dry-run]` links attractions to these interests by category, with exceptions by place name. It added 235 links to 107 attractions; Garden of Dreams was skipped because its tags are admin-reviewed. It only adds missing links, so it is safe to rerun. The weights are editorial estimates, not verified facts. **No matching attractions yet:** Food & Culinary, Festivals & Events, Rural & Village Tourism, Camping & Outdoor Activities.
+
+### Nepal Himalayan Hiker complete catalog import — 2026-12-22
+
+**Scope:** every itinerary the site lists, stored as reference packages that an administrator reviews before travellers see them. Work is on **`sampada`**; nothing was committed or pushed.
+
+**Source pages:**
+- https://www.nepalhimalayanhiker.com/treks
+- https://www.nepalhimalayanhiker.com/expeditions
+- https://www.nepalhimalayanhiker.com/tours
+- https://www.nepalhimalayanhiker.com/activities/cultural-tours (shows only 24 trips, so the rest of the list was read through `/treks?activity=cultural-tours` and `/tours?activity=cultural-tours`)
+- `robots.txt` allows these pages and asks for a 1-second crawl delay. Requests were sent one at a time, 1.25 seconds apart. Listing pages read: 28.
+
+**Import command:** `php artisan catalog:import-nepal-himalayan-hiker [--dry-run] [--category=] [--limit=] [--only=] [--refresh] [--replace-source] [--no-images]`. The live run used `--replace-source` on 2026-12-22 (run #3, 506 seconds). A full dry run came first.
+
+**Import summary:**
+- Treks discovered: 127 (82 treks plus all 45 expeditions, which the site lists there too)
+- Expeditions discovered: 45
+- Tours discovered: 73
+- Cultural tour listings discovered: 56 (34 tours and 22 treks or expeditions, so not only a subset of tours)
+- Unique packages imported: 200 (82 treks, 45 expeditions, 39 tours, 34 cultural tours)
+- Duplicate URLs skipped: 125 repeated listing entries; 0 duplicate source URLs in the database
+- Failed or blocked pages: 0 failed, 0 blocked, 0 skipped
+- Itinerary days/stages imported: 2,336, in source order
+- Second run without `--replace-source`: 200 unchanged, 0 created, 0 updated (run #4)
+
+**Database changes:**
+- Existing source records replaced or superseded: 7 `ref-*` rows in `trekking_routes` (ids 17–23) and their 101 stages were deleted; 0 superseded. They were unreviewed, unpublished and not used by any trip. Backup: `storage/app/private/travel-package-imports/backup-trekking-routes-20261222-121618.json` (not in Git).
+- Kept unchanged: 16 curated routes with 72 stages, 9 trips, 13 trip destinations and the place catalog.
+- Tables used: `travel_packages`, `travel_package_days`, `travel_package_images` and `osm_import_runs` (run history). `trekking_routes` was not used for storage because its rows feed the planner and maps and need coordinates.
+- New migrations: `2026_12_22_000001_create_travel_packages_tables` (additive, applied to MySQL).
+
+**Images and attribution:**
+- Remote image references stored: 3,585 (1,957 different image URLs)
+- Local images downloaded: 0. Photos load from the source site.
+- Images skipped: 0 references rejected. No photo was copied; 226 references state no creator or licence, so a local copy is not permitted for them.
+- Attribution stored: source page for every image; creator and licence for 3,359. Both the admin and the traveller pages show them, or say "not stated".
+- Text is limited to short excerpts, because the site says "All rights reserved".
+
+**Review and publication:** all 200 packages are "Needs review" and unpublished. Publishing requires a review first. Fields an administrator corrects are kept on later imports. A reviewed package whose source changed is flagged, not overwritten.
+
+**Pages:** admin review is under Trekking Packages (tabs *Imported packages* and *Import history*). Travellers get `/packages` and `/packages/{slug}`, linked in the navigation. A published package also adds its price and link to the curated trek it is linked to (6 are linked). The older `catalog:import-trek-references` command now skips pages already held as packages.
+
+**Verification:**
+- PHP tests: 563 passed, 1 failed (564 tests, 4,344 assertions), run in three parallel groups. The failure is the existing `PlanningReferenceManagementTest` transport-profile test. New: `TravelPackageImportTest` (20) and `TravelPackagePagesTest` (8), using local HTML fixtures only.
+- JavaScript tests: 49 passed (`node --test tests/JavaScript/*.test.js`; `npm run test:ui` does not expand its file pattern on this Node version)
+- Blade cache: OK
+- Frontend build: OK (existing chunk-size warning)
+- Git diff check: OK
+- Browser: package list, package page, mobile width, admin list, review window, edit form and import history checked on a scratch copy of the data; no console errors.
+
+**Limitations:**
+- Unresolved stops: 1,554 stop entries in 158 packages match no catalog place. They keep the published name and have no coordinates.
+- Missing fields: elevation gain and loss are never published (2,336 days). Also not stated: distance on 579 days, time on 468, lodging on 108, altitude on 7, meals on 1. They are stored as null and recorded per day. Nights are empty for the 26 one-day trips.
+- Some long expeditions are published in fewer entries than days (Cho Oyu: 42 days in 20 entries). The pages say so.
+- Prices, times and altitudes are the operator's own and have not been verified. Prices can change, so rerun the import before relying on them.
+- Photos depend on the source site staying online.
+
+## Landing, login and register redesign (2026-12-22)
+
+**Scope:** New public home page and account pages, on **`sampada`**, not committed.
+
+- **Landing (`LandingController`, `pages/landing.blade.php`, `resources/css/landing.css`):** photo hero with a trip form, benefits, region cards, temple cards, trek list, how it works, FAQ and a closing call to action. Photos come from `attractions.commons_image_url` and load from Wikimedia at a reduced width, without on-page credits (owner's decision). Trek facts come from `trekking_routes`. Cards whose photo is missing are left out; the hero, Kathmandu Valley and Pokhara fall back to `public/images/destinations`.
+- **Trip form:** opens `traveler.trips.create` with destination, dates and travellers filled in. Guests log in or register first, then return to it (`App\Support\PostLoginRedirect`, limited to `/app/` pages). Invalid values in the link are ignored.
+- **Account pages:** login, register, forgot/reset/confirm password and verify email share one layout (`layouts/guest.blade.php`) and one field component (`components/auth/field.blade.php`) with show/hide password and inline errors. The Laravel logo is replaced by a mountain mark, also used in the shared brand.
+- **Fonts:** `@fontsource-variable/plus-jakarta-sans` and `@fontsource-variable/fraunces`, used only on these pages. Run `npm install` after pulling.
+
+## Itinerary cards in a package-card format (2026-12-21, fourth pass)
+
+**Scope:** Trip ideas, the trek catalog and My trips now share one card layout. It follows the trip cards on nepalhimalayanhiker.com/activities/cultural-tours (structure only; no text, images or CSS were copied). Work was done on **`sampada`** and is not committed.
+
+**Card (`resources/views/components/trip-card.blade.php`, styles in `resources/css/trip-cards.css`):**
+- **Header:** a 16:9 photo, or a drawn banner (mountains for treks and hikes, rooftops for sightseeing) when the catalog has no photo. The live data has no place photos yet. Badges sit top-left, the place bottom-left, and the day count bottom-right.
+- **Body:** the title, then chips for kind, colour-coded difficulty (easy green, moderate amber, hard red), altitude and distance, then a three-line excerpt.
+- **Footer:** a price or budget on the left ("From USD 1,449 per person", "Admissions NPR 1,200", "Estimated NPR 3,400", "Budget not set") and an action link on the right.
+- **Unknown values:** they are left out, never guessed.
+
+**Where it is used:**
+- **Dashboard "Recommended for you":** now full width below Current drafts. The card shows its reasons under "Why this". It gets a *Top match* or *Saved* badge, a photo when the destination or one of its top places has a licensed one (with credit), and its own price fields.
+- **Treks & hikes:** two cards per row beside the map. The price shows only from a verified reference package; otherwise the card shows start → end.
+- **My trips:** cards show the trip's status and whether an itinerary is ready or still a draft. The footer shows the itinerary estimate or the trip budget, and the action is *View itinerary* when a version exists, otherwise *View trip*.
+
+**Code:** `TripRecommendationService` cards gain `place`, `price`, `image` and `route_type`. `TrekController@index` passes verified package prices. `TripController@index` eager-loads destinations and the trek route, and finds each trip's active (else newest draft) version in one query. The now-unused `.recommendation-*` CSS was removed.
+
+**Checks (2026-12-21):** Card assertions were added to `TrekPlanningSafetyTest` and `SightseeingTripPlanningTest`. `php artisan test --compact`: **530 passed, 1 failed (4,067 assertions)**; the only failure is the existing `PlanningReferenceManagementTest` transport-profile test. `node --test tests/JavaScript/*.test.js`: 49 passed. `view:cache`, `npm run build` and `git diff --check`: OK. I viewed the dashboard, the trek catalog and My trips (desktop and 375 px mobile) in the browser on a throwaway SQLite fixture with synthetic data. There were no console errors. The fixture was deleted afterwards.
+
+## Trek references, trip recommendations, trek safety and itinerary export (2026-12-21, third pass)
+
+**Scope:** Both trip types now run end to end through the existing pipelines, with web-sourced trek package references kept as reference data, a recommendation panel, a print/PDF export and admin review in the existing Trekking Packages module. Work was done on **`sampada`** only. Nothing was committed or pushed. No new planner, model family or dashboard was added: sightseeing still uses `ItineraryInput` → `ItineraryGenerator` (PreferenceScorer, Knapsack, GeographicClusterer, Nearest Neighbour, ScheduleOptimizer, 2-opt) → `ItineraryProposalWriter`, and treks still use `TrekPlanner` → `TrekItineraryWriter`. Trek data is never used for sightseeing plans.
+
+**Database (additive only, applied to MySQL with `php artisan migrate --force`):** `2026_12_21_000001_add_trek_reference_import_fields`. `trekking_routes` gets `source_type` (curated / web_reference / manual), `external_id`, `linked_route_id`, `published_price` + `price_currency` + `price_basis`, `accommodation_summary`, `meals_summary`, `transport_summary`, `inclusions`, `exclusions`, `import_status`, `imported_at`, `source_hash`, `verified_fields`, `verified_by_user_id`. `trekking_stages` gets `title`, `description`, `activity`, `accommodation`, `meals`. `user_preferences` gets `preferred_trek_difficulty`. No rows were changed. `migrate:fresh` / `db:wipe` were not used.
+
+**Trek reference import:** `php artisan catalog:import-trek-references [--dry-run] [--only=everest-base-camp-trek ...]` (`App\Console\Commands\ImportTrekReferences`, `App\Services\Treks\TrekReferenceImporter`, `TrekReferenceParser`, `RobotsPolicy`, `TrekStopLocator`, config `config/trek_references.php`). It fetches only the 7 listed packages from nepalhimalayanhiker.com (EBC, ABC, Annapurna Circuit, Poon Hill, Langtang Valley, Manaslu Circuit, Gokyo Ri). It reads robots.txt first (the site allows `/treks/` with Crawl-delay 1; the booking terms have no clause against automated reading, checked 2026-12-21), skips disallowed paths, waits max(2 s, crawl-delay) between pages, sends an identifying user agent and does not retry. The parser reads schema.org TouristTrip (name, price, currency, valid-through, region) and the page's facts and day items (route, highest altitude, km, hours, activity, meals, lodging, a short description of at most 320 characters, inclusions and exclusions). Values the page does not state stay null. Packages are de-duplicated by source URL or package id. New packages are stored unpublished with readiness `imported`, linked to the curated route, with one stage per published day in published order. Stops are placed only from curated trek stops, destinations or attractions with the same name; unknown stops stay unplaced. Unchanged pages are reported `unchanged`. Fields an administrator edited or verified (`verified_fields`) are never overwritten. A verified package whose page changes keeps its stages and is flagged `source_changed`. Runs are recorded in the existing `osm_import_runs` history (scope source `trek_reference`, counters, error CSV). Retry is hidden and refused (409) for these runs. A live `--dry-run` on 2026-12-21 parsed all 7 (EBC 14 days USD 1,449; ABC 17 days USD 1,152; Annapurna Circuit 18 days USD 1,386; Poon Hill 8 days USD 684; Langtang 10 days USD 820; Manaslu 21 days USD 1,602; Gokyo Ri 13 days USD 1,404). **Real import run on MySQL 2026-12-21 (import run #2, succeeded, 7 created, about 17 s):** all 7 are stored as `ref-*` rows, unpublished with readiness `imported`. Six are linked to their curated route. Gokyo Ri is not linked yet because the curated `gokyo-lakes` route is not in MySQL. Stops still unplaced: ABC days 8, 9 and 12 (Dovan, Jhinu Danda Hot Springs) and Manaslu days 5–8, 10, 11, 13 and 15 (Pewa, Krak, Serang Gompa, Hinang Gompa, Manaslu Base Camp, Tibetan border at Rui La). The other five have every stop placed.
+
+**Curated data:** `database/data/nepal_treks.php` adds **Gokyo Lakes and Gokyo Ri Trek** (`gokyo-lakes`, 10 days, rest days at Namche and Gokyo). This is not yet imported into MySQL. Run `php artisan catalog:import-treks --only=gokyo-lakes` (it calls the walking router).
+
+**Trek planning safety (`TrekPlanner`):** Stage order is never changed. Every stage needs placed stops, or generation stops with a reason. A hard route is refused when the profile asks for easy treks; any other route above the preferred level is planned with a visible difficulty warning. Days that raise the sleeping altitude by more than 500 m above 3,000 m get an altitude warning. When the trip has a spare day, the first overnight at 3,400 m or more gets an **extra acclimatisation day**, unless the route already rests there or the next day. Too few days is still refused rather than compressed. Lodging and meals come only from an **administrator-verified** reference package (matched to the route's days by overnight stop, in order). The day view, workspace and print show highest altitude, overnight, lodging, meals and "Daily cost: not estimated".
+
+**Costs:** Three figures are kept apart: the **published package price** (verified reference only, per person and × travellers, in its own currency, *not converted*, because the app has no exchange-rate service), the **estimated independent cost** (sightseeing: the existing estimate; treks: "not estimated"), and **actual expenses** (link to the existing expense ledger). A double-counting warning appears when a package is shown. Sightseeing stops show "Entry fee: Unknown" instead of implying free. No prices, lodging or meals are invented.
+
+**Recommendations:** `App\Services\Recommendations\TripRecommendationService` + `traveler/partials/recommendations.blade.php` on the dashboard ("Recommended for you", at most 6 cards, at most 3 per kind). It ranks with the existing `PreferenceScorer` using profile interests, indoor/outdoor preference, pace, preferred trek difficulty, past trip lengths, budgets per day, party size, trek share, saved places and visited places. Visited places are not excluded; they get a "been here before" reason. Each card shows destination or route, duration, difficulty, budget text (recorded admission fees in the traveller's currency, or the published package price), description, lodging when known, up to 3 reasons and **View itinerary**. When the traveller already has an equivalent trip, the card opens it. `POST /app/recommendations/plan` (`traveler.recommendations.plan`, throttled 12/min) reuses an equivalent trip instead of copying it, or creates a draft (today + 14 days, starts at the destination centre labelled "replace with your hotel"). The profile has a new **Preferred trek difficulty** field.
+
+**Persistence and versions:** Unchanged. Proposals are saved as draft versions and activated explicitly (compare-and-swap on the active version). An identical repeated request returns the same run, so no duplicate version is written. Sightseeing edits create `manual_edit` versions; trek versions remain read-only.
+
+**Export:** `GET /app/trips/{trip}/itineraries/{version}/print` (`traveler.itineraries.print`, owner-only through the existing policy, `Cache-Control: private, no-store`) and an **Export PDF** button on the itinerary page. It renders a standalone print-friendly page with a "Print or save as PDF" button. The page shows branding, title, route/destination, dates, duration, travellers, budget, a budget summary (estimate, published package and actual expenses kept apart), a page break before the day-by-day plan, per-day stop or trek tables with lodging, meals and daily cost, planning notes, source attribution, and `@page` margin boxes with the title and "Page X of Y". No PDF library was added.
+
+**Admin (existing Trekking Packages module):** Filters for source (curated / web reference / manual) and review state (unverified / verified / source changed), a pending-review note and a Source column. The view modal shows source URL, package id, import status, price, lodging, meals, transport, inclusions/exclusions, locked fields, a **Missing** list (price, lodging, meals, unplaced stops, walking times, etc.) and a day-wise stage table with title, activity, description, lodging/meals and a "Stop not placed" badge. New actions: `POST admin/trekking-packages/{trek}/verify` (verify / return to review; verifying locks the current values) and `/publish` (publish / unpublish). Imported packages cannot be published until they are verified and every stop is placed. Returning one to review unpublishes it. The edit form gains price/currency/basis, lodging, meals, transport and the linked curated route; edited fields of imports are locked against re-import. All actions are logged in `admin_activity_logs`.
+
+**Bug fixes found while testing:** The recommendation plan endpoint compared Carbon 3's float `diffInDays()` with `===`, so repeated clicks would have created duplicate trips, and the title would have read "1 days" for form input. Both are now cast to integers.
+
+**Tests and checks (run 2026-12-21):**
+- New: `TrekReferenceImportTest` (9: parser on a synthetic local fixture page `tests/Fixtures/trek-reference/fixture-ridge-trek.html`, robots rules, dry run writes nothing, import + run record, de-duplication, locked admin edits, source-changed after verification keeps stages, robots-blocked run, crawl-delay spacing, unknown keys, admin review/verify/publish gating), `TrekPlanningSafetyTest` (7: stage order + extra acclimatisation, no extra day when the route rests, refusals for difficulty, short trips and unplaced stops, difficulty warning, verified package lodging/meals/price separate from estimates, repeated request reuses the run and keeps the active version, print view owner-only), `SightseeingTripPlanningTest` (3: Kathmandu 2-day balanced, Pokhara 3-day relaxed with interests, Bandipur 1-day strict budget + print; no trek data in sightseeing), `TripRecommendationsTest` (4) and one profile test in `AccountPreferencesTest`. No test touches the live site or MySQL.
+- `php artisan test --compact`: **530 passed, 1 failed (4,052 assertions)**. The only failure is the existing `PlanningReferenceManagementTest::test_transport_choices_only_expose_configured_profiles_and_preserve_legacy_rows` (500 instead of 422 from the routing API; not touched here).
+- `node --test tests/JavaScript/*.test.js` (Git Bash): **49 passed**. `php artisan view:cache`, `npm run build` (existing >500 kB map-chunk warning only) and `git diff --check`: OK.
+
+**Limitations / next steps:** Review and verify each imported package in Admin › Trekking Packages before publishing. ABC and Manaslu cannot be published until their unplaced stops are added as curated stops or destinations; then return them to review, re-import and verify. Import the curated Gokyo route (`php artisan catalog:import-treks --only=gokyo-lakes`), then set it as the Gokyo Ri package's linked route in the edit form. A re-import of an unchanged page does not add the link. Prices are never converted between currencies. Pace caps (3/5/8 places a day) remain upper bounds; feasibility decides the actual count. Recommendations are limited by sparse interest tags in the live catalog (one active tag). "Page X of Y" in the print view needs a browser that supports CSS page margin boxes (Chrome 131+); other browsers print without page numbers. Trek versions are still not manually editable.
+
+## Admin UI redesign with modal-based management (2026-12-21, second pass)
+
+**Scope:** Replace the admin interface built earlier today with a cleaner design: white/light-grey workspace, a green sidebar, coloured stat cards, outline icons and modal-based add/edit/view. Work was done on **`sampada`** only. Nothing was committed or pushed, and no traveler view, route or behaviour changed.
+
+**Design system:** Palette in `resources/css/admin.css` (sidebar `#087F5B`, active nav `#20A66A`, primary button `#16834A`, accents turquoise `#20BFA9` = transport, blue `#36A9E1` = destinations, yellow `#FFC857` = attractions, coral `#F07855` = trekking, background `#F7FAF7`, text `#26352F`/`#788078`, borders `#E7E9E3`). Inter typography, no background photos or decorative images. Reusable Blade components in `resources/views/components/admin/`: `icon` (inline Lucide-style outline SVGs, no package), `topbar`, `page-header` (title, description, actions, success toast, error alert), `stat-card`, `badge`, `empty-state`, `search-bar`, `select`, `field`, `row-action`, `modal`, `modal-footer`. Shared pager: `admin/partials/pagination.blade.php`.
+
+**Shell:** `layouts/admin.blade.php` holds the sidebar (`components/admin-sidebar.blade.php`, with icons, sections Overview / Platform management / Data & operations / Insights / Configuration, administrator block and the page's only logout form) and a minimal top bar (menu toggle, "Admin Console › section" context, avatar menu with name, email, role, account security and logout). Below 1024px the sidebar is a slide-out drawer (existing `navigation.js`). No notification icon was added because the app has no admin notifications.
+
+**Dashboard:** "Welcome back, Administrator!", four DB-backed stat cards (Total Users, Total Destinations, Places & Attractions, Trekking Packages), Recent Users (5) and Recent Trips (5) tables with View All, Quick Links, and System Status limited to checks that are reliable (database, queue, cache read/write).
+
+**Modal workflow:** `resources/js/admin-modal.js` (vanilla JS, native `<dialog>`). Links with `data-modal-url` load a server-rendered fragment (request header `X-Admin-Modal`; trait `App\Http\Controllers\Admin\Concerns\RendersAdminModals`, views `admin/modal-fragment` and `admin/modal-page`). Without JavaScript the same URL renders a full page. Modals close with X, Cancel, Escape or a backdrop click. Unsaved changes trigger a "Discard changes?" confirmation. Submit is disabled while saving. 422 errors appear beside fields with an alert. 403/419/429 show readable messages. On success the page reloads at the same URL, so search, filters and pagination stay. Destructive and maintenance actions use a separate confirmation dialog (`admin-confirm.js` now supports an async dialog, with a `window.confirm` fallback). CSRF and the existing `role:admin` + policy/Gate checks apply to every request.
+
+**New routes (admin group):** GET `admin.destinations.create/show/edit`, `admin.places.show/edit`, `admin.trekking-packages.create/edit`; POST `admin.trekking-packages.store` and PUT `admin.trekking-packages.update` (throttled 30/min, `App\Http\Requests\Admin\TrekkingPackageRequest`, unique slug, new packages start as draft, changes logged in `admin_activity_logs`). Destination and place saves post to the existing `admin.geographic.*` store/update routes, so validation, provenance and OSM-sync protection are unchanged.
+
+**Pages:** Users (search/filters, view modal; no password or token fields), Destinations (add/edit/view modals), Places & Attractions (destination/category/verification/readiness filters, view and quick-edit modals, link to the full planning editor, OSM provenance kept), Trekking Packages (add/edit/view modals, stages read-only in the view modal), Transport & Pricing (mode and rate add/edit modals; published fares read-only), Data Management (record counts, review queues, import runs with record/failed counts, error CSV and retry behind confirmation), System Monitoring, Reports & Analytics (4 totals, 30-day trip/user line chart in SVG, top destinations, breakdown tables), Settings (categories and interests editable in modals, read-only non-secret configuration). The old pages `admin/users/show`, `admin/trekking/show` and `admin/geographic/reference-edit` were replaced by modal partials. Reference editors keep the same field names and routes.
+
+**Database:** No migrations and no data changes. `migrate:fresh` / `db:wipe` were not used. Browser checks ran against a throwaway SQLite fixture outside the project.
+
+**Tests and checks (run 2026-12-21):**
+- New `tests/Feature/AdminModalWorkflowTest.php` (15 tests): fragments for every modal route (guest redirect, traveler 403, no layout in a fragment, CSRF token and modal-form markup, working full-page fallback), listing pages use modal links, destination 422 JSON plus redirect that keeps the listing URL, trek create/update (traveler forbidden, invalid difficulty, slug, activity log), and place quick edit keeps fields it does not send. `AdminWorkspaceTest` and `WorkspaceAuthorizationTest` were updated for the new dashboard. New `tests/JavaScript/admin-modal.test.js`; `admin-confirm.test.js` gained 2 async tests.
+- `php artisan test --compact`: **506 passed, 1 failed (3,721 assertions)**. The only failure is the existing `PlanningReferenceManagementTest::test_transport_choices_only_expose_configured_profiles_and_preserve_legacy_rows` (routing API returns 500 instead of 422; this work did not touch that code).
+- `node --test tests/JavaScript/*.test.js` (Git Bash): **49 passed**. `npm run test:ui` from Git Bash fails with "Could not find '…\*.test.js'" because Node 20.10 does not expand the glob. The tests themselves pass.
+- `php artisan view:cache`, `npm run build` (existing >500 kB map-chunk warning only), and `git diff --check`: OK.
+
+**Sidebar simplification (same day, follow-up):** Removed the section headings (Overview, Platform management, etc.). Groups are now separated only by spacing. The active link is a single soft white highlight (no second colour and no left bar). Page and panel scrollbars are thin and light (`scrollbar-width: thin`). `AdminWorkspaceTest` now checks that the sidebar has no heading text and has 5 link groups. Admin feature tests (39) pass, and `npm run build`, `view:cache` and `git diff --check` are OK.
+
+**Not done / limitations:** No user status/role editing (`UserPolicy` only allows self-updates; roles stay with `php artisan app:promote-admin`). There is no manual "add place" form: places are still added by promoting OSM source records. Trek stages remain import-only (`catalog:import-treks`). Saving a place or destination in a modal marks the sent fields as administrator-curated, the same as the full editor. Older geographic tool pages (catalog index/edit, quality, reviews, duplicates, sources) use the new layout but keep their earlier inner styling.
+
+## Administrator dashboard and workspace replacement (2026-12-21)
+
+**Scope:** Replace the old admin top-bar layout and three-number dashboard with a simple sidebar workspace and ten admin pages built on existing tables. Work was done directly on the **`sampada`** branch; nothing was committed or pushed. Traveler routes, layouts and authorization were not changed.
+
+**Layout and sidebar:** `layouts/admin.blade.php` is now a standalone sidebar layout (fixed left sidebar on desktop, drawer below 1024px using the existing `navigation.js` toggle with Escape, outside-click and link-click closing). One component, `components/admin-sidebar.blade.php`, renders the menu from `App\Support\AdminNavigation` so the markup is not duplicated. Sections: **Overview** (Dashboard), **Platform management** (Users, Destinations, Places & Attractions, Trekking Packages, Transport & Pricing), **Data & operations** (Data Management, System Monitoring), **Insights** (Reports & Analytics), **Configuration** (Settings). The sidebar also shows branding, the administrator's name, *Account security* and *Log out*. Accessibility: `nav aria-label="Administrator navigation"`, `aria-current="page"` on exactly one link, visible text labels, keyboard focus outlines, and a labelled menu button with `aria-controls`/`aria-expanded`. The older geographic tools now open inside this layout and highlight their section (e.g. quality audit and imports → Data Management, reviews and duplicates → Places & Attractions, transport references → Transport & Pricing, category and interest references → Settings). Styling is in `resources/css/admin.css`: compact buttons, consistent cards and tables, light green secondary colors, no purple, no full-width buttons. The unused `components/admin-navigation.blade.php` was removed.
+
+**Routes (all `auth`, `auth.session`, `role:admin`; inactive admins and travelers get 403):** `admin.dashboard`, `admin.users.index`, `admin.users.show`, `admin.destinations.index`, `admin.places.index`, `admin.trekking-packages.index`, `admin.trekking-packages.show`, `admin.transport-pricing.index`, `admin.data-management.index`, `admin.system-monitoring.index`, `admin.reports.index`, `admin.settings.index`. All new routes are GET. The only state-changing buttons added are the existing CSRF-protected POST routes `admin.geographic.quality.run` and `admin.geographic.duplicates.scan`, now wrapped in `data-confirm` forms (`resources/js/admin-confirm.js`). Existing `admin.geographic.*` routes are unchanged.
+
+**Pages:**
+- *Dashboard:* six real counts (accounts, active travelers, trips, destinations, curated attractions, trekking packages), the six latest users and trips, quick links, and system status (database, migrations, queue, failed jobs). All queries are counts or `limit(6)`.
+- *Users:* paginated (20), search by name/email, role and status filters, trip counts, created date, details page with latest 10 trips. Password and remember token are never selected. Activation changes are not offered because the app has no web flow for them.
+- *Destinations:* paginated (25), name search, type/province/status/visibility filters, parent, coordinates, attraction counts; *Edit* opens the existing destination form.
+- *Places & Attractions:* two tabs that keep curated attractions and OSM source records separate. Search, category, verification and readiness filters, coordinates with coordinate source, OSM identity, source and license. Source records use `simplePaginate` to avoid counting 141k rows per page.
+- *Trekking Packages:* name, difficulty, region, duration, start/end, published (`is_active`) or draft, with filters. Details list each stage with day, endpoints, distance, walking time, elevation and whether stored trail geometry exists. *View trail map* links to the existing trek map only for published routes.
+- *Transport & Pricing:* modes with routing profile and supported state, pricing rules with effective dates, source notes and estimate/verified status, and paginated published route fares with evidence and source links. Editing uses the existing reference forms; routing and pricing logic is unchanged.
+- *Data Management:* catalog counts, governance queues, import runs (status and record counters), latest quality audit, recent admin activity log, the two confirmed maintenance actions, and a read-only list of existing Artisan import commands. No command execution is exposed.
+- *System Monitoring:* database ping and latency, migration status with pending files, queue connection and waiting jobs, failed jobs (exception class only), cache read/write test, storage writability, and provider configuration as hosts or configured/not configured. New read-only service: `App\Services\Admin\SystemStatusService`.
+- *Reports & Analytics:* trips by status and type, users by role and status, popular destinations, transport modes selected, primary transport mode, and 30-day new accounts/trips. Each report has an empty state.
+- *Settings:* read-only, non-secret application, session, infrastructure and planning configuration, plus links to the existing editable planning reference lists.
+
+**Database:** No migration was required. All pages read existing tables. No data was changed, and `migrate:fresh` / `db:wipe` were not used.
+
+**Tests:** New `tests/Feature/AdminWorkspaceTest.php` (20 tests): guest redirect, traveler and inactive-admin denial and admin access for all ten routes; exact sidebar sections and links with one `aria-current` link per page; legacy tools highlighting the right section; dashboard metrics from real records (soft-deleted trips excluded); user pagination, search, role filter and validation; no password hash or remember token in user pages; traveler POST to maintenance actions forbidden, GET returns 405, confirmation forms carry CSRF tokens, and an admin scan is logged; no app key, DB/mail passwords, MapTiler key, URL credentials, job payloads or exception messages on Settings, Monitoring or Dashboard; report aggregates and empty states; draft trek details; traveler pages (dashboard, trips, new trip, saved places, expenses, profile, account security, Explore, treks) still return 200 without admin navigation. `InterfaceNavigationTest` was updated for the new sidebar and the separate *Administrator account* nav. New `tests/JavaScript/admin-confirm.test.js` (2 tests).
+
+**Results:**
+- PHP `php artisan test --compact`: **491 passed, 1 failed (3,515 assertions)**. The failure is `PlanningReferenceManagementTest::test_transport_choices_only_expose_configured_profiles_and_pre…` (expects 422 from `/api/routes/calculate` when OSRM profiles are empty, gets 500). It comes from existing routing code (`RoutingRequest` validates against `preview_profiles`), which this work did not touch.
+- JavaScript: `npm run test:ui` cannot start on this machine's Node 20.10 because it does not expand the `tests/JavaScript/*.test.js` glob. The same files run through the shell glob (`node --test tests/JavaScript/*.test.js` from Git Bash): **44/44 passed**.
+- `php artisan view:cache`: passed.
+- `npm run build`: passed (68 modules, existing >500 kB chunk warning).
+- `git diff --check`: passed; new files have no trailing whitespace.
+- Browser check: pages rendered for the local admin and served as static files at 1440px and 390px. The sidebar, active states, tables and the legacy quality page fit without horizontal overflow. The mobile drawer opened, set `aria-expanded="true"`, and closed on Escape.
+
+**Limits:** User activation/deactivation, destination or trek editing beyond the existing forms, and transport fare editing are not available in the browser, because no safe existing flow supports them. Settings are read-only by design. Monitoring shows waiting jobs only for the database queue driver. `routes/web.php` still has a pre-existing Pint import-order warning. The two notes above about `npm run test:ui` and the routing test failure are pre-existing and need separate fixes.
+
 
 ## Map-first traveler workspace pass (2026-12-06, evening)
 

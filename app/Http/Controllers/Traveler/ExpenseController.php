@@ -20,7 +20,7 @@ class ExpenseController extends Controller
     {
         $trips = Trip::where(fn ($q) => $q->where('user_id', $request->user()->id)
             ->orWhereHas('expenseMembers', fn ($members) => $members->where('user_id', $request->user()->id)->where('status', 'accepted')))
-            ->with('user:id,name')->orderByDesc('start_date')->orderByDesc('id')->paginate(20);
+            ->whereNull('archived_at')->with('user:id,name')->orderByDesc('start_date')->orderByDesc('id')->paginate(20);
 
         return view('traveler.expenses.index', compact('trips'));
     }

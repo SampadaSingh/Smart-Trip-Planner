@@ -58,6 +58,8 @@ class VillageDestinationPlanningTest extends TestCase
         $input = app(ItineraryInput::class)->capture($this->trip($catalog, $far));
 
         $this->assertSame([], $input['attractions']);
+        $this->get(route('traveler.trips.show', Trip::latest('id')->first()))
+            ->assertSee('We have no reviewed places for Far Hamlet yet')->assertSee('Generate itinerary');
     }
 
     public function test_town_trip_includes_attractions_catalogued_under_its_villages(): void

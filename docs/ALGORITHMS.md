@@ -75,10 +75,10 @@ Defaults are constructor-configurable unless identified as snapshot/provider bou
 | --- | --- |
 | Scoring | 60 candidates and 256 supplied tags per vector |
 | Knapsack | 60 optional items, 100,000,000 minor units of remaining capacity and 50,000 cumulative retained predecessor states |
-| Grouping | 60 places, 14 days, 12 visits/day, fixed seeding and one retry of deferred visits |
+| Grouping (per segment) | 60 places, 14 days, 12 visits/day, fixed seeding and one retry of deferred visits |
 | Nearest neighbor | 12 visits/day and 2,000 branch expansions |
 | 2-opt | 12 visits/day, 50 passes, 3,300 candidate reversals and an improvement tolerance of 1e-9 in the selected unit |
-| Scheduling | 14 days, 60 visits total, 12 visits/day, 4 breaks/day, 256 states per day per evaluation and 20 repair evaluations beyond the incumbent |
+| Scheduling (limits in `config/planner.php`, see [ITINERARY_GENERATION.md](ITINERARY_GENERATION.md)) | Before 2026-12-22: 14 days, 60 visits total, 12 visits/day, 4 breaks/day, 256 states per day per evaluation and 20 repair evaluations beyond the incumbent |
 | Snapshot limits | 16 opening intervals per requested civil date, 68 timeline events/day at default visit/break caps, and 92 days per reviewed-hours adapter range. OSRM uses the configured 20-point request cap. |
 
 PHP 8.4.25 and PHPUnit 11.5.58 on the Windows development host. **40 unit tests, 206 assertions, 0.138 seconds** for the complete Unit suite including existing Haversine checks. **386 tests, 2,065 assertions, 91.267 seconds** for the complete unit/feature suite with SQLite in memory. The three isolated snapshot tests verified exact decimal costing, UTC-to-Kathmandu hours and date closure override, and an end-to-end calculation using one faked OSRM table request.

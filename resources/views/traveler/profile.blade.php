@@ -47,6 +47,19 @@
                     @enderror
                 </div>
                 <div class="form-field">
+                    <label for="nationality">Nationality</label>
+                    <select id="nationality" name="nationality" required aria-describedby="nationality-help">
+                        <option value="" disabled @selected(! old('nationality', $user->nationality))>Choose one</option>
+                        @foreach (\App\Services\TravelPackages\VisitorType::OPTIONS as $value => $label)
+                            <option value="{{ $value }}" @selected(old('nationality', $user->nationality) === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    <p class="field-hint" id="nationality-help">Sets which package rates you see.</p>
+                    @error('nationality')
+                        <p class="field-error">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div class="form-field">
                     <label for="preferred_currency">Preferred currency</label>
                     <select id="preferred_currency" name="preferred_currency" required aria-describedby="currency-help">
                         @foreach ($currencies as $code => $label)
@@ -100,6 +113,22 @@
                         <option value="outdoor" @selected($indoorOutdoor === 'outdoor')>Mostly outdoors</option>
                     </select>
                     @error('indoor_outdoor_preference')
+                        <p class="field-error">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div class="form-field">
+                    <label for="preferred_trek_difficulty">Trek difficulty you are comfortable with</label>
+                    @php
+                        $trekDifficulty = old('preferred_trek_difficulty', $preferences?->preferred_trek_difficulty ?? '');
+                    @endphp
+                    <select id="preferred_trek_difficulty" name="preferred_trek_difficulty">
+                        <option value="" @selected($trekDifficulty === '' || $trekDifficulty === null)>No preference</option>
+                        <option value="easy" @selected($trekDifficulty === 'easy')>Easy: short days, low altitude</option>
+                        <option value="moderate" @selected($trekDifficulty === 'moderate')>Moderate: 5–6 hour days</option>
+                        <option value="hard" @selected($trekDifficulty === 'hard')>Hard: long days and high altitude</option>
+                    </select>
+                    <p class="field-hint">Used for trek recommendations. A trek graded hard is not planned when you choose easy.</p>
+                    @error('preferred_trek_difficulty')
                         <p class="field-error">{{ $message }}</p>
                     @enderror
                 </div>

@@ -4,6 +4,7 @@ namespace App\Services\Geographic;
 
 use App\Algorithms\Haversine;
 use App\Models\Attraction;
+use App\Services\TravelPackages\VisitorType;
 use Illuminate\Database\Eloquent\Builder;
 use InvalidArgumentException;
 
@@ -94,10 +95,10 @@ class NearbyPlacesService
             $query->whereIn('elderly_suitability', ['yes', 'suitable']);
         }
         if (! empty($filters['free_only'])) {
-            $query->whereNotNull('entrance_fee')->where('entrance_fee', '=', 0);
+            $query->feeAtMost(0, VisitorType::current());
         }
         if (isset($filters['max_fee']) && $filters['max_fee'] !== '' && $filters['max_fee'] !== null) {
-            $query->whereNotNull('entrance_fee')->where('entrance_fee', '<=', (float) $filters['max_fee']);
+            $query->feeAtMost((float) $filters['max_fee'], VisitorType::current());
         }
         if (! empty($filters['verification_status'])) {
             $status = $filters['verification_status'];

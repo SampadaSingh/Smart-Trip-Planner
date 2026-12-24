@@ -8,10 +8,13 @@ use App\Models\GenerationRun;
 use App\Models\Trip;
 use App\Models\User;
 use App\Services\Geographic\GeographicException;
+use App\Services\TripLifecycle;
+use App\Services\VisitProgress;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -21,7 +24,7 @@ final class ItineraryGenerationRuns
     public const MAX_ATTEMPTS = 3;
 
     public function __construct(private ItineraryInput $inputs, private ItineraryProposalWriter $writer,
-        private ItineraryRoadFares $fares, private ScheduleOptimizer $scheduler) {}
+        private SegmentTravelMatrix $travel, private ScheduleOptimizer $scheduler, private PlannerWorker $worker) {}
 
     /** Revalidate a complete proposed visit set before atomically writing a draft version. */
     public function edit(User $actor, Trip $trip, int $sourceId, int $revision, ?int $head,
@@ -62,7 +65,7 @@ final class ItineraryGenerationRuns
                 $newIds[] = $id;
             }
         }
-        $this->editAssert(count($newIds) > 0, 'Keep at least one attraction in the itinerary.');
+        $this->editAssert(! $sourceIds || count($newIds) > 0, 'Keep at least one attraction in the itinerary.');
         $this->editAssert(count($removed) === count(array_unique($removed)) && ! array_diff($removed, $sourceIds), 'Only existing optional visits can be removed.');
         $this->editAssert(! array_diff($sourceIds, array_merge($newIds, $removed)) && ! array_intersect($removed, $newIds), 'Every saved visit must remain or be explicitly removed.');
         $this->editAssert(! array_diff($newIds, array_merge($sourceIds, $addAttraction === null ? [] : ['place-'.$addAttraction])), 'Add new attractions through Explore.');
@@ -99,20 +102,25 @@ final class ItineraryGenerationRuns
             unset($break);
             $days[$date]['start'] = $startTime;
         }
-        $needed = array_unique(array_merge($newIds, array_column($days, 'origin'), array_column($days, 'endpoint')));
+        $vias = array_column($days, 'via');
+        $needed = array_unique(array_merge($newIds, array_column($days, 'origin'), array_column($days, 'endpoint'),
+            array_column($vias, 'from'), array_column($vias, 'to'),
+            ...array_map(fn ($day) => array_column($day['breaks'] ?? [], 'location'), array_values($days))));
         $points = array_intersect_key($points, array_fill_keys(array_filter($needed), true));
         foreach ($newIds as $id) {
             $place = $input['attractions'][$id] ?? null;
             $this->editAssert($place !== null && ! $place['issues'], ($place['label'] ?? $id).' lacks reviewed planning evidence. '.implode(' ', $place['issues'] ?? []));
         }
         try {
-            [$matrix, $evidence] = $this->fares->matrix($input, $points, $days);
+            [$matrix, $evidence] = $this->travel->forOrders($input, $points, $days, $requestedOrders);
         } catch (GeographicException $exception) {
             throw ValidationException::withMessages(['edits' => 'Current travel calculation is unavailable: '.$exception->getMessage().' No proposal was saved.']);
         }
         $locks = array_replace($summary['locks'] ?? [], $requestedLocks);
+        // A destination the saved plan already passed through without a visit does not block edits.
+        $covered = array_merge([], ...array_column($summary['validation']['days'] ?? [], 'destinations')) ?: array_keys($input['destinations']);
         $constraints = ['timezone' => $input['timezone'], 'days' => $days, 'visits' => [],
-            'budget_minor' => $input['budget_minor'], 'required_destinations' => array_fill_keys(array_keys($input['destinations']), 1),
+            'budget_minor' => $input['budget_minor'], 'required_destinations' => array_fill_keys(array_intersect(array_keys($input['destinations']), $covered), 1),
             'location_destinations' => array_filter(array_map(fn ($point) => $point['destination'] ?? null, $points))];
         foreach ($newIds as $id) {
             $place = $input['attractions'][$id];
@@ -128,9 +136,23 @@ final class ItineraryGenerationRuns
                 'seconds' => isset($durations[$id]) ? $durations[$id] * 60 : $place['seconds'],
                 'cost_minor' => $place['cost_minor'], 'hours' => $place['hours'], 'mandatory' => $place['priority'] === 'must_visit', 'lock' => $lock];
         }
-        $exact = new ScheduleOptimizer(maxRepairs: 0);
-        $schedule = $optimizeDate === null ? $exact->optimize($constraints, $requestedOrders, $matrix)
+        $schedule = $optimizeDate === null ? $this->scheduler->withoutRepairs()->optimize($constraints, $requestedOrders, $matrix)
             : $this->scheduler->optimizeDay($constraints, $requestedOrders, $optimizeDate, $matrix);
+        if ($schedule['status'] !== 'feasible') {
+            // Free time and map suggestions only filled the day, so a visit the traveller wants may replace them.
+            $lighter = $constraints;
+            foreach ($requestedOrders as $date => $ids) {
+                if ($ids !== $sourceOrders[$date]) {
+                    $lighter['days'][$date]['breaks'] = array_filter($lighter['days'][$date]['breaks'], fn ($break) => ! isset($break['kind']));
+                }
+            }
+            if ($lighter !== $constraints) {
+                $retry = $this->scheduler->withoutRepairs()->optimize($lighter, $requestedOrders, $matrix);
+                if ($retry['status'] === 'feasible') {
+                    [$schedule, $constraints, $days] = [$retry, $lighter, $lighter['days']];
+                }
+            }
+        }
         $actualIds = array_merge(...array_values($schedule['orders']));
         $this->editAssert($schedule['status'] === 'feasible' && ! $schedule['removed'] && ! array_diff($newIds, $actualIds),
             $this->editFailure($schedule['reasons'], $input));
@@ -139,7 +161,10 @@ final class ItineraryGenerationRuns
         $proposal = ['status' => 'succeeded', 'diagnostics' => ['reasons' => [], 'assumptions' => ['Edited visits were validated against reviewed hours, mode-specific travel and the trip budget.'],
             'provider' => $matrix->source, 'scheduling' => array_diff_key($schedule, array_flip(['timeline', 'days', 'orders', 'removed']))],
             'timeline' => $schedule['timeline'], 'validation' => $validation, 'days' => $days, 'points' => $points,
-            'matrix' => $matrix, 'matrix_evidence' => $evidence, 'version_reason' => 'manual_edit', 'locks' => array_filter($locks),
+            'matrix' => $matrix, 'matrix_evidence' => $this->travel->used($evidence, $schedule['timeline']), 'version_reason' => 'manual_edit',
+            'stop_reasons' => array_intersect_key($summary['stop_reasons'] ?? [], array_flip($newIds))
+                + ($addAttraction === null ? [] : ['place-'.$addAttraction => 'You added this place']),
+            'stays' => $summary['stays'] ?? [], 'locks' => array_filter($locks),
             'visit_durations' => array_intersect_key($durations, array_fill_keys($newIds, true)),
             'visit_statuses' => collect($statuses)->mapWithKeys(fn ($status, $id) => ['place-'.$id => $status->status])->all()];
 
@@ -153,7 +178,7 @@ final class ItineraryGenerationRuns
             $run = GenerationRun::create(['trip_id' => $trip->id, 'requested_by_user_id' => $actor->id,
                 'input_revision' => $revision, 'idempotency_key' => (string) Str::uuid(),
                 'snapshot_hash' => hash('sha256', json_encode($input, JSON_THROW_ON_ERROR)), 'input_snapshot' => $input,
-                'algorithm_version' => ItineraryGenerator::REVISION, 'status' => 'succeeded',
+                'algorithm_version' => ItineraryGenerator::REVISION, 'status' => GenerationRun::COMPLETED,
                 'diagnostics' => $proposal['diagnostics'], 'finished_at' => now()]);
             $version = $this->writer->persist($run, $proposal);
             $run->forceFill(['result_version_id' => $version])->save();
@@ -188,6 +213,17 @@ final class ItineraryGenerationRuns
 
     public function request(User $actor, Trip $trip, int $revision, string $key, ?int $head): GenerationRun
     {
+        $run = $this->enqueue($actor, $trip, $revision, $key, $head);
+        if ($run->isPending()) {
+            // After the commit, so a worker started now can see the job.
+            $this->worker->ensure();
+        }
+
+        return $run;
+    }
+
+    private function enqueue(User $actor, Trip $trip, int $revision, string $key, ?int $head): GenerationRun
+    {
         Gate::forUser($actor)->authorize('update', $trip);
         $this->requireRevision($trip, $revision);
         // A replay should still find its original run if catalog readiness changes.
@@ -208,54 +244,205 @@ final class ItineraryGenerationRuns
                 return $existing;
             }
             $latest = (clone $runs)->latest('id')->first();
-            $pending = (clone $runs)->where('input_revision', $revision)->whereIn('status', ['queued', 'running'])->latest('id')->first();
+            $pending = (clone $runs)->where('input_revision', $revision)->whereIn('status', GenerationRun::PENDING)->latest('id')->first();
+            if ($pending !== null && $this->outdated($pending)) {
+                // A run from an older planner can never succeed, so replace it instead of queueing it again.
+                $this->finish($pending, GenerationRun::FAILED, $this->reason('engine_revision_changed'));
+                $latest = $pending;
+                $head = $pending->id;
+                $pending = null;
+            }
             if ($pending !== null) {
+                if ($this->stalled($pending)) {
+                    // The worker was away or lost the job. A second job is safe: only one can claim the run.
+                    $pending->queued_at = now();
+                    $this->push($pending);
+                }
+
                 return $pending;
             }
             if ($latest?->input_revision === $revision && ($latest->id !== $head
-                    || ($latest->snapshot_hash === $hash && $latest->algorithm_version === ItineraryGenerator::REVISION && $latest->status !== 'failed'))) {
+                    || ($latest->snapshot_hash === $hash && $latest->algorithm_version === ItineraryGenerator::REVISION && $latest->status === GenerationRun::COMPLETED))) {
                 return $latest;
             }
+            // Plans for settings the traveller has since changed are no longer wanted.
+            (clone $runs)->whereIn('status', GenerationRun::PENDING)->get()
+                ->each(fn ($old) => $this->finish($old, GenerationRun::CANCELLED, $this->reason('superseded')));
             $run = GenerationRun::create([
                 'trip_id' => $trip->id, 'requested_by_user_id' => $actor->id, 'input_revision' => $revision,
                 'idempotency_key' => $key, 'snapshot_hash' => $hash, 'input_snapshot' => $snapshot,
-                'algorithm_version' => ItineraryGenerator::REVISION, 'status' => 'queued',
+                'algorithm_version' => ItineraryGenerator::REVISION, 'status' => GenerationRun::QUEUED,
             ]);
-            Queue::connection('itineraries')->push(new GenerateItinerary($trip->id, $run->id));
+            $this->push($run);
 
             return $run;
         }, 3);
+    }
+
+    /** What a waiting traveller should know. Null while the run is still within its usual time. */
+    public function notice(GenerationRun $run): ?string
+    {
+        if (! $run->isPending()) {
+            return null;
+        }
+        if ($this->outdated($run)) {
+            return 'The planner was updated after this request was made. Try again to use the current version.';
+        }
+        if ($this->stalled($run)) {
+            return 'The planner has not responded for a while. Your trip is saved. Try again now, or come back later.';
+        }
+        if ($run->status === GenerationRun::QUEUED && ($run->diagnostics['reasons'][0]['code'] ?? null) === 'provider_retry') {
+            return 'The road service did not answer. The planner will try again in a moment.';
+        }
+        $since = $run->status === GenerationRun::PROCESSING ? ($run->started_at ?? $run->created_at) : ($run->queued_at ?? $run->created_at);
+        if ($since === null || $since->diffInSeconds(now()) < (int) config('planner.queue.notice_after')) {
+            return null;
+        }
+        if ($run->status === GenerationRun::PROCESSING) {
+            return 'Still working on your plan. Long trips can take a few minutes. You can leave this page and come back.';
+        }
+
+        return $this->worker->alive()
+            ? 'This is taking longer than usual to start because the planner is busy. Your request is saved. You can leave this page and come back.'
+            : 'This is taking longer than usual to start: the planner is not running at the moment. Your request is saved and starts as soon as it is back.';
+    }
+
+    public function stalled(GenerationRun $run): bool
+    {
+        return $this->outdated($run) || $run->isPending() && ! $run->lease_until?->isFuture()
+            && $run->updated_at !== null && $run->updated_at->diffInSeconds(now()) >= (int) config('planner.queue.requeue_after');
+    }
+
+    private function outdated(GenerationRun $run): bool
+    {
+        return $run->status === GenerationRun::QUEUED && $run->algorithm_version !== ItineraryGenerator::REVISION;
+    }
+
+    /**
+     * Bring one waiting run back on track: replace a lost job, take over from a worker that stopped, or fail it with
+     * a reason. Runs whose worker is still reporting are left alone, and the attempt limit always ends the cycle.
+     */
+    public function recover(GenerationRun $run): GenerationRun
+    {
+        if (! $run->isPending() || $this->outdated($run)) {
+            return $run;
+        }
+        $run = DB::transaction(function () use ($run) {
+            [$trip, $locked] = $this->lock($run->trip_id, $run->id);
+            if ($locked === null || ! $locked->isPending() || $locked->lease_until?->isFuture()) {
+                return $locked ?? $run;
+            }
+            if (! $this->current($trip, $locked)) {
+                $this->finish($locked, GenerationRun::FAILED, $this->reason('revision_changed'));
+            } elseif ($locked->status === GenerationRun::PROCESSING) {
+                // The lease is renewed by every heartbeat, so an expired one means the worker stopped.
+                if ($locked->attempts >= self::MAX_ATTEMPTS) {
+                    $this->finish($locked, GenerationRun::FAILED, $this->reason('attempts_exhausted'));
+                } else {
+                    Log::warning('Itinerary worker stopped during a run. Queued again.', ['run_id' => $locked->id, 'trip_id' => $locked->trip_id, 'attempts' => $locked->attempts]);
+                    $locked->forceFill(['status' => GenerationRun::QUEUED, 'attempt_token' => null, 'lease_until' => null, 'stage' => null, 'queued_at' => now()]);
+                    $this->push($locked);
+                }
+            } else {
+                $waited = ($locked->queued_at ?? $locked->created_at)->diffInSeconds(now());
+                $busy = $this->worker->alive();
+                if ($waited >= (int) config('planner.queue.queue_deadline') && ! $busy) {
+                    $this->finish($locked, GenerationRun::FAILED, $this->reason('queue_timeout'));
+                } elseif ($locked->updated_at->diffInSeconds(now()) >= (int) config('planner.queue.lost_job_after') && ! $this->hasJob($locked)) {
+                    $this->push($locked);
+                }
+            }
+
+            return $locked;
+        }, 3);
+        if ($run->status === GenerationRun::QUEUED && ! $run->lease_until?->isFuture()) {
+            $this->worker->ensure();
+        }
+
+        return $run;
+    }
+
+    /** @return int how many waiting runs were checked */
+    public function recoverAll(): int
+    {
+        $runs = GenerationRun::whereIn('status', GenerationRun::PENDING)->orderBy('id')->limit(200)->get();
+        $runs->each(fn ($run) => $this->recover($run));
+
+        return $runs->count();
+    }
+
+    public function cancel(User $actor, Trip $trip, int $runId): GenerationRun
+    {
+        return DB::transaction(function () use ($actor, $trip, $runId) {
+            $this->ownedDraft($actor, $trip);
+            $run = GenerationRun::where('trip_id', $trip->id)->whereKey($runId)->lockForUpdate()->firstOrFail();
+            if ($run->isPending()) {
+                // A worker already on it finds out at its next heartbeat and cannot save its result.
+                $this->finish($run, GenerationRun::CANCELLED, $this->reason('cancelled'));
+            }
+
+            return $run;
+        }, 3);
+    }
+
+    private function push(GenerationRun $run): void
+    {
+        $id = Queue::connection('itineraries')->push(new GenerateItinerary($run->trip_id, $run->id));
+        $run->forceFill(['job_id' => $id === null ? null : (string) $id, 'queued_at' => $run->status === GenerationRun::QUEUED ? ($run->queued_at ?? now()) : $run->queued_at,
+            'updated_at' => now()])->save();
+    }
+
+    private function hasJob(GenerationRun $run): bool
+    {
+        return $run->job_id !== null && DB::table(config('queue.connections.itineraries.table'))->where('id', $run->job_id)->exists();
     }
 
     public function claim(int $tripId, int $runId): ?GenerationRun
     {
         return DB::transaction(function () use ($tripId, $runId) {
             [$trip, $run] = $this->lock($tripId, $runId);
-            if ($run === null || ! in_array($run->status, ['queued', 'running'], true) || $run->lease_until?->isFuture()) {
+            if ($run === null || ! $run->isPending() || $run->lease_until?->isFuture()) {
                 return null;
             }
             if (! $this->current($trip, $run)) {
-                $this->finish($run, 'failed', $this->reason('revision_changed'));
+                $this->finish($run, GenerationRun::FAILED, $this->reason('revision_changed'));
 
                 return null;
             }
             if ($run->algorithm_version !== ItineraryGenerator::REVISION) {
-                $this->finish($run, 'failed', $this->reason('engine_revision_changed'));
+                $this->finish($run, GenerationRun::FAILED, $this->reason('engine_revision_changed'));
 
                 return null;
             }
             if ($run->attempts >= self::MAX_ATTEMPTS) {
-                $this->finish($run, 'failed', $this->reason('attempts_exhausted'));
+                $this->finish($run, GenerationRun::FAILED, $this->reason('attempts_exhausted'));
 
                 return null;
             }
             $run->forceFill([
-                'status' => 'running', 'attempts' => $run->attempts + 1, 'attempt_token' => (string) Str::uuid(),
-                'lease_until' => now()->addSeconds(100), 'started_at' => $run->started_at ?? now(),
+                'status' => GenerationRun::PROCESSING, 'attempts' => $run->attempts + 1, 'attempt_token' => (string) Str::uuid(),
+                'lease_until' => now()->addSeconds((int) config('planner.queue.lease')), 'started_at' => now(), 'heartbeat_at' => now(),
+                'stage' => null, 'diagnostics' => null,
             ])->save();
 
             return $run;
         }, 3);
+    }
+
+    /**
+     * Report real progress and renew the lease. Stops the attempt when it was cancelled, taken over or ran too long;
+     * PHP on Windows cannot stop a job at its timeout, so the limit is checked here as well.
+     */
+    public function heartbeat(GenerationRun $claim, string $stage): void
+    {
+        if ($claim->started_at->diffInSeconds(now()) >= (int) config('planner.queue.timeout')) {
+            throw new GenerationInterrupted('generation_timeout');
+        }
+        $owned = GenerationRun::whereKey($claim->id)->where('status', GenerationRun::PROCESSING)->where('attempt_token', $claim->attempt_token);
+        if ((clone $owned)->doesntExist()) {
+            throw new GenerationInterrupted('superseded');
+        }
+        $owned->update(['stage' => $stage, 'heartbeat_at' => now(), 'lease_until' => now()->addSeconds((int) config('planner.queue.lease'))]);
     }
 
     public function complete(GenerationRun $claim, array $result): void
@@ -266,12 +453,14 @@ final class ItineraryGenerationRuns
                 return;
             }
             if (! $this->current($trip, $run)) {
-                $this->finish($run, 'failed', $this->reason('revision_changed'));
+                $this->finish($run, GenerationRun::FAILED, $this->reason('revision_changed'));
 
                 return;
             }
-            $version = $result['status'] === 'succeeded' ? $this->writer->persist($run, $result) : null;
-            $this->finish($run, $result['status'], $result['diagnostics'], $version);
+            $succeeded = $result['status'] === 'succeeded';
+            $version = $succeeded ? $this->writer->persist($run, $result) : null;
+            $this->finish($run, $succeeded ? GenerationRun::COMPLETED : GenerationRun::FAILED,
+                $result['diagnostics'] + ($result['status'] === 'infeasible' ? ['outcome' => 'infeasible'] : []), $version);
         }, 3);
     }
 
@@ -283,13 +472,13 @@ final class ItineraryGenerationRuns
                 return false;
             }
             if (! $this->current($trip, $run) || $run->attempts >= self::MAX_ATTEMPTS) {
-                $this->finish($run, 'failed', $this->reason($this->current($trip, $run) ? 'provider_unavailable' : 'revision_changed'));
+                $this->finish($run, GenerationRun::FAILED, $this->reason($this->current($trip, $run) ? 'provider_unavailable' : 'revision_changed'));
 
                 return false;
             }
             $run->forceFill([
-                'status' => 'queued', 'attempt_token' => null, 'lease_until' => now()->addSeconds($delay),
-                'diagnostics' => $this->reason('provider_retry'),
+                'status' => GenerationRun::QUEUED, 'attempt_token' => null, 'lease_until' => now()->addSeconds($delay), 'stage' => null,
+                'queued_at' => now(), 'diagnostics' => $this->reason('provider_retry'),
             ])->save();
 
             return true;
@@ -300,8 +489,8 @@ final class ItineraryGenerationRuns
     {
         DB::transaction(function () use ($tripId, $runId) {
             [$trip, $run] = $this->lock($tripId, $runId);
-            if ($run !== null && in_array($run->status, ['queued', 'running'], true) && ! $run->lease_until?->isFuture()) {
-                $this->finish($run, 'failed', $this->reason($this->current($trip, $run) ? 'attempts_exhausted' : 'revision_changed'));
+            if ($run !== null && $run->isPending() && ! $run->lease_until?->isFuture()) {
+                $this->finish($run, GenerationRun::FAILED, $this->reason($this->current($trip, $run) ? 'attempts_exhausted' : 'revision_changed'));
             }
         }, 3);
     }
@@ -313,7 +502,7 @@ final class ItineraryGenerationRuns
             $this->requireRevision($trip, $revision);
             $runs = GenerationRun::where('trip_id', $trip->id)->where('result_version_id', $versionId);
             $run = $runs->lockForUpdate()->firstOrFail();
-            abort_unless($run->status === 'succeeded' && $run->input_revision === $trip->input_revision,
+            abort_unless($run->status === GenerationRun::COMPLETED && $run->input_revision === $trip->input_revision,
                 409, 'This proposal belongs to an earlier trip revision. Generate a new one.');
             $versions = DB::table('itinerary_versions')->where('trip_id', $trip->id);
             $proposal = (clone $versions)->where('id', $versionId)->lockForUpdate()->first();
@@ -326,6 +515,7 @@ final class ItineraryGenerationRuns
                 409, 'The active itinerary changed. Reload the proposal before activating.');
             if ($active !== null) {
                 (clone $versions)->where('id', $active->id)->update(['status' => 'superseded']);
+                app(VisitProgress::class)->carryOver((int) $active->id, $versionId);
             }
             (clone $versions)->where('id', $versionId)->update(['status' => 'active']);
         }, 3);
@@ -354,21 +544,30 @@ final class ItineraryGenerationRuns
 
     private function current(?Trip $trip, GenerationRun $run): bool
     {
-        return $trip !== null && ! $trip->trashed() && $trip->status === 'draft'
+        return $trip !== null && in_array($trip->state(), TripLifecycle::EDITABLE, true)
             && (int) $trip->user_id === (int) $run->requested_by_user_id && $trip->input_revision === $run->input_revision;
     }
 
     private function ownsAttempt(?GenerationRun $run, GenerationRun $claim): bool
     {
-        return $run !== null && $run->status === 'running' && $run->attempt_token === $claim->attempt_token;
+        return $run !== null && $run->status === GenerationRun::PROCESSING && $run->attempt_token === $claim->attempt_token;
     }
 
     private function finish(GenerationRun $run, string $status, array $diagnostics, ?int $version = null): void
     {
         $run->forceFill([
             'status' => $status, 'diagnostics' => $diagnostics, 'result_version_id' => $version,
-            'attempt_token' => null, 'lease_until' => null, 'finished_at' => now(),
+            'attempt_token' => null, 'lease_until' => null, 'finished_at' => now(), 'stage' => null,
+            'failed_at' => $status === GenerationRun::FAILED ? now() : null,
+            'failure_reason' => in_array($status, [GenerationRun::FAILED, GenerationRun::CANCELLED], true) ? ($diagnostics['reasons'][0]['code'] ?? 'unknown') : null,
         ])->save();
+        if ($status === GenerationRun::FAILED) {
+            $infeasible = ($diagnostics['outcome'] ?? null) === 'infeasible';
+            Log::log($infeasible ? 'warning' : 'error', 'Itinerary generation '.($infeasible ? 'infeasible' : 'failed').'.', [
+                'run_id' => $run->id, 'trip_id' => $run->trip_id, 'attempts' => $run->attempts,
+                'reasons' => array_slice($diagnostics['reasons'] ?? [], 0, 5),
+            ]);
+        }
     }
 
     private function reason(string $code): array

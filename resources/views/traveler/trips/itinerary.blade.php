@@ -5,7 +5,7 @@
 
 @section('content')
     @php
-        $pending = $run && in_array($run->status, ['queued', 'running']);
+        $pending = $run && $run->isPending();
         $stale = $run && $run->input_revision !== $trip->input_revision;
         $categories = ['entrance_fee' => 'Admission', 'local_transport' => 'Local transport', 'intercity_transport' => 'Intercity transport'];
     @endphp
@@ -24,7 +24,7 @@
         </div>
         <div class="trip-overview-actions">
             @can('update', $trip)
-                @if($version?->status === 'draft' && $run?->status === 'succeeded' && ! $stale)
+                @if($version?->status === 'draft' && $run?->status === App\Models\GenerationRun::COMPLETED && ! $stale)
                     <form method="POST" action="{{ route('traveler.itineraries.activate', [$trip, $version->id]) }}">
                         @csrf
                         <input type="hidden" name="input_revision" value="{{ $trip->input_revision }}">
@@ -33,6 +33,10 @@
                     </form>
                 @endif
             @endcan
+            @if($version)
+                <a class="button button-outline button-small" href="{{ route('traveler.itineraries.calendar', [$trip, $version->id]) }}">Calendar</a>
+                <a class="button button-outline button-small" href="{{ route('traveler.itineraries.print', [$trip, $version->id]) }}" target="_blank" rel="noopener">Export PDF</a>
+            @endif
             <a class="text-link" href="{{ route('traveler.trips.show', $trip) }}">Back to trip</a>
             @if($active && (int) $version?->id !== (int) $active)
                 <a class="text-link" href="{{ route('traveler.itineraries.show', [$trip, $active]) }}">Open active itinerary</a>
@@ -62,12 +66,25 @@
     @if($pending)
         <section class="dashboard-section" data-itinerary-progress="{{ route('traveler.itineraries.run', [$trip, $run]) }}">
             <h2 aria-live="polite" data-itinerary-label>{{ $run->status === 'queued' ? 'Generation queued' : 'Generating itinerary' }}</h2>
-            <p class="mt-2" data-itinerary-note>{{ $run->status === 'queued' ? 'Waiting for the itinerary worker.' : 'Checking travel, opening hours, and costs.' }}</p>
-            <a class="text-link mt-3 inline-block" href="{{ route('traveler.itineraries.run', [$trip, $run]) }}">Refresh status</a>
+            <p class="mt-2" data-itinerary-stage @if(! $run->stageLabel()) hidden @endif>{{ $run->stageLabel() }}</p>
+            <p class="mt-2" data-itinerary-note>{{ $notice ?? ($run->status === 'queued' ? 'Waiting for the planner to start.' : 'The planner is working on your trip.') }}</p>
+            <p class="field-hint mt-2">This page updates by itself and opens your itinerary when it is ready.</p>
+            <noscript><a class="text-link mt-3 inline-block" href="{{ route('traveler.itineraries.run', [$trip, $run]) }}">Refresh status</a></noscript>
+            @can('update', $trip)
+                @unless($stale)
+                    <div class="mt-4" data-itinerary-retry @if(! $stalled) hidden @endif>
+                        @include('traveler.trips.generate-form', ['head' => $latest, 'label' => 'Try again'])
+                    </div>
+                @endunless
+                <form class="mt-4" method="POST" action="{{ route('traveler.itineraries.cancel', [$trip, $run]) }}">
+                    @csrf
+                    <button class="text-link" type="submit">Cancel this request</button>
+                </form>
+            @endcan
         </section>
     @elseif($run && ! $version)
         <section class="dashboard-section">
-            <h2>{{ $run->status === 'infeasible' ? 'No feasible itinerary found' : 'Generation failed' }}</h2>
+            <h2>{{ match (true) { $run->status === 'cancelled' => 'Generation cancelled', $run->isInfeasible() => 'No feasible itinerary found', default => 'Generation failed' } }}</h2>
             <ul class="mt-3 list-disc space-y-2 pl-5">
                 @foreach($run->diagnostics['reasons'] ?? [] as $issue)
                     <li>{{ $describe($issue) }}</li>
@@ -75,12 +92,17 @@
             </ul>
             @can('update', $trip)
                 <div class="mt-4 flex flex-wrap items-center gap-4">
-                    @if($run->status === 'failed' && ! $stale && (int) $latest === $run->id)
+                    @if(! $stale && (int) $latest === $run->id)
                         @include('traveler.trips.generate-form', ['head' => $latest, 'label' => 'Try generation again'])
                     @endif
                     <a class="text-link" href="{{ route('traveler.trips.edit', $trip) }}">Edit trip settings</a>
                 </div>
             @endcan
+        </section>
+    @endif
+    @if($version && ($coverageNotes = $presentation['coverage']['notes'] ?? []))
+        <section class="notice" id="plan-coverage" role="note">
+            @foreach($coverageNotes as $note)<p @class(['mt-1' => ! $loop->first])>{{ $note }}</p>@endforeach
         </section>
     @endif
     @if($version)
@@ -90,11 +112,18 @@
             <h2>Trek summary</h2>
             <p class="mt-2">{{ $presentation['route']['name'] ?? 'Route' }} · {{ round($version->total_travel_minutes / 60, 1) }} h of walking and transfers · {{ $version->total_distance_km > 0 ? $version->total_distance_km.' km along mapped paths' : 'no mapped path distance' }}@if(!empty($presentation['route']['max_altitude_m'])) · max {{ number_format($presentation['route']['max_altitude_m']) }} m @endif</p>
             @if(!empty($presentation['route']['permits']))<p class="mt-2"><strong>Permits:</strong> {{ $presentation['route']['permits'] }}</p>@endif
-            <p class="field-hint mt-2">Costs are not estimated for treks: permits, lodges, food, guides, porters and transport to the trailhead are extra. <a class="text-link" href="{{ route('treks.show', $presentation['route']['slug'] ?? '') }}">Route details</a></p>
+            @include('traveler.trips.trek-package', ['package' => $trip->user?->nationality === 'foreigner' ? ($presentation['package'] ?? null) : null, 'travelers' => $presentation['travelers'] ?? $trip->traveler_count])
+            <dl class="itinerary-cost-split mt-3">
+                <div><dt>Estimated independent cost</dt><dd>Not estimated for treks: permits, lodges, food, guides, porters and transport to the trailhead are extra.</dd></div>
+                <div><dt>Your actual expenses</dt><dd><a class="text-link" href="{{ route('traveler.expenses.show', $trip) }}">Record and review expenses</a></dd></div>
+            </dl>
+            <p class="field-hint mt-2"><a class="text-link" href="{{ route('treks.show', $presentation['route']['slug'] ?? '') }}">Route details</a></p>
             @else
             <h2>Trip estimate</h2>
             <p class="mt-2 text-lg font-semibold">{{ $version->currency }} {{ number_format((float) $version->total_estimated_cost, 2) }}</p>
+            @if($unpriced = $routes->flatten(1)->whereNull('estimated_cost')->count())<p class="field-hint mt-1">{{ $unpriced }} {{ $unpriced === 1 ? 'journey is' : 'journeys are' }} not priced and not in this total.</p>@endif
             <p class="mt-2">{{ $version->total_distance_km }} km {{ ($run?->input_snapshot['mode']['profile'] ?? null) === null ? 'estimated' : 'by road' }} · {{ $version->total_travel_minutes }} min travel</p>
+            <p class="field-hint mt-2">Estimated admissions and transport only; lodging and meals are not included. Your actual spending is kept separately: <a class="text-link" href="{{ route('traveler.expenses.show', $trip) }}">record and review expenses</a>.</p>
             @if($totals->isNotEmpty())
                 <details><summary class="text-link">Estimate breakdown</summary>
                 <dl class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -120,15 +149,39 @@
             </details>
         @endif
     @endif
-    @if($omissions = ($run?->diagnostics['omissions'] ?? []))
+    @if($stays = ($presentation['stays'] ?? []))
         <section class="dashboard-section mt-6">
-            <h2>Omitted places</h2>
+            <h2>Where to stay</h2>
+            <p class="field-hint mt-2">Areas that similar published itineraries often use. Nothing is booked, and lodging is not in the estimate.</p>
             <ul class="mt-3 list-disc space-y-2 pl-5">
-                @foreach($omissions as $issue)
-                    <li>{{ $describe($issue) }}</li>
+                @foreach($stays as $stay)
+                    <li>{{ $stay['area'] }}: most often a {{ mb_strtolower($stay['kind']) }}</li>
                 @endforeach
             </ul>
         </section>
+    @endif
+    @if($omissions = collect($run?->diagnostics['omissions'] ?? []))
+        @php([$missedMust, $missedOther] = $omissions->partition(fn ($issue) => $issue['must_visit'] ?? false))
+        @if($missedMust->isNotEmpty())
+            <section class="notice notice-error mt-6" id="missed-must-visits">
+                <h2 class="font-semibold">Must-visit places that did not fit</h2>
+                <ul class="mt-3 list-disc space-y-2 pl-5">
+                    @foreach($missedMust as $issue)
+                        <li>{{ $describe($issue) }}</li>
+                    @endforeach
+                </ul>
+            </section>
+        @endif
+        @if($missedOther->isNotEmpty())
+            <details class="dashboard-section mt-6" @if($missedOther->count() <= 5) open @endif>
+                <summary class="cursor-pointer font-semibold">Omitted places ({{ $missedOther->count() }})</summary>
+                <ul class="mt-3 list-disc space-y-2 pl-5">
+                    @foreach($missedOther as $issue)
+                        <li>{{ $describe($issue) }}</li>
+                    @endforeach
+                </ul>
+            </details>
+        @endif
     @endif
     @if($assumptions = ($run?->diagnostics['assumptions'] ?? []))
         <section class="dashboard-section mt-6">

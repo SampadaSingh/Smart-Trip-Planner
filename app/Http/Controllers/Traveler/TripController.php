@@ -10,20 +10,42 @@ use App\Models\InterestTag;
 use App\Models\TransportMode;
 use App\Models\TrekkingRoute;
 use App\Models\Trip;
+use App\Services\Planning\ItineraryInput;
 use App\Services\Planning\TrekPlanner;
+use App\Services\TripCovers;
 use App\Services\TripDraftService;
+use App\Services\TripLifecycle;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class TripController extends Controller
 {
-    public function index(Request $request)
+    private const TABS = [
+        'upcoming' => TripLifecycle::UPCOMING, 'current' => TripLifecycle::CURRENT, 'history' => TripLifecycle::COMPLETED,
+        'drafts' => TripLifecycle::DRAFT, 'archived' => TripLifecycle::ARCHIVED,
+    ];
+
+    public function index(Request $request, TripCovers $covers)
     {
         Gate::authorize('viewAny', Trip::class);
 
-        return view('traveler.trips.index', ['trips' => $request->user()->trips()->withTrashed()->latest('updated_at')->paginate(15)]);
+        $tab = $request->query('tab');
+        $tab = is_string($tab) && isset(self::TABS[$tab]) ? $tab : 'upcoming';
+        [$column, $direction] = ['upcoming' => ['start_date', 'asc'], 'current' => ['end_date', 'asc'], 'history' => ['end_date', 'desc'],
+            'drafts' => ['updated_at', 'desc'], 'archived' => ['archived_at', 'desc']][$tab];
+        $trips = $request->user()->trips()->inState(self::TABS[$tab])
+            ->with(['destinations:id,name', 'primaryDestination:id,name', 'trekkingRoute:id,name,region'])
+            ->orderBy($column, $direction)->orderBy('id', $direction)->paginate(12)->withQueryString();
+        // "Edit remaining itinerary" opens the plan being travelled.
+        $itineraries = DB::table('itinerary_versions')->whereIn('trip_id', $trips->getCollection()->modelKeys())
+            ->where('status', 'active')->pluck('id', 'trip_id');
+
+        return view('traveler.trips.index', ['trips' => $trips, 'tab' => $tab, 'itineraries' => $itineraries,
+            'covers' => $covers->for($trips->getCollection())]);
     }
 
     public function create(Request $request)
@@ -36,6 +58,7 @@ class TripController extends Controller
             'daily_start_time' => '08:00', 'daily_end_time' => '18:00']);
 
         return view('traveler.trips.edit', $this->formData($trip) + [
+            'prefill' => $this->prefill($request),
             'preference' => $defaults?->indoor_outdoor_preference ?? 'mixed',
             'selectedInterests' => $request->user()->defaultInterests->mapWithKeys(fn ($tag) => [$tag->id => $tag->pivot->weight])->all(),
             'selectedModes' => $defaults?->defaultTransportMode?->isSupported() ? [$defaults->default_transport_mode_id] : [],
@@ -46,8 +69,9 @@ class TripController extends Controller
     {
         $trip = $service->create($request->user(), $request->validated());
 
-        return redirect()->route('traveler.trips.show', $trip)->with('status',
-            $request->boolean('guided_create') ? 'Trip created. Review it, then generate your itinerary.' : 'Trip draft created. Account defaults were copied into this trip.');
+        return redirect()->route('traveler.trips.show', $trip)->with('status', $trip->state() === TripLifecycle::DRAFT
+            ? 'Draft saved. Continue planning whenever you are ready.'
+            : 'Trip created. Add places, then generate your itinerary.');
     }
 
     public function show(Request $request, Trip $trip, TripDraftService $service)
@@ -62,7 +86,7 @@ class TripController extends Controller
         $itineraryStorageReady = Schema::hasTable('generation_runs');
         $days = DB::table('trip_day_availabilities')->where('trip_id', $trip->id)->orderBy('date')->get();
 
-        $setupIssues = [];
+        $setupIssues = $thinDestinations = [];
         if ($trip->isTrekking()) {
             $route = $trip->trekkingRoute;
             $available = (int) $trip->start_date->diffInDays($trip->end_date) + 1 - $days->where('is_rest_day', true)->count();
@@ -78,26 +102,23 @@ class TripController extends Controller
             if ($trip->destinations->isEmpty() && $trip->primaryDestination === null) {
                 $setupIssues[] = 'Choose a destination.';
             }
-            if ($trip->start_latitude === null || $trip->start_longitude === null) {
+            $inputs = app(ItineraryInput::class);
+            $thinDestinations = $inputs->destinationsWithoutPlaces($trip);
+            if ($inputs->startPoint($trip) === null) {
                 $setupIssues[] = 'Search and select a starting location.';
             }
             if ($trip->route_type !== 'return_to_start' && filled($trip->end_location_text)
                 && ($trip->end_latitude === null || $trip->end_longitude === null)) {
                 $setupIssues[] = 'Search and select the named end location, or leave it blank.';
             }
-            if ($trip->budget_amount === null) {
-                $setupIssues[] = 'Enter a total trip budget.';
-            }
-            $planningMode = $trip->transportModes->firstWhere('id', $trip->primary_transport_mode_id)
-                ?? ($trip->transportModes->count() === 1 ? $trip->transportModes->first() : null);
-            if (! $planningMode?->isSupported()) {
+            if (! $inputs->mode($trip)?->isSupported()) {
                 $setupIssues[] = 'Choose a supported transport mode for itinerary planning.';
             }
             if (! in_array($trip->trip_type, ['city', 'intercity'], true)) {
                 $setupIssues[] = 'Choose a city or intercity trip for road itinerary generation.';
             }
-            if ($trip->start_date->diffInDays($trip->end_date) >= 14) {
-                $setupIssues[] = 'Shorten the trip to 14 calendar days or fewer for generation.';
+            if ($trip->start_date->diffInDays($trip->end_date) >= config('planner.max_days')) {
+                $setupIssues[] = 'Shorten the trip to '.config('planner.max_days').' calendar days or fewer for generation.';
             }
             $planningDays = (int) $trip->start_date->diffInDays($trip->end_date) + 1 - $days->where('is_rest_day', true)->count();
             if ($planningDays < max(1, $trip->destinations->count())) {
@@ -105,7 +126,7 @@ class TripController extends Controller
             }
         }
 
-        return view('traveler.trips.show', compact('trip', 'selection', 'itineraryStorageReady', 'setupIssues') + [
+        return view('traveler.trips.show', compact('trip', 'selection', 'itineraryStorageReady', 'setupIssues', 'thinDestinations') + [
             'generation' => $itineraryStorageReady ? GenerationRun::where('trip_id', $trip->id)->latest('id')->first(['id', 'input_revision', 'status']) : null,
             'activeItinerary' => $itineraryStorageReady ? DB::table('itinerary_versions')->where('trip_id', $trip->id)->where('status', 'active')->first(['id', 'version_number']) : null,
             'days' => $days,
@@ -122,6 +143,17 @@ class TripController extends Controller
             'selectedInterests' => $trip->interests->mapWithKeys(fn ($tag) => [$tag->id => $tag->pivot->importance_weight])->all(),
             'selectedModes' => $trip->transportModes->modelKeys(),
         ]);
+    }
+
+    /** Starting values from the home page trip form. Anything invalid is dropped rather than reported. */
+    private function prefill(Request $request): array
+    {
+        return Validator::make($request->query(), [
+            'destination_id' => ['integer', Rule::exists('destinations', 'id')->where('is_active', true)],
+            'start_date' => ['date_format:Y-m-d', 'after_or_equal:today'],
+            'end_date' => ['date_format:Y-m-d', 'after_or_equal:start_date'],
+            'traveler_count' => ['integer', 'between:1,100'],
+        ])->valid();
     }
 
     private function formData(Trip $trip): array
@@ -153,19 +185,43 @@ class TripController extends Controller
 
     public function destroy(Request $request, Trip $trip, TripDraftService $service)
     {
-        Gate::authorize('delete', $trip);
-        $data = $request->validate(['input_revision' => ['required', 'integer', 'min:1'], 'user_id' => ['prohibited']]);
-        $service->archive($request->user(), $trip, $data['input_revision']);
+        $service->delete($request->user(), $trip, $this->revision($request, 'delete', $trip));
 
-        return redirect()->route('traveler.trips.index')->with('status', 'Draft archived. Its settings and stops are preserved.');
+        return redirect()->route('traveler.trips.index')->with('status', "Deleted {$trip->title}.");
+    }
+
+    public function archive(Request $request, Trip $trip, TripDraftService $service)
+    {
+        $service->archive($request->user(), $trip, $this->revision($request, 'archive', $trip));
+
+        return redirect()->route('traveler.trips.index', ['tab' => 'archived'])->with('status', "Archived {$trip->title}. You can restore it at any time.");
     }
 
     public function restore(Request $request, Trip $trip, TripDraftService $service)
     {
-        Gate::authorize('restore', $trip);
-        $data = $request->validate(['input_revision' => ['required', 'integer', 'min:1'], 'user_id' => ['prohibited']]);
-        $service->archive($request->user(), $trip, $data['input_revision'], true);
+        $service->restore($request->user(), $trip, $this->revision($request, 'restore', $trip));
 
-        return redirect()->route('traveler.trips.show', $trip)->with('status', 'Draft restored.');
+        return redirect()->route('traveler.trips.show', $trip)->with('status', 'Trip restored.');
+    }
+
+    public function complete(Request $request, Trip $trip, TripDraftService $service)
+    {
+        $service->complete($request->user(), $trip, $this->revision($request, 'complete', $trip));
+
+        return redirect()->route('traveler.trips.index', ['tab' => 'history'])->with('status', "{$trip->title} is in your history.");
+    }
+
+    public function duplicate(Request $request, Trip $trip, TripDraftService $service)
+    {
+        $copy = $service->duplicate($request->user(), $trip);
+
+        return redirect()->route('traveler.trips.edit', $copy)->with('status', 'Trip copied. Check the dates, then save it.');
+    }
+
+    private function revision(Request $request, string $ability, Trip $trip): int
+    {
+        Gate::authorize($ability, $trip);
+
+        return (int) $request->validate(['input_revision' => ['required', 'integer', 'min:1'], 'user_id' => ['prohibited']])['input_revision'];
     }
 }

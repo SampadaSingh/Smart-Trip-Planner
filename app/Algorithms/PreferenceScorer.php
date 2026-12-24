@@ -8,7 +8,7 @@ use InvalidArgumentException;
 
 final class PreferenceScorer
 {
-    public const REVISION = 'weighted-cosine-v1';
+    public const REVISION = 'weighted-cosine-v2';
 
     public const DEFAULT_WEIGHTS = [
         'interest' => 0.30,
@@ -18,6 +18,9 @@ final class PreferenceScorer
         'convenience' => 0.10,
         'pace' => 0.10,
         'environment' => 0.05,
+        // Disabled by default; the itinerary planner sets their weights in config/planner.php.
+        'history' => 0,
+        'evidence' => 0,
     ];
 
     public function __construct(private readonly int $maxCandidates = 60, private readonly int $maxTags = 256)

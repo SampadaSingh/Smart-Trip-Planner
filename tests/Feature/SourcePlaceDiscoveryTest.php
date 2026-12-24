@@ -41,10 +41,10 @@ class SourcePlaceDiscoveryTest extends TestCase
         Http::preventStrayRequests();
         $source = $this->source();
         $this->get(route('geographic.explore', ['catalog' => 'sources', 'category' => 'museums', 'q' => 'Mountain']))
-            ->assertOk()->assertSee('Mountain Museum')->assertSee('Imported')->assertSee('source_place:'.$source->id)
+            ->assertOk()->assertSee('Mountain Museum')->assertDontSee('Unreviewed')->assertSee('source_place:'.$source->id)
             ->assertSee(route('geographic.sources.show', $source), false)->assertDontSee('name="destination_id"', false);
-        $this->get(route('geographic.sources.show', $source))->assertOk()->assertSee($source->name)->assertSee('Unreviewed')
-            ->assertDontSee('/app/saved-places/', false)->assertSee('Original multilingual names');
+        $this->get(route('geographic.sources.show', $source))->assertOk()->assertSee($source->name)->assertSee('cannot be saved to a trip yet')
+            ->assertDontSee('/app/saved-places/', false)->assertSee('Names in other languages');
         $this->get(route('geographic.explore'))->assertOk()->assertViewHas('sourceCatalog', false)->assertDontSee('Mountain Museum');
         Http::assertNothingSent();
     }

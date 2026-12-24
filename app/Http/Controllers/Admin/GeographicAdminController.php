@@ -101,6 +101,7 @@ class GeographicAdminController extends Controller
     public function retry(OsmImportRun $run, Request $request, OpenStreetMapImportService $imports)
     {
         abort_unless(in_array($run->status, ['failed', 'partial'], true), 409, 'Only failed or partial imports can be retried.');
+        abort_if(($run->scope['source'] ?? null) === 'trek_reference', 409, 'Trek reference imports are re-run with php artisan catalog:import-trek-references.');
         try {
             $newRun = $imports->start($run->scope, $request->user(), true);
 

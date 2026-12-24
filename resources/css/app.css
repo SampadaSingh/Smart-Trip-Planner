@@ -1,10 +1,18 @@
 @import "@fontsource-variable/inter";
+@import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource-variable/fraunces/wght-italic.css";
 @import "tailwindcss" source(none);
 @import "./planner.css";
 @import "./itinerary.css";
 @import "./workspace.css";
 @import "./treks.css";
+@import "./trip-cards.css";
+@import "./trips.css";
+@import "./packages.css";
+@import "./detail.css";
 @import "./expenses.css";
+@import "./admin.css";
+@import "./landing.css";
 
 @source "../views/**/*.blade.php";
 @source "../js/**/*.js";
@@ -121,7 +129,6 @@
     .quiet-button { @apply inline-flex min-h-11 items-center justify-center rounded-lg px-3 py-2 text-sm font-semibold text-brand-deep hover:bg-sage; }
     .text-link { @apply inline-flex items-center gap-2 text-sm font-semibold text-brand-deep underline-offset-4 hover:underline; }
     .eyebrow { @apply mb-3 flex items-center gap-2 text-xs font-bold tracking-[0.12em] text-brand uppercase; }
-    .eyebrow-dot, .route-status-dot { @apply inline-block size-2 shrink-0 rounded-full bg-brand; }
     .section-space { @apply py-14 sm:py-20 lg:py-22; }
     .display-heading { @apply m-0 text-brand-deep; font-size: clamp(1.85rem, 3.8vw, 3rem); font-weight: 620; letter-spacing: -0.055em; line-height: 1.15; }
     .section-lead { @apply m-0 text-base leading-7 text-muted; }
@@ -159,10 +166,6 @@
     @media (min-width: 640px) {
         .trip-type-strip { flex-direction: row; align-items: center; justify-content: space-between; gap: 24px; }
     }
-    body.landing-page .site-navbar { position: sticky; top: 0; z-index: 1200; border-bottom-color: var(--color-line); box-shadow: 0 4px 20px rgb(25 55 44 / 7%); }
-    body.landing-page .site-navbar > .site-container { min-height: 80px; max-width: 1440px; padding-block: 12px; }
-    body.landing-page .public-nav-link { color: var(--color-ink); }
-    body.landing-page .public-nav-link:hover { color: var(--color-brand-deep); }
     @media (max-width: 639px) {
         .landing-hero > .site-container > .grid { min-height: 590px; }
         .landing-hero > .site-container > .grid > div:first-child { width: calc(100% - 40px); }
@@ -238,11 +241,6 @@
     .footer-links { @apply flex flex-wrap gap-x-6 gap-y-2 text-sm text-white; }
     .footer-links a { @apply inline-flex min-h-11 items-center underline-offset-4 hover:underline; }
     .footer-bottom { @apply mt-8 flex flex-col gap-2 border-t border-white/25 pt-5 text-xs sm:flex-row sm:justify-between sm:gap-6; }
-    .guest-header { @apply border-b border-line py-5; }
-    .auth-section { @apply bg-[#fbfdfb] py-12 sm:py-16; }
-    .auth-panel { @apply mx-auto w-full max-w-lg rounded-2xl border border-line bg-white p-6 shadow-soft sm:p-10; }
-    .auth-panel h1 { @apply text-3xl leading-tight font-semibold tracking-tight text-brand-deep; }
-    .auth-intro { @apply mt-3 mb-6 text-sm leading-6 text-muted; }
     .auth-form { @apply grid gap-5; }
     .form-field { @apply grid min-w-0 gap-2; }
     .form-field label { @apply text-sm font-medium text-ink; }
@@ -256,10 +254,7 @@
     .password-toggle { @apply absolute inset-y-0.5 right-1 min-h-11 min-w-12 rounded-md px-2 text-xs font-semibold text-brand-deep hover:bg-sage; }
     .checkbox-field { @apply flex min-h-11 items-start gap-3 text-sm leading-6 text-muted; }
     .checkbox-field input { @apply mt-1 size-4 shrink-0 accent-brand; }
-    .checkbox-terms a { @apply font-medium text-brand-deep underline underline-offset-2; }
-    .auth-submit { @apply w-full; }
-    .auth-switch { @apply mt-6 text-center text-sm text-muted; }
-    .auth-switch a, .auth-note a { @apply font-semibold text-brand-deep underline-offset-4 hover:underline; }
+    .auth-note a { @apply font-semibold text-brand-deep underline-offset-4 hover:underline; }
     .auth-note { @apply mt-4 text-center text-sm text-muted; }
     .notice { @apply my-5 rounded-xl border p-4 text-sm leading-6; }
     .notice-success { @apply border-success/25 bg-sage text-brand-deep; }

@@ -11,8 +11,9 @@ final class DirectedTravelMatrix
     /**
      * @param  array<string, array<string, ?array{seconds: int|float, meters: int|float, cost_minor?: ?int, walking_meters?: ?int}>>  $legs
      *                                                                                                                                       A null cell is known unreachable. A missing cell has unknown support. Leg prices are for the whole party.
+     *                                                                                                                                       With allowUnpriced, a leg without a fare for the date costs 0 and is flagged "unpriced" instead of blocking the plan.
      */
-    public function __construct(private readonly array $legs, public readonly array $source = [])
+    public function __construct(private readonly array $legs, public readonly array $source = [], private readonly bool $allowUnpriced = false)
     {
         foreach ($legs as $from => $row) {
             foreach ($row as $to => $leg) {
@@ -42,7 +43,8 @@ final class DirectedTravelMatrix
         }
         $leg = $this->legs[$from][$to] ?? null;
         if ($leg !== null && $date !== null && isset($leg['dated_fares'])) {
-            $leg = array_replace($leg, $leg['dated_fares'][$date] ?? ['cost_minor' => null, 'rate_id' => null]);
+            $leg = array_replace($leg, $leg['dated_fares'][$date]
+                ?? ['cost_minor' => $this->allowUnpriced ? 0 : null, 'rate_id' => null, 'unpriced' => $this->allowUnpriced]);
         }
 
         return $leg;

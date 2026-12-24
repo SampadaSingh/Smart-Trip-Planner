@@ -20,7 +20,7 @@ export function createMarkerLayer(L, map, onSelect) {
                 const icon = L.divIcon({ className: 'place-marker-shell', html: `<span class="place-marker">${symbol}</span>`, iconSize: [34, 38], iconAnchor: [17, 37] });
                 const marker = L.marker([Number(place.latitude), Number(place.longitude)], { icon, title: place.name, alt: place.name, keyboard: true });
                 const popup = textElement('div', '');
-                popup.append(textElement('strong', place.name), textElement('p', `${place.category || 'Place'} · ${place.record_type === 'source_place' ? 'Imported / unreviewed' : 'Attraction catalog'}`));
+                popup.append(textElement('strong', place.name), textElement('p', place.category || 'Place'));
                 const button = textElement('button', 'Select place', 'text-link'); button.type = 'button';
                 button.addEventListener('click', () => onSelect(place, true)); popup.append(button);
                 marker.bindTooltip(textElement('span', place.name)); marker.bindPopup(popup);

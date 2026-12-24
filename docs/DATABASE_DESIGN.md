@@ -1,5 +1,7 @@
 # Database design and migration proposal
 
+Generation state (2026-12-23): `generation_runs` gains `job_id`, `stage`, `failure_reason`, `queued_at`, `heartbeat_at` and `failed_at`. `status` is a string: queued, processing, completed, failed or cancelled. An impossible plan is `failed` with `diagnostics.outcome = infeasible`.
+
 Persisted generation (Step 5, 2026-12-02) adds `generation_runs` with immutable revision/evidence, deduplication, worker lease and status, diagnostics and a unique nullable result-version reference. `itinerary_versions.active_trip_id` is a generated nullable unique key for active rows. Versions reuse the existing days, stops, route segments, estimates and algorithm records. Origin/finish landmarks are transport stops, so route legs retain their existing stop foreign keys. The additive migration is applied on the configured local MySQL database. See [the migration and seed record](PROGRESS.md#step-5-migration-and-kathmandu-pilot-seed-2026-12-02).
 
 Earlier migration follow-up (2026-12-02): on explicit user request, the reviewed-catalog and trip-draft additive migrations were applied to local `smart_trip_planner` on MySQL 8.0.46 after scoped backup/isolated restore verification. At that checkpoint there were **47 base tables and 32 applied migrations**. Existing data in the 12 checked catalog/trip/destination tables matched original-column digests; source count was 141,626. New tables, columns, unique stop order and foreign keys passed post-migration checks. See [deployment evidence and backup scope](PROGRESS.md).

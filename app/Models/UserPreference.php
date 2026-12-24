@@ -13,6 +13,7 @@ class UserPreference extends Model
         'default_currency',
         'indoor_outdoor_preference',
         'default_transport_mode_id',
+        'preferred_trek_difficulty',
     ];
 
     public function user(): BelongsTo

@@ -8,8 +8,14 @@
     <title>@yield('title', 'Explore Nepal | Smart Trip Planner')</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="planner-body">
+@php($traveler = auth()->user()?->is_active && auth()->user()->hasRole('traveler'))
+<body @class(['planner-body', 'workspace-page' => $traveler])>
     <a href="#main-content" class="skip-link">Skip to place search</a>
+    @if($traveler)
+        <x-workspace-header><x-traveler-navigation /></x-workspace-header>
+    @else
+        <x-navbar />
+    @endif
     @yield('content')
 </body>
 </html>

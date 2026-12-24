@@ -48,16 +48,27 @@ function createMap(element) {
         element.dispatchEvent(new CustomEvent('map:select', { detail: { place, focus }, bubbles: true }));
     });
     const route = createRouteRenderer(L, map);
-    const resizeObserver = new ResizeObserver(() => { if (alive) map.invalidateSize({ pan: false }); });
-    resizeObserver.observe(element.querySelector('[data-map-canvas]'));
+    const canvas = element.querySelector('[data-map-canvas]');
+    let drawn = canvas.clientWidth > 0;
+    const resizeObserver = new ResizeObserver(() => { if (alive && !manager.reveal()) map.invalidateSize({ pan: false }); });
     const manager = {
         element, config, map, markers: markerLayer, route,
         notify(message) { notice.textContent = message; },
         fit() { const bounds = markerLayer.bounds(); if (bounds.isValid()) map.fitBounds(bounds, { padding: [25, 25], maxZoom: 15 }); },
+        // A map drawn in a hidden panel has no size, so its view only makes sense once it is shown.
+        reveal() {
+            if (drawn || !canvas.clientWidth) return false;
+            drawn = true;
+            map.invalidateSize();
+            this.fit();
+            return true;
+        },
         setPlaces(places, fit = false) { markerLayer.replace(places); if (fit) this.fit(); },
         destroy() { alive = false; resizeObserver.disconnect(); this.discovery?.destroy(); signalOwner.abort(); route.clear(); markerLayer.destroy(); map.remove(); },
     };
     manager.setPlaces(config.places || [], true);
+    resizeObserver.observe(canvas);
+    document.addEventListener('planner:resize', () => manager.reveal(), { signal: signalOwner.signal });
     element.querySelector('[data-map-fit]').addEventListener('click', () => manager.fit(), { signal: signalOwner.signal });
     element.querySelector('[data-map-locate]').addEventListener('click', () => {
         if (locating) return;

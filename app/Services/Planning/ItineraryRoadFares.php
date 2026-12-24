@@ -31,6 +31,13 @@ final class ItineraryRoadFares
                     continue;
                 }
                 $leg = $road->leg($from, $to);
+                if (($input['mode']['profile'] ?? null) !== null && $this->anchor($from, $origin) && $this->anchor($to, $target)
+                    && ($leg === null || $this->implausible($leg, $origin, $target))) {
+                    // The journey itself is never dropped for missing road data. It is estimated and marked as such.
+                    $leg = $this->factory->estimatedMatrix([$from => $origin, $to => $target],
+                        array_replace($input['mode'], config('planner.fallback_route')))->leg($from, $to);
+                    $leg = $leg === null ? null : $leg + ['estimated' => true];
+                }
                 if ($leg === null) {
                     $legs[$from][$to] = null;
 
@@ -51,15 +58,13 @@ final class ItineraryRoadFares
                         $scope = $candidate;
                     }
                 }
-                $intercityBaseLeg = $scope === null
-                    && $origin['destination'] !== null && $target['destination'] !== null
-                    && $from === $origin['destination'] && $to === $target['destination'];
+                $intercityBaseLeg = $scope === null && $this->anchor($from, $origin) && $this->anchor($to, $target);
                 $leg['dated_fares'] = [];
                 foreach ($days as $date => $day) {
                     if (($input['mode']['code'] ?? null) === 'public-bus' && $intercityBaseLeg
                         && ($road->source['distance_type'] ?? null) === 'road') {
-                        $originName = $input['destinations'][$origin['destination']]['label'] ?? null;
-                        $targetName = $input['destinations'][$target['destination']]['label'] ?? null;
+                        $originName = $input['destinations'][$origin['destination'] ?? '']['label'] ?? null;
+                        $targetName = $input['destinations'][$target['destination'] ?? '']['label'] ?? null;
                         $official = $originName && $targetName ? $this->official->match(
                             $input['official_bus_fares'] ?? [], $originName, $targetName, $date, $input['bus_category'] ?? 'normal'
                         ) : null;
@@ -97,5 +102,19 @@ final class ItineraryRoadFares
         }
 
         return [new DirectedTravelMatrix($legs, $road->source), $legs];
+    }
+
+    /** Where the map lacks a mountain road, the router goes around by the next country instead of saying so. */
+    private function implausible(array $leg, array $origin, array $target): bool
+    {
+        $km = Haversine::kilometers((float) $origin['latitude'], (float) $origin['longitude'], (float) $target['latitude'], (float) $target['longitude']);
+
+        return $km >= (float) config('planner.journey.min_km') && $km * (float) config('planner.journey.max_route_detour') < $leg['meters'] / 1000;
+    }
+
+    /** The start, the finish or the centre of a destination: a point the journey itself connects. */
+    private function anchor(string $id, array $point): bool
+    {
+        return $id === 'start' || $id === 'finish' || $id === $point['destination'];
     }
 }

@@ -8,11 +8,23 @@ import { initializeDestinationPickers } from './destination-picker.js';
 import { initializeWorkspaceCalendar } from './workspace-calendar.js';
 import { initializeWorkspaceForms } from './workspace-forms.js';
 import { initializeExpenses } from './expenses.js';
+import { initializeTripMenus } from './trip-menu.js';
+import { initializeDetailPage } from './detail-page.js';
+import { initializeConfirmForms } from './admin-confirm.js';
+import { initializeAdminModals, initializeAdminShell } from './admin-modal.js';
 
 initializeNavigation();
+document.addEventListener('change', event => { if (event.target.matches?.('[data-auto-submit]')) event.target.form.requestSubmit(); });
 initializeWorkspaceCalendar();
 initializeWorkspaceForms();
 initializeExpenses();
+initializeConfirmForms();
+initializeTripMenus();
+initializeDetailPage();
+if (document.body.classList.contains('admin-page')) {
+    initializeAdminModals();
+    initializeAdminShell();
+}
 initializeDestinationPickers();
 initializeTripEditors();
 initializeTripLocations();
@@ -32,6 +44,14 @@ const itineraryProgress = document.querySelector('[data-itinerary-progress]');
 if (itineraryProgress) {
     import('./itinerary-status').then(({ initializeItineraryStatus }) => initializeItineraryStatus(itineraryProgress));
 }
+
+// Home page trip form: the return date cannot be before the departure date.
+const tripStart = document.querySelector('[data-trip-start]');
+const tripEnd = document.querySelector('[data-trip-end]');
+tripStart?.addEventListener('change', () => {
+    tripEnd.min = tripStart.value || tripStart.min;
+    if (tripEnd.value && tripEnd.value < tripEnd.min) tripEnd.value = '';
+});
 
 document.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target : null;

@@ -49,7 +49,7 @@ class PlaceMergeSplitService
             $selectableFields = [
                 'name', 'destination_id', 'category_id', 'latitude', 'longitude', 'coordinate_source',
                 'description', 'short_description', 'visitor_notes', 'address', 'website', 'phone',
-                'email', 'estimated_visit_minutes', 'entrance_fee', 'fee_currency', 'fee_basis',
+                'email', 'estimated_visit_minutes', 'entrance_fee', 'nepali_entrance_fee', 'fee_currency', 'fee_basis',
                 'accessibility_notes', 'wikidata_id', 'wikipedia', 'geonames_id', 'official_source_id',
             ];
 

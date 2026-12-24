@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{NAME}} (synthetic test page)</title>
+<!-- Synthetic fixture for TravelPackageImportTest. Every name, price, credit and sentence is invented;
+     only the markup shape mirrors the source site. {{URL}} and {{NAME}} are filled in by the test. -->
+<link rel="canonical" href="{{URL}}">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+  {"@type":"TravelAgency","name":"Fixture Operator"},
+  {"@type":"TouristTrip","name":"{{NAME}}","url":"{{URL}}","touristType":"Fixture activity",
+   "description":"A synthetic package used only by the automated tests.",
+   "itinerary":{"@type":"ItemList","numberOfItems":3},
+   "image":"https://operator.test/upload/2026/01/ridge-1200.webp",
+   "offers":{"@type":"Offer","price":"500.00","priceCurrency":"USD","validThrough":"2027-12-31"},
+   "touristDestination":[{"@type":"TouristDestination","name":"Fixture Region"}]},
+  {"@type":"WebPage","dateModified":"2026-10-01T10:00:00+05:45"}
+]}
+</script>
+</head>
+<body><main>
+<h1>{{NAME}}</h1>
+<ul><li class="factbar__it--price"><span>From</span> <b>US$ 500</b> <span class="factbar__per">per person</span></li></ul>
+<figure data-gallery>
+  <a href="https://operator.test/upload/2026/01/ridge-1600.webp" data-gallery-item="0" data-caption="The ridge at dawn." data-credit="Asha Fixture · CC BY-SA 4.0"><img src="https://operator.test/upload/2026/01/ridge-1200.webp" srcset="https://operator.test/upload/2026/01/ridge-400.webp 400w, https://operator.test/upload/2026/01/ridge-800.webp 800w" alt="The ridge at dawn."></a>
+  <a href="https://operator.test/upload/2026/01/office-1600.webp" data-gallery-item="1" data-caption="The operator's office." data-credit=""><img src="https://operator.test/upload/2026/01/office-800.webp" alt="An office door"></a>
+  <a href="http://operator.test/upload/2026/01/insecure.webp" data-gallery-item="2" data-credit="Nobody · CC BY 4.0"><img src="x" alt=""></a>
+  <a href="https://169.254.169.254/upload/latest.webp" data-gallery-item="3" data-credit="Nobody · CC BY 4.0"><img src="x" alt=""></a>
+</figure>
+<dl class="facts">
+  <div><dt>Duration</dt><dd>3 days / 2 nights<span class="fact-note">Tooltip that is not part of the value: 99 days</span></dd></div>
+  <div><dt>Difficulty</dt><dd>Technical</dd></div>
+  <div><dt>Max altitude</dt><dd>4,100 m</dd></div>
+  <div><dt>Group size</dt><dd>2–8 travellers</dd></div>
+  <div><dt>Accommodation</dt><dd>Lodges</dd></div>
+  <div><dt>Meals</dt><dd>B, L, D</dd></div>
+  <div><dt>Transport</dt><dd>Jeep</dd></div>
+  <div><dt>Best season</dt><dd>Oct–Nov</dd></div>
+  <div><dt>Starts / ends</dt><dd>Fixture Gate → High Hut</dd></div>
+  <div><dt>Permits</dt><dd>Synthetic permit</dd></div>
+  <div><dt>Trip code</dt><dd>FIX-3</dd></div>
+</dl>
+<div class="incbox incbox--yes"><h3>The price includes</h3><ul><li>Synthetic permit</li><li>Lodge nights</li></ul></div>
+<div class="incbox incbox--no"><h3>Not included</h3><ul><li>Synthetic insurance</li></ul></div>
+
+<details class="day" id="day-1" open><summary><span class="day__no"><span class="day__no-word">Day</span> <span class="day__no-num">1</span></span>
+  <h3><span class="sr-only">Day 1: </span>Drive to the gate, walk to Pine Camp</h3>
+  <span class="day__stats"><span class="day__fact">Fixture Gate → Pine Camp</span><span class="day__fact">2,900 m</span><span class="day__fact">8 km</span><span class="day__fact">4-5 hrs</span><span class="day__fact">Drive and trek</span><span class="day__fact">Meals: Lunch and dinner</span><span class="day__fact">Teahouse</span></span></summary>
+  <div class="prose prose--day"><p>A synthetic first day.</p></div>
+  <figure><a href="https://operator.test/upload/2026/01/pine-1600.webp" data-gallery-item="1" data-caption="Pines above the camp." data-credit="Bina Fixture · CC BY-NC 2.0"><img src="https://operator.test/upload/2026/01/pine-800.webp" alt="Pine trees"></a></figure>
+</details>
+<details class="day" id="day-2"><summary><span class="day__no"><span class="day__no-num">2</span></span>
+  <h3>Rest day at Pine Camp</h3>
+  <span class="day__stats"><span class="day__fact">Pine Camp</span><span class="day__fact">2,900 m</span><span class="day__fact">Rest day</span><span class="day__fact">Meals: Breakfast</span></span></summary>
+  <div class="prose prose--day"><p>A synthetic rest day.</p></div>
+</details>
+<details class="day" id="day-3"><summary><span class="day__no"><span class="day__no-num">3</span></span>
+  <h3>Trek to High Hut</h3>
+  <span class="day__stats"><span class="day__fact">Pine Camp → Lost Meadow → High Hut</span><span class="day__fact">4,100 m</span><span class="day__fact">6.5 km</span><span class="day__fact">5 hrs</span><span class="day__fact">Trek</span><span class="day__fact">Meals: Breakfast, lunch and dinner</span><span class="day__fact">Stone hut</span></span></summary>
+  <div class="prose prose--day"><p>A synthetic last day.</p></div>
+</details>
+</main></body></html>

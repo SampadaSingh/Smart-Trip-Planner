@@ -33,6 +33,7 @@ final class TrekItineraryWriter
             'algorithm_summary_json' => json_encode([
                 'kind' => 'trek', 'generation_run_id' => $run->id, 'input_revision' => $run->input_revision,
                 'algorithm_version' => $run->algorithm_version, 'provider' => 'trek_stages', 'route' => $input['route'],
+                'package' => $input['package'] ?? null, 'travelers' => $input['travelers'],
                 'points' => $proposal['points'], 'days' => $proposal['days'], 'timeline' => $proposal['timeline'],
                 'validation' => $proposal['validation'],
             ], JSON_THROW_ON_ERROR),
@@ -46,7 +47,11 @@ final class TrekItineraryWriter
                 'day_type' => $day['route_day'] !== null && collect($events)->contains('type', 'stage') ? 'trek_stage' : 'rest',
                 'title' => mb_substr($day['title'], 0, 180), 'start_time' => $day['start'], 'end_time' => $day['end'],
                 'estimated_cost' => '0.00',
-                'notes' => $day['overnight_altitude_m'] ? 'Overnight '.$day['overnight'].' · '.number_format($day['overnight_altitude_m']).' m' : null,
+                'notes' => mb_substr(implode(' · ', array_filter([
+                    $day['overnight_altitude_m'] ? 'Overnight '.$day['overnight'].' · '.number_format($day['overnight_altitude_m']).' m' : null,
+                    ($day['accommodation'] ?? null) ? 'Lodging: '.$day['accommodation'] : null,
+                    ($day['meals'] ?? null) ? 'Meals: '.$day['meals'] : null,
+                ])), 0, 2000) ?: null,
             ]);
             $order = 0;
             $previous = null;

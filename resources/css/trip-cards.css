@@ -1,0 +1,59 @@
+/* Itinerary cards (components/trip-card.blade.php): trip ideas, trek catalog and My trips. */
+.trip-card-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr)); list-style: none; margin: 1rem 0 0; padding: 0; }
+.trip-card-grid > li { display: flex; min-width: 0; }
+
+.trip-card { display: flex; flex-direction: column; width: 100%; min-width: 0; overflow: hidden; border: 1px solid #e1e8e3; border-radius: 14px; background: #fff; box-shadow: 0 1px 2px rgb(16 91 77 / .04); transition: box-shadow .15s ease, transform .15s ease; }
+.trip-card:hover { box-shadow: 0 8px 22px rgb(16 91 77 / .10); transform: translateY(-2px); }
+@media (prefers-reduced-motion: reduce) { .trip-card, .trip-card:hover { transition: none; transform: none; } }
+
+.trip-card__media { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #dfeee7; }
+.trip-card__media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.trip-card__media--art { background: linear-gradient(160deg, #cfe7f5 0%, #e7f3ec 55%, #f6efe0 100%); }
+.trip-card--trek .trip-card__media--art, .trip-card--hike .trip-card__media--art { background: linear-gradient(170deg, #bcd9ee 0%, #dcebf3 45%, #eef4ef 100%); }
+.trip-card__art { position: absolute; inset: 0; width: 100%; height: 100%; fill: #167c68; }
+.trip-card--trek .trip-card__art, .trip-card--hike .trip-card__art { fill: #2f6f8f; }
+/* Shade the lower edge so the overlay labels stay readable on photos and banners. */
+.trip-card__media::after { content: ""; position: absolute; inset: auto 0 0; height: 55%; background: linear-gradient(to top, rgb(12 34 28 / .62), transparent); pointer-events: none; }
+
+.trip-card__badges { position: absolute; z-index: 1; top: 10px; left: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+.trip-card__badge { padding: 3px 8px; border-radius: 6px; background: rgb(255 255 255 / .92); color: #26352f; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.trip-card__badge--accent { background: #f2a43a; color: #2b1a02; }
+.trip-card__badge--success { background: #167c68; color: #fff; }
+.trip-card__badge--muted { background: #5d6b65; color: #fff; }
+
+.trip-card__place { position: absolute; z-index: 1; left: 12px; bottom: 11px; right: 92px; display: flex; align-items: center; gap: 6px; color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.trip-card__place::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #f2a43a; }
+.trip-card__days { position: absolute; z-index: 1; right: 10px; bottom: 9px; padding: 4px 9px; border-radius: 7px; background: #fff; color: #26352f; font-size: 12px; font-weight: 650; }
+
+.trip-card__body { display: flex; flex: 1; flex-direction: column; gap: 8px; padding: 14px 16px 16px; }
+.trip-card__title { margin: 0; color: #105b4d; font-size: 17px; font-weight: 650; line-height: 1.3; }
+.trip-card__title a { color: inherit; text-decoration: none; }
+.trip-card__title a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.trip-card__title a:focus-visible, .trip-card__action:focus-visible { outline: 2px solid #3187c8; outline-offset: 2px; border-radius: 4px; }
+
+.trip-card__meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; color: #68766f; font-size: 13px; }
+.trip-card__chip { display: inline-flex; align-items: center; gap: 5px; }
+.trip-card__chip::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .7; }
+.trip-card__chip--kind { color: #3187c8; }
+.trip-card__chip--easy { color: #23865d; }
+.trip-card__chip--moderate { color: #b7791f; }
+.trip-card__chip--hard { color: #c94c4c; }
+
+.trip-card__excerpt { margin: 0; color: #46544d; font-size: 14px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.trip-card__why { margin: 0; font-size: 13px; color: #46544d; }
+.trip-card__why summary { cursor: pointer; color: #105b4d; font-weight: 600; }
+.trip-card__why ul { margin: 6px 0 0; padding-left: 18px; list-style: disc; }
+.trip-card__note { margin: 0; color: #68766f; font-size: 12px; }
+
+.trip-card__foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 12px; border-top: 1px solid #edf1ee; }
+.trip-card__price { display: flex; flex-direction: column; margin: 0; min-width: 0; color: #68766f; font-size: 12px; line-height: 1.35; }
+.trip-card__price b { color: #26352f; font-size: 18px; font-weight: 700; }
+.trip-card__price-lead { font-size: 12px; }
+.trip-card__action { flex: none; display: inline-flex; white-space: nowrap; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: #105b4d; font-size: 14px; font-weight: 650; cursor: pointer; text-decoration: none; }
+.trip-card__action:hover { text-decoration: underline; text-underline-offset: 3px; }
+.trip-card__credit { margin: 0; color: #8a968f; font-size: 11px; }
+
+/* Trek catalog: the card draws the frame, so the list item drops its old one. */
+.trek-card-grid { margin-top: 0; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); }
+.trek-card-grid > .trek-route-card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.trek-route-card .trip-card__title { margin: 0; font-size: 17px; }

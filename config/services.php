@@ -35,4 +35,7 @@ return [
         ],
     ],
 
+    // Official daily exchange rates, used only to show package prices in another currency.
+    'nrb_forex' => ['url' => env('NRB_FOREX_URL', 'https://www.nrb.org.np/api/forex/v1/rates')],
+
 ];

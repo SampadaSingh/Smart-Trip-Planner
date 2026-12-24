@@ -54,11 +54,11 @@ class ReviewedPlanningCatalogTest extends TestCase
         $this->actingAs($this->admin())->put(route('admin.geographic.attractions.update', $place), $this->payload($place, ['entrance_fee' => '', 'fee_currency' => 'usd', 'fee_basis' => 'per_group', 'estimated_visit_minutes' => 90, 'accessibility_notes' => 'Reviewed fixture access']))->assertSessionHasNoErrors();
         $this->assertNull($place->fresh()->entrance_fee);
         $this->assertFalse(app(PlanningReadinessService::class)->check($place->fresh())['ready']);
-        $this->get(route('geographic.places.show', $place))->assertOk()->assertSee('Unknown fee; not assumed free');
+        $this->get(route('geographic.places.show', $place))->assertOk()->assertSee('Not listed; check before you go')->assertDontSee('Quality score')->assertDontSee('Verification status')->assertDontSee('Planning information incomplete');
         $this->put(route('admin.geographic.attractions.update', $place), $this->payload($place, ['entrance_fee' => '0']))->assertSessionHasNoErrors();
         $this->assertSame('0.00', $place->fresh()->entrance_fee);
         $this->get(route('admin.geographic.attractions.edit', $place))->assertOk()->assertSee('Reviewed fixture access')->assertViewHas('place', fn ($row) => $row->fee_currency === 'USD' && $row->fee_basis === 'per_group' && $row->estimated_visit_minutes === 90);
-        $this->get(route('geographic.places.show', $place))->assertOk()->assertSee('known zero entry fee');
+        $this->get(route('geographic.places.show', $place))->assertOk()->assertSee('<dd>Free', false);
         $this->assertTrue(app(PlanningReadinessService::class)->check($place->fresh())['ready']);
     }
 

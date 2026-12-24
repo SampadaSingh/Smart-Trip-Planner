@@ -1,0 +1,49 @@
+/* My Trips list, the trip actions menu and its confirmation dialog. */
+.trips-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
+.trips-header h1 { margin: 0; color: #105b4d; font-size: clamp(1.75rem, 3vw, 2.25rem); font-weight: 650; letter-spacing: -.02em; line-height: 1.2; }
+.trips-header p { margin: .25rem 0 0; color: #68766f; font-size: .875rem; }
+
+.trips-tabs { display: flex; flex-wrap: wrap; align-items: center; column-gap: 1.5rem; border-bottom: 1px solid #e4ebe6; }
+.trips-tab { display: inline-flex; align-items: center; min-height: 2.75rem; margin-bottom: -1px; border-bottom: 2px solid transparent; color: #68766f; font-size: .9375rem; font-weight: 600; text-decoration: none; }
+.trips-tab:hover { color: #105b4d; }
+.trips-tab.is-current { border-bottom-color: #167c68; color: #105b4d; }
+.trips-tabs__secondary { display: flex; gap: 1.25rem; margin-left: auto; }
+.trips-tabs__secondary .trips-tab { font-size: .8125rem; font-weight: 500; }
+.trips-tabs__secondary .trips-tab.is-current { font-weight: 650; }
+
+.trips-empty { padding: 4rem 1rem; color: #68766f; text-align: center; }
+.trips-empty p { margin: 0; }
+.trips-empty p:first-child { color: #26352f; font-weight: 600; }
+
+.trips-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 2rem 1.5rem; margin: 1.5rem 0 0; padding: 0; list-style: none; }
+.trips-item { min-width: 0; }
+.trips-item__cover { position: relative; display: block; aspect-ratio: 4 / 3; overflow: hidden; border-radius: .75rem; background: #e8f1ec; }
+.trips-item__cover img, .trips-item__cover svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; fill: #b9d5c8; }
+.trips-item__body { display: flex; align-items: flex-start; gap: .5rem; padding-top: .75rem; }
+.trips-item__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.trips-item h2 { margin: 0 0 .125rem; font-size: 1.0625rem; font-weight: 650; line-height: 1.35; }
+.trips-item h2 a { color: #26352f; text-decoration: none; }
+.trips-item h2 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.trips-item p { margin: 0; color: #68766f; font-size: .875rem; line-height: 1.55; }
+.trips-pagination { margin-top: 2rem; }
+
+.trip-plan-description { max-width: 42rem; white-space: pre-line; overflow-wrap: anywhere; }
+
+.trip-menu { flex: none; }
+.trip-menu__trigger { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 0; border-radius: .5rem; background: none; color: #68766f; }
+.trip-menu__trigger:hover { background: #f0f8f3; color: #105b4d; }
+.trip-menu__panel { position: fixed; inset: auto; position-area: block-end span-inline-start; position-try-fallbacks: flip-block, flip-inline; min-width: 13rem; margin: .25rem 0; padding: .375rem; border: 1px solid #e4ebe6; border-radius: .625rem; background: #fff; color: #26352f; box-shadow: 0 8px 24px rgb(26 64 49 / .12); }
+.trip-menu__panel a, .trip-menu__panel button { display: flex; align-items: center; width: 100%; min-height: 2.75rem; padding: 0 .75rem; border: 0; border-radius: .375rem; background: none; color: inherit; font-size: .875rem; text-align: left; text-decoration: none; }
+.trip-menu__panel a:hover, .trip-menu__panel button:hover { background: #f0f8f3; }
+.trip-menu__panel a:focus-visible, .trip-menu__panel button:focus-visible { outline-offset: -2px; }
+.trip-menu__panel .is-danger { color: #b33a3a; }
+.trip-menu__panel > :not(:first-child):last-child { margin-top: .25rem; border-top: 1px solid #e4ebe6; padding-top: .25rem; }
+
+.trip-dialog { width: min(26rem, calc(100vw - 2rem)); margin: auto; padding: 1.5rem; border: 0; border-radius: .75rem; color: #26352f; box-shadow: 0 16px 48px rgb(16 40 32 / .22); }
+.trip-dialog::backdrop { overflow: hidden; overscroll-behavior: contain; background: rgb(16 40 32 / .45); }
+.trip-dialog:modal { overscroll-behavior: contain; }
+.trip-dialog h2 { margin: 0 0 .5rem; font-size: 1.125rem; font-weight: 650; }
+.trip-dialog p { margin: 0; color: #4a5a52; font-size: .875rem; overflow-wrap: anywhere; }
+.trip-dialog__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-top: 1.25rem; }
+.trip-dialog [data-confirm-accept] { background: #b33a3a; }
+.trip-dialog [data-confirm-accept]:hover { background: #962f2f; }

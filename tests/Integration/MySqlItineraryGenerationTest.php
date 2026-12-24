@@ -29,7 +29,7 @@ class MySqlItineraryGenerationTest extends TestCase
         $catalog = ItineraryFixture::catalog();
         $actor = ItineraryFixture::traveler();
         $drafts = app(TripDraftService::class);
-        $trip = $drafts->create($actor, ItineraryFixture::draft($catalog));
+        $trip = $drafts->create($actor, ItineraryFixture::draft($catalog, $this->dates()));
         $trip = $drafts->stops($actor, $trip, ['input_revision' => 1, 'stops' => ItineraryFixture::stops($catalog)]);
         config(['geographic.providers.osrm.url' => 'https://mysql-itinerary.example',
             'geographic.providers.osrm.interval' => 0, 'geographic.retries' => 0]);
@@ -102,7 +102,7 @@ class MySqlItineraryGenerationTest extends TestCase
         $catalog = ItineraryFixture::catalog();
         $actor = ItineraryFixture::traveler();
         $drafts = app(TripDraftService::class);
-        $trip = $drafts->create($actor, ItineraryFixture::draft($catalog, ['budget_amount' => '2000.00']));
+        $trip = $drafts->create($actor, ItineraryFixture::draft($catalog, ['budget_amount' => '2000.00'] + $this->dates()));
         $trip = $drafts->stops($actor, $trip, ['input_revision' => 1, 'stops' => ItineraryFixture::stops($catalog)]);
         config(['geographic.providers.osrm.url' => 'https://mysql-edit.example',
             'geographic.providers.osrm.interval' => 0, 'geographic.retries' => 0]);
@@ -122,15 +122,21 @@ class MySqlItineraryGenerationTest extends TestCase
         $added = PlanningCatalogFixture::attraction('mysql-edit-added');
         Cache::flush();
         $proposal = $runs->edit($actor, $trip, $active, $trip->input_revision, $run->id,
-            null, [], [], null, $added->id, '2026-12-10');
+            null, [], [], null, $added->id, $this->dates()['start_date']);
 
         $this->assertDatabaseHas('itinerary_versions', ['id' => $active, 'status' => 'active']);
         $this->assertDatabaseHas('itinerary_versions', ['id' => $proposal, 'status' => 'draft', 'version_reason' => 'manual_edit']);
-        $this->assertDatabaseHas('generation_runs', ['result_version_id' => $proposal, 'status' => 'succeeded']);
+        $this->assertDatabaseHas('generation_runs', ['result_version_id' => $proposal, 'status' => 'completed']);
         $this->assertDatabaseHas('itinerary_stops', ['attraction_id' => $added->id]);
         $runs->activate($actor, $trip, $proposal, $trip->input_revision, $active);
         $this->assertDatabaseHas('itinerary_versions', ['id' => $proposal, 'status' => 'active']);
         $this->assertDatabaseHas('itinerary_versions', ['id' => $active, 'status' => 'superseded']);
+    }
+
+    /** The worker processes use the real clock, so the trip has to be ahead of it. */
+    private function dates(): array
+    {
+        return array_fill_keys(['start_date', 'end_date'], now()->addDays(14)->toDateString());
     }
 
     private function isolateDatabase(): string

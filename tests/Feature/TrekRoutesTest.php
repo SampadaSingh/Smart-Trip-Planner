@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\TrekController;
 use App\Models\GenerationRun;
 use App\Models\TrekkingRoute;
 use App\Models\Trip;
@@ -89,11 +90,11 @@ class TrekRoutesTest extends TestCase
     {
         $route = $this->import();
 
-        $this->get(route('treks.index'))->assertOk()->assertSee('Test Ridge Trek')->assertSee('data-map-root', false);
+        $this->followingRedirects()->get(route('treks.index'))->assertOk()->assertSee('Test Ridge Trek')->assertSee('data-map-root', false);
         $this->get(route('treks.show', $route))->assertOk()
             ->assertSee('Nayapul → Ulleri')->assertSee('path not mapped, straight line shown')
             ->assertSee('Rest / acclimatisation at Ghorepani')->assertSee('ACAP permit');
-        $this->actingAs(ItineraryFixture::traveler())->get(route('treks.index'))->assertOk()
+        $this->actingAs(ItineraryFixture::traveler())->followingRedirects()->get(route('treks.index'))->assertOk()
             ->assertSee('Traveler navigation')->assertSee('workspace-header-shell', false)
             ->assertViewHas('mapConfig', fn ($config) => $config['trek']['routes'][0]['estimated'] === true);
         $this->get(route('treks.show', $route))->assertOk()->assertSee('Traveler navigation');
@@ -102,7 +103,7 @@ class TrekRoutesTest extends TestCase
     public function test_stage_map_keeps_intermediate_stops_rest_days_and_return_visits_in_order(): void
     {
         $route = $this->import();
-        $map = \App\Http\Controllers\TrekController::stageMap($route);
+        $map = TrekController::stageMap($route);
         $this->assertSame(['Nayapul', 'Ulleri', 'Ghorepani', 'Ghorepani'], array_column($map['stops'], 'name'));
         $this->assertSame([1, 2, 3, 4], array_column($map['stops'], 'number'));
         $this->assertSame('Rest / acclimatisation', $map['stops'][3]['kind']);
@@ -110,7 +111,7 @@ class TrekRoutesTest extends TestCase
 
         $route->stages->last()->update(['travel_mode' => 'walk', 'to_name' => 'Nayapul', 'to_latitude' => 28.285, 'to_longitude' => 83.755]);
         $route->load('stages');
-        $map = \App\Http\Controllers\TrekController::stageMap($route);
+        $map = TrekController::stageMap($route);
         $this->assertSame(['Nayapul', 'Ulleri', 'Ghorepani', 'Nayapul'], array_column($map['stops'], 'name'));
         $this->get(route('treks.show', $route))->assertOk()->assertSee('All itinerary stops')
             ->assertSee('4. Nayapul')->assertSee('data-trek-stage', false);
@@ -150,7 +151,7 @@ class TrekRoutesTest extends TestCase
         $stage->update(['geometry_json' => $geometry]);
         $route->load('stages');
 
-        $map = \App\Http\Controllers\TrekController::stageMap($route);
+        $map = TrekController::stageMap($route);
 
         $this->assertSame(['Nayapul', 'Forest monastery', 'Ulleri', 'Ghorepani', 'Ghorepani'], array_column($map['stops'], 'name'));
         $this->assertSame(['Forest monastery'], $map['stages'][0]['via']);
@@ -176,7 +177,7 @@ class TrekRoutesTest extends TestCase
             ->assertRedirect()->assertSessionHasNoErrors();
         Queue::connection('itineraries')->pop()->fire();
         $run = GenerationRun::where('trip_id', $trip->id)->latest('id')->firstOrFail();
-        $this->assertSame('succeeded', $run->status, json_encode($run->diagnostics));
+        $this->assertSame('completed', $run->status, json_encode($run->diagnostics));
 
         $days = DB::table('itinerary_days')->where('itinerary_version_id', $run->result_version_id)->orderBy('day_number')->get();
         $this->assertSame(['trek_stage', 'trek_stage', 'rest', 'rest'], $days->pluck('day_type')->all());

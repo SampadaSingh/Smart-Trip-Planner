@@ -34,7 +34,7 @@ class WorkspaceAuthorizationTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.dashboard'))
             ->assertOk()
-            ->assertSee('Registered accounts');
+            ->assertSee('Total Users');
 
         $this->actingAs($admin)
             ->get(route('traveler.dashboard'))

@@ -31,6 +31,24 @@ class AccountPreferencesTest extends TestCase
         $this->assertDatabaseHas('user_interest_preferences', ['user_id' => $user->id, 'tag_id' => $tag->id, 'weight' => '0.7500']);
     }
 
+    public function test_preferred_trek_difficulty_is_saved_kept_when_omitted_and_validated(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->put(route('traveler.profile.update'), $this->payload($user, ['preferred_trek_difficulty' => 'moderate']))
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('user_preferences', ['user_id' => $user->id, 'preferred_trek_difficulty' => 'moderate']);
+        $this->get(route('traveler.profile'))->assertOk()->assertSee('name="preferred_trek_difficulty"', false);
+
+        $this->put(route('traveler.profile.update'), $this->payload($user))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('user_preferences', ['user_id' => $user->id, 'preferred_trek_difficulty' => 'moderate']);
+
+        $this->put(route('traveler.profile.update'), $this->payload($user, ['preferred_trek_difficulty' => 'extreme']))
+            ->assertSessionHasErrors('preferred_trek_difficulty');
+        $this->put(route('traveler.profile.update'), $this->payload($user, ['preferred_trek_difficulty' => '']))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('user_preferences', ['user_id' => $user->id, 'preferred_trek_difficulty' => null]);
+    }
+
     public function test_preferences_can_be_replaced_preserved_when_omitted_and_explicitly_cleared(): void
     {
         $user = User::factory()->create();

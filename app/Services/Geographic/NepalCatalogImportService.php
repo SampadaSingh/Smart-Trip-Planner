@@ -104,7 +104,7 @@ class NepalCatalogImportService
                 try {
                     if ($provider === 'wikidata') {
                         // The source does not verify visitor operations or accessibility.
-                        unset($record['opening_hours'], $record['entrance_fee'], $record['fee_currency'],
+                        unset($record['opening_hours'], $record['entrance_fee'], $record['nepali_entrance_fee'], $record['fee_currency'],
                             $record['fee_basis'], $record['accessibility_notes'], $record['hours_status']);
                     }
                     $name = $this->normalizer->normalizeWhitespace((string) ($record['name'] ?? ''));
@@ -505,6 +505,7 @@ class NepalCatalogImportService
                     'visitor_notes' => $record['visitor_notes'] ?? null,
                     'opening_hours' => $record['opening_hours'] ?? null,
                     'entrance_fee' => $record['entrance_fee'] ?? null,
+                    'nepali_entrance_fee' => $record['nepali_entrance_fee'] ?? null,
                     'fee_currency' => $provider === 'wikidata' ? null : ($record['fee_currency'] ?? 'NPR'),
                     'fee_basis' => $record['fee_basis'] ?? null,
                     'website' => $record['website'] ?? null,
@@ -535,7 +536,7 @@ class NepalCatalogImportService
                 ]);
 
                 // Record provenance for populated fields
-                foreach (['name', 'local_name', 'latitude', 'longitude', 'description', 'opening_hours', 'entrance_fee', 'website', 'wikipedia', 'commons_image_url', 'phone', 'wikidata_id', 'geonames_id'] as $field) {
+                foreach (['name', 'local_name', 'latitude', 'longitude', 'description', 'opening_hours', 'entrance_fee', 'nepali_entrance_fee', 'website', 'wikipedia', 'commons_image_url', 'phone', 'wikidata_id', 'geonames_id'] as $field) {
                     if ($attraction->getAttribute($field) !== null && $attraction->getAttribute($field) !== '') {
                         $this->precedence->applyFieldUpdate($attraction, $field, $attraction->getAttribute($field), $meta, $actor);
                     }
@@ -599,6 +600,7 @@ class NepalCatalogImportService
                 'visitor_notes' => $record['visitor_notes'] ?? null,
                 'opening_hours' => $record['opening_hours'] ?? null,
                 'entrance_fee' => $record['entrance_fee'] ?? null,
+                'nepali_entrance_fee' => $record['nepali_entrance_fee'] ?? null,
                 'fee_currency' => $record['fee_currency'] ?? null,
                 'fee_basis' => $record['fee_basis'] ?? null,
                 'website' => $record['website'] ?? null,

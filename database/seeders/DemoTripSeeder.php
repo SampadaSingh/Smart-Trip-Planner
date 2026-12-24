@@ -99,7 +99,7 @@ class DemoTripSeeder extends Seeder
                         ...$tripData,
                         'start_date' => $startDate,
                         'end_date' => $startDate->copy()->addDays($durationDays - 1),
-                        'status' => 'draft',
+                        'status' => 'planned',
                         'budget_currency' => 'NPR',
                         'timezone' => 'Asia/Kathmandu',
                         'route_type' => 'return_to_start',
