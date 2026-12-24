@@ -24,7 +24,14 @@ class RoutingRequest extends FormRequest
             }],
             'points.*.latitude' => ['required', 'numeric', 'between:-90,90'],
             'points.*.longitude' => ['required', 'numeric', 'between:-180,180'],
-            'profile' => ['required', 'string', Rule::in(config('geographic.preview_profiles', ['driving', 'walking']))],
+            'profile' => ['bail', 'required', 'string', Rule::in(config('geographic.preview_profiles', ['driving', 'walking'])),
+                function (string $attribute, mixed $value, \Closure $fail) {
+                    // Walking is served by the foot router under its driving path, so it needs that profile too.
+                    if (! in_array($value === 'walking' ? 'driving' : $value, config('geographic.osrm.profiles', ['driving']), true)) {
+                        $fail('This transport mode is not supported by the configured routing provider.');
+                    }
+                },
+            ],
         ];
     }
 }

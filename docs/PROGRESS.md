@@ -2,6 +2,22 @@
 
 Last updated: **2026-12-24 (Asia/Kathmandu)**.
 
+## 2026-12-24: The three failing tests are fixed
+
+- Route preview, matrix and optimization now answer 422, not 500, when a travel mode's routing profile is switched off (`RoutingRequest`).
+- The Nepali entrance fee migration checks for the fee note columns before reading them, so it runs on a partly upgraded database. Databases that already ran it are unaffected.
+- The MySQL account upgrade test compares the columns that existed before the upgrade, so a new column no longer fails it.
+- Checks: PHP 700 passed, MySQL integration 23 passed, Pint passed on the changed files.
+
+## 2026-12-24: Phase 07 end-to-end verification (no code changes)
+
+- Browser run on a throwaway SQLite fixture with a fake map service: create, generate, activate, Explore sync (3 added, 1 removed), Back and refresh, date and destination change, failed generation and retry, trip changed while a job waited, popup and pages at desktop and 375px widths, another account's trip refused.
+- PHP: 699 passed, 1 failed (PlanningReferenceManagementTest transport profiles, already failing). JavaScript: 63 passed. `npm run build` passed.
+- MySQL integration (`-c phpunit.mysql.xml`): 21 passed, 2 failed, both from earlier work: `MySqlAccountPreferencesTest` compares whole user rows and now sees the later `nationality` column; `MySqlReviewedPlanningCatalogTest` fails because `2026_12_23_000002_add_nepali_entrance_fee_to_attractions` reads `fee_source_notes` before checking it exists.
+- Read-only checks on local MySQL found no orphan, duplicate, ownership or revision problems. All 12 trips and 15 generation runs in the 2026-12-23 backups are still present; trips 11 and 12 are soft deleted.
+- Limitations seen: a place removed from Saved choices can come back as a suggestion when the whole itinerary is regenerated; an old version's page says "outdated" even when a newer active one exists; one proposal per generation.
+- Not tested: the live map and routing services, and the live queue worker.
+
 ## 2026-12-24: Documentation matches the trip and itinerary workflow
 
 - [ITINERARY_GENERATION.md](ITINERARY_GENERATION.md) now covers trip creation through activation, Saved choices, sync, revision rules and the popup.

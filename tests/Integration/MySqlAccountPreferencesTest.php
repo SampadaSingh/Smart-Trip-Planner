@@ -40,7 +40,8 @@ class MySqlAccountPreferencesTest extends TestCase
         $before = (array) DB::table('users')->find($user->id);
         $this->assertSame(0, Artisan::call('migrate', ['--database' => 'phase3_mysql', '--force' => true]), Artisan::output());
 
-        $this->assertSame($before, (array) DB::table('users')->find($user->id));
+        // Later migrations may add columns; every value that was there before must be unchanged.
+        $this->assertSame($before, array_intersect_key((array) DB::table('users')->find($user->id), $before));
         $this->assertSame('relaxed', $user->fresh()->preferences->default_travel_pace);
         $tag = InterestTag::create(['name' => 'Heritage', 'slug' => 'heritage']);
         $second = InterestTag::create(['name' => 'Nature', 'slug' => 'nature']);

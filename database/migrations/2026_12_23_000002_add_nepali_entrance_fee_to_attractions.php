@@ -46,14 +46,14 @@ return new class extends Migration
     {
         Schema::table('attractions', fn (Blueprint $table) => $table->decimal('nepali_entrance_fee', 10, 2)->nullable()->after('entrance_fee'));
 
-        foreach (self::STATED as $words => $fee) {
-            DB::table('attractions')->where('fee_currency', 'NPR')->whereNull('nepali_entrance_fee')
-                ->where('fee_source_notes', 'like', '%'.$words.'%')->update(['nepali_entrance_fee' => $fee]);
-        }
-
         // Partial upgrade schemas may not have the fee description columns yet.
         if (! Schema::hasColumns('attractions', ['fee_basis', 'fee_source_notes'])) {
             return;
+        }
+
+        foreach (self::STATED as $words => $fee) {
+            DB::table('attractions')->where('fee_currency', 'NPR')->whereNull('nepali_entrance_fee')
+                ->where('fee_source_notes', 'like', '%'.$words.'%')->update(['nepali_entrance_fee' => $fee]);
         }
         foreach (self::UNPRICED as $slug => [$standard, $nepali, $note]) {
             DB::table('attractions')->where('slug', $slug)->whereNull('entrance_fee')->update([
