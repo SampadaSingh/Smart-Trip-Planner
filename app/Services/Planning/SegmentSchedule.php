@@ -213,7 +213,7 @@ final class SegmentSchedule
                 return null;
             }
             // A budget problem is only the reason when the visit fits the timetable somewhere.
-            if ($failure === null || $issue['code'] === 'optional_budget') {
+            if ($failure === null || ($issue['code'] ?? null) === 'optional_budget') {
                 $failure = $issue;
             }
         }
