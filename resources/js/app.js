@@ -1,5 +1,6 @@
 import { initializeTripEditors } from './trip-editor';
 import { initializeFreshOnReturn } from './fresh-on-return.js';
+import { initializeItinerarySync } from './itinerary-sync.js';
 import { initializeCatalogEditors } from './catalog-editor';
 import { initializeNavigation } from './navigation';
 import { initializePlannerWorkspace } from './planner-workspace';
@@ -16,6 +17,7 @@ import { initializeAdminModals, initializeAdminShell } from './admin-modal.js';
 
 initializeNavigation();
 initializeFreshOnReturn();
+const updatingItinerary = initializeItinerarySync();
 document.addEventListener('change', event => { if (event.target.matches?.('[data-auto-submit]')) event.target.form.requestSubmit(); });
 initializeWorkspaceCalendar();
 initializeWorkspaceForms();
@@ -34,7 +36,8 @@ initializeGuidedTrip();
 initializeCatalogEditors();
 initializePlannerWorkspace(document.querySelector('[data-planner-workspace]'));
 
-if (document.querySelector('[data-map-root]')) {
+// A page about to be replaced loads no map: its route requests would use up the next page's status message.
+if (!updatingItinerary && document.querySelector('[data-map-root]')) {
     import('./maps/map-manager').then(({ initializeMaps }) => initializeMaps()).catch(() => {
         document.querySelectorAll('[data-map-notice]').forEach((notice) => { notice.textContent = 'The map could not be loaded. Use the place list to continue exploring.'; });
     });

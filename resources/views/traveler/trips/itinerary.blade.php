@@ -60,8 +60,22 @@
     @if($errors->any())
         <p class="notice notice-error" role="alert">{{ $errors->first() }}</p>
     @endif
-    @if($stale)
+    @if($sync)
+        <form class="notice" method="POST" action="{{ route('traveler.itineraries.sync', $trip) }}" data-itinerary-sync @unless($errors->any()) data-auto @endunless>
+            @csrf
+            <input type="hidden" name="input_revision" value="{{ $trip->input_revision }}">
+            <input type="hidden" name="generation_head" value="{{ $latest }}">
+            <p role="status">{{ $errors->any() ? 'Your saved choices are not in this itinerary yet.' : 'Adding your saved choices to this itinerary…' }}</p>
+            <button class="button button-outline button-small mt-2" type="submit">{{ $errors->any() ? 'Try again' : 'Update now' }}</button>
+        </form>
+    @elseif($stale)
         <p class="notice" role="status">{{ $version ? 'This itinerary is outdated: the trip changed after it was made.' : 'The trip changed after this request was made.' }} <a class="text-link" href="{{ route('traveler.trips.show', $trip) }}#trip-itinerary">Generate an updated itinerary</a></p>
+    @endif
+    @if($missing)
+        <div class="notice" role="status">
+            <p>Saved choices not in this itinerary:</p>
+            <ul class="mt-2 list-disc pl-5">@foreach($missing as $name => $reason)<li><strong>{{ $name }}</strong> — {{ $reason }}</li>@endforeach</ul>
+        </div>
     @endif
     @if($pending)
         <section class="dashboard-section" data-itinerary-progress="{{ route('traveler.itineraries.run', [$trip, $run]) }}">

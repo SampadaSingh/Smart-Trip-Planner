@@ -54,6 +54,7 @@ final class ItineraryProposalWriter
                 'visit_durations' => $proposal['visit_durations'] ?? [],
                 'stop_reasons' => $proposal['stop_reasons'] ?? [], 'stays' => $proposal['stays'] ?? [],
                 'coverage' => $proposal['diagnostics']['coverage'] ?? [],
+                'unplaced' => $proposal['unplaced'] ?? [], 'removed_by_you' => $proposal['removed_by_you'] ?? [],
             ], JSON_THROW_ON_ERROR),
         ]);
         $dayNumber = $sum = 0;

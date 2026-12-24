@@ -29,8 +29,8 @@ final class TripItineraries
     public const FAILED = 'failed';
 
     /**
-     * @return array{state: string, versions: Collection, active: ?object, proposal: ?object, run: ?GenerationRun}
-     *                                                                                                             versions are newest first, each with `outdated` and `label`; run is the latest request.
+     * @return array{sync: bool, state: string, versions: Collection, active: ?object, proposal: ?object, run: ?GenerationRun}
+     *                                                                                                                         versions are newest first, each with `outdated` and `label`; run is the latest request.
      */
     public function for(Trip $trip): array
     {
@@ -58,7 +58,11 @@ final class TripItineraries
         $run = GenerationRun::where('trip_id', $trip->id)->latest('id')->first();
         $current = $run?->input_revision === $trip->input_revision;
 
+        // Only Saved choices changed: opening the active itinerary adds them, so nothing needs generating.
+        $sync = $active !== null && $active->outdated && $proposal === null && app(ItinerarySync::class)->pending($trip) !== null;
+
         return [
+            'sync' => $sync,
             'state' => match (true) {
                 $current && $run->isPending() => self::GENERATING,
                 $active !== null && ! $active->outdated => self::SELECTED,

@@ -8,6 +8,7 @@ use App\Models\GenerationRun;
 use App\Models\Trip;
 use App\Services\Geographic\GeographicCatalogService;
 use App\Services\Planning\ItineraryGenerationRuns;
+use App\Services\Planning\ItinerarySync;
 use App\Services\VisitProgress;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -191,6 +192,27 @@ class ItineraryController extends Controller
         return redirect()->route('traveler.itineraries.show', [$trip, $proposal])->with('status', 'Attraction added to a new proposal. Activate it when ready.');
     }
 
+    /** Brings the active itinerary up to date with the trip's Saved choices. The itinerary page calls this itself. */
+    public function sync(Request $request, Trip $trip, ItinerarySync $sync)
+    {
+        Gate::authorize('update', $trip);
+        $data = $request->validate([
+            'input_revision' => ['required', 'integer', 'min:1'],
+            'generation_head' => ['present', 'nullable', 'integer', 'min:1'],
+        ]);
+        $result = $sync->apply($request->user(), $trip, (int) $data['input_revision'],
+            isset($data['generation_head']) ? (int) $data['generation_head'] : null);
+        $version = $result['version'] ?? $this->versionQuery($trip)->where('status', 'active')->value('id');
+        if ($version === null) {
+            return redirect()->route('traveler.trips.show', $trip);
+        }
+        $count = fn (array $ids, string $verb) => $ids ? count($ids).(count($ids) === 1 ? ' place ' : ' places ').$verb.'.' : null;
+        $message = $result === null ? null : (implode(' ', array_filter([$count($result['added'], 'added'), $count($result['removed'], 'removed'),
+            $count(array_keys($result['unplaced']), 'could not fit')])) ?: 'Your itinerary is up to date.');
+
+        return redirect()->route('traveler.itineraries.show', [$trip, $version])->with('status', $message);
+    }
+
     /** Marks one visit of the active itinerary as started, done, skipped or not yet. */
     public function progress(Request $request, Trip $trip, int $version, int $stop, VisitProgress $progress)
     {
@@ -225,11 +247,44 @@ class ItineraryController extends Controller
         $explore = $version === null ? collect() : app(GeographicCatalogService::class)->query([])
             ->whereIn('destination_id', $destinationIds)->orderByDesc('quality_score')->orderBy('id')->limit(100)->get();
 
+        $sync = $version?->status === 'active' && Gate::allows('update', $trip) && app(ItinerarySync::class)->pending($trip) !== null;
+
         return view('traveler.trips.itinerary', compact('trip', 'run', 'version', 'active', 'latest',
             'days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'describe', 'attractions', 'explore', 'presentation', 'visits') + [
                 'notice' => $run === null ? null : app(ItineraryGenerationRuns::class)->notice($run),
                 'stalled' => $run !== null && app(ItineraryGenerationRuns::class)->stalled($run),
+                'sync' => $sync,
+                'missing' => $version === null || $sync ? [] : $this->missingChoices($trip, $run, $presentation),
             ]);
+    }
+
+    /** @return array<string, string> Saved choices an up-to-date itinerary does not visit, with the reason. */
+    private function missingChoices(Trip $trip, ?GenerationRun $run, array $summary): array
+    {
+        if ($run === null || $run->input_revision !== $trip->input_revision || ($summary['kind'] ?? null) === 'trek') {
+            return [];
+        }
+        $visited = [];
+        foreach ($summary['timeline'] ?? [] as $events) {
+            foreach ($events as $event) {
+                if ($event['type'] === 'visit') {
+                    $visited[] = $event['id'];
+                }
+            }
+        }
+        $reasons = $summary['unplaced'] ?? [];
+        foreach ($run->diagnostics['omissions'] ?? [] as $omission) {
+            if (isset($omission['visit'])) {
+                $reasons[$omission['visit']] ??= $this->describe(array_diff_key($omission, ['visit' => true]), $run->input_snapshot);
+            }
+        }
+        $missing = [];
+        foreach (array_diff(app(ItinerarySync::class)->selected($run->input_snapshot), $visited) as $id) {
+            $missing[$run->input_snapshot['attractions'][$id]['label']] = $reasons[$id]
+                ?? (in_array($id, $summary['removed_by_you'] ?? [], true) ? 'You removed it from this itinerary.' : 'It is not scheduled.');
+        }
+
+        return $missing;
     }
 
     /** Saved days, stops, legs and estimates of one itinerary version, shared by the workspace and the print view. */

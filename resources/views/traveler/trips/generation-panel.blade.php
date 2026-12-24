@@ -6,10 +6,11 @@
     $proposal = $itineraries['proposal'] ?? null;
     $versions = $itineraries['versions'] ?? collect();
     $editable = auth()->user()->can('update', $trip);
+    $sync = $editable && ($itineraries['sync'] ?? false);
     // A plan that already matches the trip is opened, not generated again.
     $canGenerate = $editable && ! $setupIssues && $state !== TripItineraries::GENERATING
-        && ! $proposal && ! ($activeItinerary && ! $activeItinerary->outdated);
-    $summary = match ($state) {
+        && ! $proposal && ! $sync && ! ($activeItinerary && ! $activeItinerary->outdated);
+    $summary = $sync ? 'Your saved choices changed. Open your itinerary to add them.' : match ($state) {
         TripItineraries::GENERATING => 'Your itinerary is being generated.',
         TripItineraries::PROPOSED => 'A proposal is saved and waiting. Activate it to make it your itinerary.',
         TripItineraries::SELECTED => 'Your active itinerary matches the current trip.',
@@ -38,6 +39,9 @@
         <div class="mt-4 flex flex-wrap items-center gap-4">
             @if($proposal)
                 <a class="button {{ $editable ? 'button-primary' : 'button-outline' }}" href="{{ route('traveler.itineraries.show', [$trip, $proposal->id]) }}">Review proposal · Version {{ $proposal->version_number }}</a>
+            @endif
+            @if($sync)
+                <a class="button button-primary" href="{{ route('traveler.itineraries.show', [$trip, $activeItinerary->id]) }}">Update my itinerary</a>
             @endif
             @if($canGenerate)
                 @include('traveler.trips.generate-form', ['head' => $run?->id, 'label' => match ($state) {

@@ -76,6 +76,8 @@ Route::middleware(['auth', 'auth.session', 'role:traveler'])
             ->whereNumber('version')->name('itineraries.print');
         Route::get('/trips/{trip}/itineraries/{version}/calendar', [ItineraryController::class, 'calendar'])
             ->whereNumber('version')->name('itineraries.calendar');
+        Route::post('/trips/{trip}/itinerary-sync', [ItineraryController::class, 'sync'])
+            ->middleware('throttle:12,1')->name('itineraries.sync');
         Route::post('/trips/{trip}/itineraries/{version}/activate', [ItineraryController::class, 'activate'])
             ->whereNumber('version')->name('itineraries.activate');
         Route::post('/trips/{trip}/itineraries/{version}/edit', [ItineraryController::class, 'edit'])

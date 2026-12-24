@@ -268,7 +268,7 @@ export function initializeDiscovery(root, manager) {
             if (place.distance_meters !== null && place.distance_meters !== undefined) copy.append(textElement('p', `${(place.distance_meters / 1000).toFixed(2)} km straight-line distance`, 'field-hint'));
             const button = textElement('button', 'Show on map ↗', 'text-link'); button.type = 'button'; button.dataset.selectPlace = placeKey(place); copy.append(button); article.append(symbol, copy); list.append(article);
             if (place.record_type === 'attraction' && manager.config.itineraryAdd) {
-                const form = document.createElement('form'); form.method = 'POST'; form.action = manager.config.itineraryAdd.url; form.className = 'mt-2 flex flex-wrap items-center gap-2';
+                const form = document.createElement('form'); form.method = 'POST'; form.action = manager.config.itineraryAdd.url; form.dataset.addToDate = ''; form.className = 'mt-2 flex flex-wrap items-center gap-2';
                 for (const [name, value] of Object.entries({ _token: document.querySelector('meta[name="csrf-token"]').content, input_revision: manager.config.itineraryAdd.revision, generation_head: manager.config.itineraryAdd.head || '', attraction_id: place.id })) {
                     const input = document.createElement('input'); input.type = 'hidden'; input.name = name; input.value = value; form.append(input);
                 }
@@ -375,7 +375,12 @@ export function initializeDiscovery(root, manager) {
             routePoints = dayChoices().map(routePoint);
             manager.route.clear(); streams.route.destroy(); renderRouteLegs(); renderRouteStops();
             if (selected) select(selected, false);
-            routeStatus.textContent = 'Attraction preferences saved. Open the trip and generate a new proposal to validate scheduling, road travel and costs.';
+            // "Add to date" still holds the old trip revision; the saved choice now does that job.
+            manager.config.itineraryAdd = null;
+            list.querySelectorAll('[data-add-to-date]').forEach((form) => form.remove());
+            routeStatus.textContent = trip.itineraryUrl
+                ? 'Saved to this trip. Open your itinerary and it is added there.'
+                : 'Saved to this trip. Generate an itinerary to schedule it.';
             return true;
         } catch (exception) {
             error(routeStatus, exception);

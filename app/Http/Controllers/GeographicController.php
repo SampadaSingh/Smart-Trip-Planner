@@ -57,6 +57,8 @@ class GeographicController extends Controller
                 ->where('version.trip_id', $selectedTrip->id)->where('run.input_revision', $selectedTrip->input_revision)
                 ->where('run.status', GenerationRun::COMPLETED)->whereIn('version.status', ['active', 'draft'])
                 ->select('version.*')->orderByDesc('version.id')->first() : null;
+        $activeItinerary = $selectedTrip && Schema::hasTable('itinerary_versions')
+            ? DB::table('itinerary_versions')->where('trip_id', $selectedTrip->id)->where('status', 'active')->value('id') : null;
         $itineraryDays = $editableItinerary ? DB::table('itinerary_days')->where('itinerary_version_id', $editableItinerary->id)->orderBy('day_number')->get() : collect();
         $generationHead = $selectedTrip && Schema::hasTable('generation_runs')
             ? DB::table('generation_runs')->where('trip_id', $selectedTrip->id)->max('id') : null;
@@ -83,7 +85,7 @@ class GeographicController extends Controller
 
         return view('geographic.planner', [
             'selectedTrip' => $selectedTrip, 'draftTrips' => $draftTrips, 'tripSelection' => $tripSelection,
-            'editableItinerary' => $editableItinerary, 'itineraryDays' => $itineraryDays, 'generationHead' => $generationHead,
+            'editableItinerary' => $editableItinerary, 'activeItinerary' => $activeItinerary, 'itineraryDays' => $itineraryDays, 'generationHead' => $generationHead,
             'places' => $places,
             'sourceCatalog' => $sourceCatalog,
             'fallbackFor' => $fallbackFor,

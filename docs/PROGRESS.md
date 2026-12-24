@@ -2,6 +2,16 @@
 
 Last updated: **2026-12-24 (Asia/Kathmandu)**.
 
+## 2026-12-24: Saved choices join the active itinerary
+
+- Opening the active itinerary now adds newly saved choices and takes out withdrawn ones, with no Generate step (`App\Services\Planning\ItinerarySync`). The result is a new active version (`version_reason` = `replan`); the earlier one is kept.
+- New places try their chosen day first, then the position adding the least straight-line distance. Existing visits keep their day and order; locked times, visit lengths and progress are kept. Free time and map suggestions may be dropped to make room.
+- A place that does not fit stays in Saved choices and is listed on the itinerary with the reason. A visit removed in the editor is not put back (recorded from this change on).
+- Applies only when nothing but choices changed. Other setting changes still need "Generate updated itinerary"; trek plans are not synced.
+- Explore keeps its "Open itinerary" link after a save, and drops the stale "Add to date" buttons.
+- No migration. `algorithm_summary_json` gains `unplaced` and `removed_by_you`.
+- Verification: 684 PHP tests pass (the PlanningReferenceManagementTest transport one still fails), 59 JavaScript tests, the MySQL generation tests and the build pass. Checked in the browser on a throwaway SQLite fixture: save in Explore, open the itinerary, remove, reopen.
+
 ## 2026-12-24: Saved itineraries stay reachable; only planning changes outdate them
 
 - Why they seemed to disappear: the trip page linked only to the active itinerary, so an unactivated proposal was easy to lose. It now shows **Review proposal**, the active itinerary and every saved version.

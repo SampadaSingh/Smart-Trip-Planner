@@ -166,16 +166,25 @@ final class ItineraryGenerationRuns
                 + ($addAttraction === null ? [] : ['place-'.$addAttraction => 'You added this place']),
             'stays' => $summary['stays'] ?? [], 'locks' => array_filter($locks),
             'visit_durations' => array_intersect_key($durations, array_fill_keys($newIds, true)),
-            'visit_statuses' => collect($statuses)->mapWithKeys(fn ($status, $id) => ['place-'.$id => $status->status])->all()];
+            'visit_statuses' => collect($statuses)->mapWithKeys(fn ($status, $id) => ['place-'.$id => $status->status])->all(),
+            'removed_by_you' => array_values(array_diff(array_unique([...($summary['removed_by_you'] ?? []), ...$removed]), $newIds)),
+            'unplaced' => array_diff_key($summary['unplaced'] ?? [], array_fill_keys($newIds, true))];
 
-        return DB::transaction(function () use ($actor, $trip, $revision, $head, $sourceId, $input, $proposal) {
+        return $this->saveRevision($actor, $trip, $revision, $head, $sourceId, $input, $proposal);
+    }
+
+    /** Atomically writes a revised copy of a saved version, as a draft or as the new active itinerary. */
+    public function saveRevision(User $actor, Trip $trip, int $revision, ?int $head, int $sourceId, array $input, array $proposal, bool $activate = false): int
+    {
+        return DB::transaction(function () use ($actor, $trip, $revision, $head, $sourceId, $input, $proposal, $activate) {
             $locked = $this->ownedDraft($actor, $trip);
             $this->requireRevision($locked, $revision);
             $currentHead = GenerationRun::where('trip_id', $trip->id)->max('id');
             abort_unless($currentHead === $head, 409, 'A newer itinerary run exists. Reload before saving edits.');
             $source = DB::table('itinerary_versions')->where('trip_id', $trip->id)->where('id', $sourceId)->lockForUpdate()->first();
-            abort_unless($source && in_array($source->status, ['active', 'draft'], true), 409, 'The itinerary changed. Reload before saving edits.');
-            // The edit is the newer intent, so a generation still waiting for these settings is dropped.
+            abort_unless($source && in_array($source->status, $activate ? ['active'] : ['active', 'draft'], true),
+                409, 'The itinerary changed. Reload before saving edits.');
+            // This revision is the newer intent, so a generation still waiting is dropped.
             $this->supersedePending($trip->id);
             $run = GenerationRun::create(['trip_id' => $trip->id, 'requested_by_user_id' => $actor->id,
                 'input_revision' => $revision, 'idempotency_key' => (string) Str::uuid(),
@@ -184,6 +193,11 @@ final class ItineraryGenerationRuns
                 'diagnostics' => $proposal['diagnostics'], 'finished_at' => now()]);
             $version = $this->writer->persist($run, $proposal);
             $run->forceFill(['result_version_id' => $version])->save();
+            if ($activate) {
+                DB::table('itinerary_versions')->where('id', $sourceId)->update(['status' => 'superseded']);
+                app(VisitProgress::class)->carryOver($sourceId, $version);
+                DB::table('itinerary_versions')->where('id', $version)->update(['status' => 'active']);
+            }
 
             return $version;
         }, 3);
