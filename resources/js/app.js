@@ -1,6 +1,7 @@
 import { initializeTripEditors } from './trip-editor';
 import { initializeFreshOnReturn } from './fresh-on-return.js';
 import { initializeItinerarySync } from './itinerary-sync.js';
+import { initializeGeneration } from './generation-modal.js';
 import { initializeCatalogEditors } from './catalog-editor';
 import { initializeNavigation } from './navigation';
 import { initializePlannerWorkspace } from './planner-workspace';
@@ -45,10 +46,7 @@ if (!updatingItinerary && document.querySelector('[data-map-root]')) {
 if (document.querySelector('[data-import-run]')) {
     import('./maps/import-status').then(({ initializeImportStatus }) => initializeImportStatus());
 }
-const itineraryProgress = document.querySelector('[data-itinerary-progress]');
-if (itineraryProgress) {
-    import('./itinerary-status').then(({ initializeItineraryStatus }) => initializeItineraryStatus(itineraryProgress));
-}
+initializeGeneration();
 
 // Home page trip form: the return date cannot be before the departure date.
 const tripStart = document.querySelector('[data-trip-start]');

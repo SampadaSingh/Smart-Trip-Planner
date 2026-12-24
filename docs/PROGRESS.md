@@ -2,6 +2,16 @@
 
 Last updated: **2026-12-24 (Asia/Kathmandu)**.
 
+## 2026-12-24: Generation shows in a popup, not a waiting page
+
+- **Generate** stays on the current page and opens a popup (`resources/js/generation-modal.js`) with four steps driven by the job's real stage. It follows the same queued job and status address.
+- Success opens the new proposal, ready to activate. If the popup was hidden, the button reads **View your itinerary** instead.
+- Failure shows a plain message with **Retry**. Repeated clicks send one request; a lost connection, a stalled planner and a 10-minute wait each end in a message.
+- A trip opened while planning is running reopens the popup. A pending run's address now redirects to the trip.
+- One proposal is produced per generation, as before. Without JavaScript the form still posts, and the trip page says to reload.
+- Removed `itinerary-status.js` and the waiting section of the itinerary page.
+- Verification: 685 PHP tests pass (the PlanningReferenceManagementTest transport one still fails), 63 JavaScript tests and the build pass. Checked in the browser on a throwaway SQLite fixture: three quick clicks, failure, retry, success, activate, phone width.
+
 ## 2026-12-24: Saved choices join the active itinerary
 
 - Opening the active itinerary now adds newly saved choices and takes out withdrawn ones, with no Generate step (`App\Services\Planning\ItinerarySync`). The result is a new active version (`version_reason` = `replan`); the earlier one is kept.

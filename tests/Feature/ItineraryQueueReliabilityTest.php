@@ -68,7 +68,8 @@ class ItineraryQueueReliabilityTest extends TestCase
         $this->assertNotNull($run->started_at);
         $this->assertNotNull($run->finished_at);
         $this->assertDatabaseCount('jobs', 0);
-        $this->getJson($this->url($run))->assertExactJson(['status' => 'completed', 'stage' => null, 'notice' => null, 'stalled' => false, 'finished' => true]);
+        $this->getJson($this->url($run))->assertJson(['status' => 'completed', 'stage' => null, 'notice' => null, 'stalled' => false, 'finished' => true,
+            'current' => true, 'message' => null, 'url' => route('traveler.itineraries.show', [$run->trip_id, $run->result_version_id])]);
     }
 
     public function test_without_a_worker_the_traveller_is_told_and_the_request_waits(): void
@@ -79,7 +80,10 @@ class ItineraryQueueReliabilityTest extends TestCase
 
         $this->getJson($this->url($run))->assertJsonPath('status', 'queued')->assertJsonPath('finished', false)
             ->assertJsonPath('notice', fn ($notice) => str_contains($notice, 'the planner is not running'));
-        $this->get($this->url($run))->assertOk()->assertSee('the planner is not running')->assertSee('data-itinerary-progress', false);
+        // There is no waiting page: the address leads to the trip, which shows progress over itself.
+        $this->get($this->url($run))->assertRedirect(route('traveler.trips.show', $run->trip_id).'#trip-itinerary');
+        $this->get(route('traveler.trips.show', $run->trip_id))->assertOk()->assertSee('data-generation-show', false)
+            ->assertSee($this->url($run), false)->assertDontSee('the planner is not running');
 
         // The worker is back: the same request completes without another click.
         $this->travel(5)->minutes();
@@ -211,7 +215,7 @@ class ItineraryQueueReliabilityTest extends TestCase
         $trip = $this->trip();
         $run = $this->request($trip);
         foreach (range(1, 3) as $ignored) {
-            $this->get($this->url($run))->assertOk();
+            $this->get($this->url($run))->assertRedirect(route('traveler.trips.show', $trip).'#trip-itinerary');
             $this->assertSame($run->id, $this->request($trip)->id);
         }
 

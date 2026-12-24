@@ -172,6 +172,41 @@ class ItineraryPersistenceTest extends TestCase
         $this->assertSame($edited, app(TripItineraries::class)->for($trip->fresh())['proposal']->id);
     }
 
+    public function test_the_trip_page_can_start_follow_cancel_and_retry_a_generation_without_leaving(): void
+    {
+        $trip = $this->trip();
+        $this->get(route('traveler.trips.show', $trip))->assertOk()->assertSee('data-generate', false)->assertSee('data-generation-title', false);
+        $key = (string) Str::uuid();
+        $body = ['input_revision' => $trip->input_revision, 'idempotency_key' => $key, 'generation_head' => null];
+        $first = $this->postJson(route('traveler.itineraries.store', $trip), $body)->assertStatus(202)
+            ->assertJsonPath('status', 'queued')->assertJsonPath('finished', false)->assertJsonPath('step', 0)->json();
+        // A double submit is the same request.
+        $this->postJson(route('traveler.itineraries.store', $trip), $body)->assertStatus(202)->assertJsonPath('id', $first['id']);
+        $this->assertDatabaseCount('generation_runs', 1);
+
+        $this->postJson($first['cancel_url'])->assertOk()->assertJsonPath('status', 'cancelled')
+            ->assertJsonPath('message', 'This request was cancelled.');
+        $second = $this->postJson(route('traveler.itineraries.store', $trip), ['idempotency_key' => (string) Str::uuid(),
+            'generation_head' => $first['id']] + $body)->assertStatus(202)->json();
+        $this->assertNotSame($first['id'], $second['id']);
+        app(ItineraryGenerationRuns::class)->queueExhausted($trip->id, $second['id']);
+        $this->getJson($second['status_url'])->assertOk()->assertJsonPath('finished', true)->assertJsonPath('url', null)
+            ->assertJsonPath('message', 'We could not finish your itinerary this time. Your trip is saved.');
+
+        $third = $this->postJson(route('traveler.itineraries.store', $trip), ['idempotency_key' => (string) Str::uuid(),
+            'generation_head' => $second['id']] + $body)->assertStatus(202)->json();
+        $this->work();
+        $this->work();
+        $this->work();
+        $version = GenerationRun::findOrFail($third['id'])->result_version_id;
+        $this->getJson($third['status_url'])->assertJsonPath('status', 'completed')->assertJsonPath('current', true)
+            ->assertJsonPath('url', route('traveler.itineraries.show', [$trip, $version]));
+
+        $trip->increment('input_revision');
+        $this->getJson($third['status_url'])->assertJsonPath('current', false);
+        $this->postJson(route('traveler.itineraries.store', $trip), ['idempotency_key' => (string) Str::uuid()] + $body)->assertStatus(409);
+    }
+
     private function trip(): Trip
     {
         $this->catalog = ItineraryFixture::catalog();

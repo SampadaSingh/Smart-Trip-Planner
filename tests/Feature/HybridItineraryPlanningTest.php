@@ -439,7 +439,6 @@ class HybridItineraryPlanningTest extends TestCase
 
         $this->travel(31)->seconds();
         $this->assertStringContainsString('longer than usual', $status()->json('notice'));
-        $this->get(route('traveler.itineraries.run', [$trip, $run]))->assertSee('longer than usual');
 
         app(ItineraryGenerationRuns::class)->claim($trip->id, $run->id);
         $this->travel(31)->seconds();

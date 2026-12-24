@@ -30,7 +30,10 @@ class ItineraryController extends Controller
         ]);
         $run = $runs->request($request->user(), $trip, $data['input_revision'], $data['idempotency_key'], $data['generation_head'] ?? null);
 
-        return redirect()->route('traveler.itineraries.run', [$trip, $run]);
+        // The trip page asks for JSON and shows progress itself; without JavaScript the run address still works.
+        return $request->expectsJson()
+            ? response()->json($this->status($trip, $run), 202)->header('Cache-Control', 'no-store')
+            : redirect()->route('traveler.itineraries.run', [$trip, $run]);
     }
 
     public function run(Request $request, Trip $trip, int $run)
@@ -43,8 +46,11 @@ class ItineraryController extends Controller
             $run = $runs->recover($run);
         }
         if ($request->expectsJson()) {
-            return response()->json(['status' => $run->status, 'stage' => $run->stageLabel(), 'notice' => $runs->notice($run),
-                'stalled' => $runs->stalled($run), 'finished' => ! $run->isPending()])->header('Cache-Control', 'no-store');
+            return response()->json($this->status($trip, $run))->header('Cache-Control', 'no-store');
+        }
+        if ($run->isPending()) {
+            // There is no waiting page: progress is shown over the trip itself.
+            return redirect()->to(route('traveler.trips.show', $trip).'#trip-itinerary');
         }
         $version = $run->result_version_id === null ? null : $this->versionQuery($trip)->where('id', $run->result_version_id)->first();
 
@@ -55,6 +61,9 @@ class ItineraryController extends Controller
     {
         Gate::authorize('update', $trip);
         $run = $runs->cancel($request->user(), $trip, $run);
+        if ($request->expectsJson()) {
+            return response()->json($this->status($trip, $run));
+        }
 
         return redirect()->route('traveler.itineraries.run', [$trip, $run]);
     }
@@ -251,11 +260,49 @@ class ItineraryController extends Controller
 
         return view('traveler.trips.itinerary', compact('trip', 'run', 'version', 'active', 'latest',
             'days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'describe', 'attractions', 'explore', 'presentation', 'visits') + [
-                'notice' => $run === null ? null : app(ItineraryGenerationRuns::class)->notice($run),
-                'stalled' => $run !== null && app(ItineraryGenerationRuns::class)->stalled($run),
                 'sync' => $sync,
                 'missing' => $version === null || $sync ? [] : $this->missingChoices($trip, $run, $presentation),
             ]);
+    }
+
+    /** What the progress window needs to know about one request, in words meant for the traveller. */
+    private function status(Trip $trip, GenerationRun $run): array
+    {
+        $runs = app(ItineraryGenerationRuns::class);
+
+        return [
+            'id' => $run->id, 'status' => $run->status, 'stage' => $run->stageLabel(), 'notice' => $runs->notice($run),
+            'step' => match ($run->stage) {
+                'selecting_activities' => 1, 'scheduling' => 2, 'validating', 'saving' => 3, default => 0
+            },
+            'stalled' => $runs->stalled($run), 'finished' => ! $run->isPending(),
+            'current' => $run->input_revision === $trip->input_revision,
+            'url' => $run->result_version_id === null ? null : route('traveler.itineraries.show', [$trip, $run->result_version_id]),
+            'message' => $this->failure($run),
+            'status_url' => route('traveler.itineraries.run', [$trip, $run]),
+            'cancel_url' => route('traveler.itineraries.cancel', [$trip, $run]),
+        ];
+    }
+
+    private function failure(GenerationRun $run): ?string
+    {
+        if ($run->status === GenerationRun::CANCELLED) {
+            return 'This request was cancelled.';
+        }
+        if ($run->status !== GenerationRun::FAILED) {
+            return null;
+        }
+        if ($run->isInfeasible()) {
+            $reasons = array_map(fn ($issue) => $this->describe($issue, $run->input_snapshot ?? []), array_slice($run->diagnostics['reasons'] ?? [], 0, 2));
+
+            return trim('We could not fit a plan into these trip settings. '.implode(' ', $reasons));
+        }
+
+        return match ($run->failure_reason) {
+            'revision_changed' => 'Your trip changed while we were planning.',
+            'provider_unavailable' => 'The road service did not respond. Your trip is saved.',
+            default => 'We could not finish your itinerary this time. Your trip is saved.',
+        };
     }
 
     /** @return array<string, string> Saved choices an up-to-date itinerary does not visit, with the reason. */

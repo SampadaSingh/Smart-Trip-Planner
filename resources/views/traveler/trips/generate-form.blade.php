@@ -1,4 +1,4 @@
-<form method="POST" action="{{ route('traveler.itineraries.store', $trip) }}">
+<form method="POST" action="{{ route('traveler.itineraries.store', $trip) }}" data-generate>
     @csrf
     <input type="hidden" name="input_revision" value="{{ $trip->input_revision }}">
     <input type="hidden" name="generation_head" value="{{ $head }}">

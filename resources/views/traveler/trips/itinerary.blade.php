@@ -5,7 +5,6 @@
 
 @section('content')
     @php
-        $pending = $run && $run->isPending();
         $stale = $run && $run->input_revision !== $trip->input_revision;
         $categories = ['entrance_fee' => 'Admission', 'local_transport' => 'Local transport', 'intercity_transport' => 'Intercity transport'];
     @endphp
@@ -77,26 +76,7 @@
             <ul class="mt-2 list-disc pl-5">@foreach($missing as $name => $reason)<li><strong>{{ $name }}</strong> — {{ $reason }}</li>@endforeach</ul>
         </div>
     @endif
-    @if($pending)
-        <section class="dashboard-section" data-itinerary-progress="{{ route('traveler.itineraries.run', [$trip, $run]) }}">
-            <h2 aria-live="polite" data-itinerary-label>{{ $run->status === 'queued' ? 'Generation queued' : 'Generating itinerary' }}</h2>
-            <p class="mt-2" data-itinerary-stage @if(! $run->stageLabel()) hidden @endif>{{ $run->stageLabel() }}</p>
-            <p class="mt-2" data-itinerary-note>{{ $notice ?? ($run->status === 'queued' ? 'Waiting for the planner to start.' : 'The planner is working on your trip.') }}</p>
-            <p class="field-hint mt-2">This page updates by itself and opens your itinerary when it is ready.</p>
-            <noscript><a class="text-link mt-3 inline-block" href="{{ route('traveler.itineraries.run', [$trip, $run]) }}">Refresh status</a></noscript>
-            @can('update', $trip)
-                @unless($stale)
-                    <div class="mt-4" data-itinerary-retry @if(! $stalled) hidden @endif>
-                        @include('traveler.trips.generate-form', ['head' => $latest, 'label' => 'Try again'])
-                    </div>
-                @endunless
-                <form class="mt-4" method="POST" action="{{ route('traveler.itineraries.cancel', [$trip, $run]) }}">
-                    @csrf
-                    <button class="text-link" type="submit">Cancel this request</button>
-                </form>
-            @endcan
-        </section>
-    @elseif($run && ! $version)
+    @if($run && ! $version)
         <section class="dashboard-section">
             <h2>{{ match (true) { $run->status === 'cancelled' => 'Generation cancelled', $run->isInfeasible() => 'No feasible itinerary found', default => 'Generation failed' } }}</h2>
             <ul class="mt-3 list-disc space-y-2 pl-5">
@@ -109,6 +89,11 @@
                     @if(! $stale && (int) $latest === $run->id)
                         @include('traveler.trips.generate-form', ['head' => $latest, 'label' => 'Try generation again'])
                     @endif
+    @if($run && ! $version)
+        @can('update', $trip)
+            @include('traveler.trips.generation-modal')
+        @endcan
+    @endif
                     <a class="text-link" href="{{ route('traveler.trips.edit', $trip) }}">Edit trip settings</a>
                 </div>
             @endcan

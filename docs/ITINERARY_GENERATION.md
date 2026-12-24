@@ -93,7 +93,7 @@ The job runs on the `itineraries` connection (database driver) and needs a worke
 | Stalled | 600 s | The page also offers "Try again" |
 | Queue deadline | 900 s | With no worker by now, the run fails visibly and can be tried again |
 
-Timeout, lease and `retry_after` must stay in this order (a test checks it). Recovery runs when the waiting page asks for the status and every minute through `itineraries:recover`. Only the worker that holds the attempt token can save a result, so a late or second worker changes nothing.
+Timeout, lease and `retry_after` must stay in this order (a test checks it). Recovery runs when the progress popup asks for the status and every minute through `itineraries:recover`. Only the worker that holds the attempt token can save a result, so a late or second worker changes nothing.
 
 ## Settings
 

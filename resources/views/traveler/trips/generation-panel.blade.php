@@ -50,13 +50,19 @@
                     default => 'Generate itinerary',
                 }])
             @endif
-            @if($editable && $run && $run->status !== 'completed')
+            @if($editable && $state === TripItineraries::GENERATING)
+                <button type="button" class="button button-primary" data-generation-show data-status-url="{{ route('traveler.itineraries.run', [$trip, $run]) }}">Show progress</button>
+                <noscript><p class="field-hint">Reload this page to see whether your itinerary is ready.</p></noscript>
+            @elseif($editable && $run && $run->status !== 'completed')
                 <a class="text-link" href="{{ route('traveler.itineraries.run', [$trip, $run->id]) }}">View latest generation · {{ ucfirst($run->status) }}</a>
             @endif
             @if($activeItinerary)
                 <a class="text-link" href="{{ route('traveler.itineraries.show', [$trip, $activeItinerary->id]) }}">Open active itinerary · Version {{ $activeItinerary->version_number }}@if($activeItinerary->outdated) · Outdated @endif</a>
             @endif
         </div>
+        @if($editable)
+            @include('traveler.trips.generation-modal')
+        @endif
         @if($versions->isNotEmpty())
             <details class="mt-4">
                 <summary class="cursor-pointer font-semibold">All saved versions ({{ $versions->count() }})</summary>
