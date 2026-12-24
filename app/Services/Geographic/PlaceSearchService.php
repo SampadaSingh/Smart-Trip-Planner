@@ -3,13 +3,25 @@
 namespace App\Services\Geographic;
 
 use App\Algorithms\Haversine;
+use App\Models\Destination;
 use App\Models\Place;
+use App\Models\PlaceCategory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 class PlaceSearchService
 {
     private const SUMMARY = ['id', 'osm_type', 'osm_id', 'name', 'name_en', 'names', 'place_category_id', 'subcategory', 'latitude', 'longitude', 'coordinate_source', 'city', 'country_code', 'last_synced_at'];
+
+    /** What a traveller would look for around a destination. */
+    private const AROUND = ['attractions', 'viewpoints', 'historic', 'museums', 'religious', 'parks', ...self::SERVICES];
+
+    private const SERVICES = ['restaurants', 'cafes', 'accommodation'];
+
+    private const AROUND_KM = 10;
+
+    /** Destination of the last filtered query, so descriptions can say how far a place is from it. */
+    private ?Destination $near = null;
 
     public function __construct(private ?PlaceNameNormalizer $normalizer = null)
     {
@@ -19,7 +31,7 @@ class PlaceSearchService
     public function query(array $filters, bool $prefix = false): Builder
     {
         $query = Place::query()
-            ->select(self::SUMMARY)
+            ->select([...self::SUMMARY, 'name_ne', 'address', 'phone', 'website', 'description', 'opening_hours', 'osm_tags'])
             ->with('category:id,slug,name');
 
         $placeColumns = array_flip($query->getConnection()->getSchemaBuilder()->getColumnListing('places'));
@@ -44,6 +56,9 @@ class PlaceSearchService
         $query->when($filters['category'] ?? null, fn (Builder $q, $slug) => $q->whereHas('category', fn ($category) => $category->where('slug', $slug)))
             ->when($filters['city'] ?? null, fn (Builder $q, $city) => $q->where('city', $city))
             ->when($filters['country'] ?? null, fn (Builder $q, $country) => $q->where('country_code', strtoupper($country)));
+        if ($id = $filters['destination_id'] ?? null) {
+            $this->around($query, (int) $id, empty($filters['category']) && ! $term);
+        }
         if (isset($filters['south'])) {
             $this->bounds($query, $filters['south'], $filters['west'], $filters['north'], $filters['east']);
         }
@@ -106,8 +121,16 @@ class PlaceSearchService
         $data['record_type'] = 'source_place';
         $data['selection_key'] = 'source_place:'.$place->id;
         $data['verification_status'] = 'unreviewed';
-        $data['url'] = route('geographic.sources.show', $place);
         $data['category'] = $place->category?->only(['slug', 'name']);
+        $summary = new SourcePlaceSummary;
+        $data['description'] = $summary->describe($place, $this->near);
+        $data['opening_hours'] = $summary->hours($place->opening_hours);
+        $data['local_name'] = $place->name_ne;
+        $data['address'] = $place->address;
+        $data['phone'] = $place->phone ?: ($place->osm_tags['contact:phone'] ?? null);
+        $data['website'] = preg_match('#^https?://#i', (string) $place->website) ? $place->website : null;
+        $data['features'] = $summary->features($place);
+        $data['selectable'] = isset(SourcePlacePromotionService::SELECTABLE[$place->category?->slug]);
         $data['source_url'] = 'https://www.openstreetmap.org/'.$place->osm_type.'/'.$place->osm_id;
         $data['distance_meters'] = isset($place->distance_meters) ? (float) $place->distance_meters : null;
         if ($detail) {
@@ -115,6 +138,31 @@ class PlaceSearchService
         }
 
         return $data;
+    }
+
+    /** Named places within a short distance of a destination, nearest first. */
+    private function around(Builder $query, int $destinationId, bool $browsing): void
+    {
+        $destination = $this->near = Destination::find($destinationId);
+        if ($destination?->latitude === null || $destination->longitude === null) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+        $lat = (float) $destination->latitude;
+        $lng = (float) $destination->longitude;
+        $scale = max(0.1, cos(deg2rad($lat)));
+        $dLat = self::AROUND_KM / 111;
+        $this->bounds($query, $lat - $dLat, $lng - $dLat / $scale, $lat + $dLat, $lng + $dLat / $scale);
+        $query->whereNotNull('name')->where('name', 'not like', 'OSM node %')->where('name', 'not like', 'OSM way %')
+            ->where('name', 'not like', 'OSM relation %');
+        // Sights come before places to eat and stay, which would otherwise fill the first page of a trekking village.
+        $services = PlaceCategory::whereIn('slug', self::SERVICES)->pluck('id')->map(fn ($id) => (int) $id)->implode(',') ?: '0';
+        $query->orderByRaw('CASE WHEN place_category_id IN ('.$services.') THEN 1 ELSE 0 END')
+            ->orderByRaw('(latitude - ?) * (latitude - ?) + (longitude - ?) * (longitude - ?) * ?', [$lat, $lat, $lng, $lng, $scale * $scale]);
+        if ($browsing) {
+            $query->whereHas('category', fn ($category) => $category->whereIn('slug', self::AROUND));
+        }
     }
 
     private function bounds(Builder $query, float $south, float $west, float $north, float $east): void

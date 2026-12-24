@@ -12,6 +12,7 @@ use App\Models\Attraction;
 use App\Models\AttractionCategory;
 use App\Models\Destination;
 use App\Models\GenerationRun;
+use App\Models\Place;
 use App\Models\PlaceCategory;
 use App\Models\Trip;
 use App\Services\Geographic\DistanceMatrixService;
@@ -24,6 +25,8 @@ use App\Services\Geographic\PlaceSearchService;
 use App\Services\Geographic\RouteOptimizationService;
 use App\Services\Geographic\RoutePreviewService;
 use App\Services\Geographic\RoutingService;
+use App\Services\Geographic\SourcePlacePromotionService;
+use App\Services\Geographic\SourcePlaceSummary;
 use App\Services\Planning\OpeningHoursService;
 use App\Services\Planning\PlanningReadinessService;
 use App\Services\TripDraftService;
@@ -33,6 +36,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class GeographicController extends Controller
@@ -58,9 +62,19 @@ class GeographicController extends Controller
             ? DB::table('generation_runs')->where('trip_id', $selectedTrip->id)->max('id') : null;
         $sourceCatalog = $request->input('catalog', 'attractions') === 'sources';
         $filters = $request->validated();
-        if ($selectedTrip && ! $sourceCatalog && ! $request->filled('destination_id')) {
+        if ($selectedTrip && ! $request->filled('destination_id')) {
             $filters['destination_id'] = $selectedTrip->destinations()->value('destinations.id') ?? $selectedTrip->destination_id;
             $request->merge(['destination_id' => $filters['destination_id']]);
+        }
+        // A destination without listed attractions still has places on the map to browse.
+        $fallbackFor = ! $sourceCatalog && ! empty($filters['destination_id']) && empty($filters['category_id'])
+            && ! $catalog->query(['destination_id' => $filters['destination_id']])
+                ->where(fn ($query) => $query->where('data_source', '!=', SourcePlacePromotionService::TRAVELLER_SOURCE)->orWhere('verification_status', 'verified'))
+                ->exists()
+                ? Destination::find($filters['destination_id']) : null;
+        if ($fallbackFor) {
+            $sourceCatalog = true;
+            $request->merge(['catalog' => 'sources']);
         }
         $places = ($sourceCatalog
             ? $sources->query($filters)->orderBy('name')->orderBy('id')->simplePaginate(config('geographic.page_size', 25))
@@ -72,6 +86,7 @@ class GeographicController extends Controller
             'editableItinerary' => $editableItinerary, 'itineraryDays' => $itineraryDays, 'generationHead' => $generationHead,
             'places' => $places,
             'sourceCatalog' => $sourceCatalog,
+            'fallbackFor' => $fallbackFor,
             'initialPlaces' => $places->getCollection()->map(fn ($place) => $sourceCatalog ? $sources->serialize($place) : $catalog->serialize($place))->values()->all(),
             'categories' => $sourceCatalog ? PlaceCategory::orderBy('name')->get() : AttractionCategory::where('is_active', true)->orderBy('name')->get(),
         ]);
@@ -170,6 +185,48 @@ class GeographicController extends Controller
         DB::table('saved_places')->insertOrIgnore(['user_id' => $request->user()->id, 'attraction_id' => $attraction->id, 'created_at' => now()]);
 
         return $request->expectsJson() ? response()->json(['saved' => true]) : back()->with('status', 'Place saved.');
+    }
+
+    /** A traveller picks a map place: it becomes an unreviewed attraction, so it can be saved or added to a trip. */
+    public function select(Place $place, Request $request, SourcePlacePromotionService $promoter, GeographicCatalogService $catalog, PlaceNameNormalizer $names): JsonResponse
+    {
+        $input = $request->validate(['destination_id' => ['nullable', 'integer'], 'save' => ['nullable', 'boolean']]);
+        $attraction = $place->attraction();
+        if (! $attraction) {
+            $category = SourcePlacePromotionService::SELECTABLE[$place->category?->slug] ?? null;
+            $name = trim((string) $place->displayName());
+            $destination = $this->destinationFor($place, $input['destination_id'] ?? null);
+            if (! $category || $place->is_stale || $place->merged_into_place_id || $names->isSyntheticFallbackName($place->name) || ! $destination) {
+                throw ValidationException::withMessages(['place' => 'This place cannot be added to a trip.']);
+            }
+            $attraction = $promoter->promote($place, ['destination_id' => $destination->id, 'name' => $name,
+                'category_id' => AttractionCategory::where('slug', $category)->value('id')], null, [
+                    'data_source' => SourcePlacePromotionService::TRAVELLER_SOURCE, 'readiness_status' => 'needs_review',
+                    'quality_score' => 30, 'local_name' => $place->name_ne,
+                    'description' => (new SourcePlaceSummary)->describe($place, $destination),
+                ]);
+            $catalog->invalidate();
+        }
+        if (! $request->user()->can('save', $attraction)) {
+            throw ValidationException::withMessages(['place' => 'This place is not available right now.']);
+        }
+        if ($request->boolean('save')) {
+            DB::table('saved_places')->insertOrIgnore(['user_id' => $request->user()->id, 'attraction_id' => $attraction->id, 'created_at' => now()]);
+        }
+
+        return response()->json(['data' => $catalog->serialize($attraction->load(['destination', 'category', 'media']))]);
+    }
+
+    /** The destination being explored if the place is near it, otherwise the closest one. */
+    private function destinationFor(Place $place, ?int $preferred): ?Destination
+    {
+        $lat = (float) $place->latitude;
+        $lng = (float) $place->longitude;
+        $near = fn () => Destination::where('is_active', true)
+            ->whereBetween('latitude', [$lat - 0.11, $lat + 0.11])->whereBetween('longitude', [$lng - 0.13, $lng + 0.13]);
+
+        return ($preferred ? $near()->whereKey($preferred)->first() : null)
+            ?? $near()->orderByRaw('(latitude - ?) * (latitude - ?) + (longitude - ?) * (longitude - ?)', [$lat, $lat, $lng, $lng])->first();
     }
 
     public function unsave(Attraction $attraction, Request $request)

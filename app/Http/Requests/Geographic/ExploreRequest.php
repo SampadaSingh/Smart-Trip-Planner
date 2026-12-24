@@ -12,7 +12,6 @@ class ExploreRequest extends LocalPlaceSearchRequest
         return array_merge(parent::rules(), [
             'trip_id' => ['nullable', 'integer', 'min:1'],
             'catalog' => ['nullable', 'in:sources,attractions'],
-            'destination_id' => ['nullable', 'integer', 'exists:destinations,id'],
             'category_id' => ['nullable', 'integer', 'exists:attraction_categories,id'],
             'max_duration_minutes' => ['nullable', 'integer', 'min:10', 'max:1440'],
             'indoor_outdoor' => ['nullable', Rule::in(['indoor', 'outdoor', 'mixed', 'both', 'unknown'])],

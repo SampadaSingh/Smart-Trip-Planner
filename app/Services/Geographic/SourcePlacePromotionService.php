@@ -10,9 +10,17 @@ use Illuminate\Support\Str;
 
 class SourcePlacePromotionService
 {
-    public function promote(Place $source, array $assignment, User $admin): Attraction
+    /** Map place category => attraction category. Places to eat and stay are not attractions. */
+    public const SELECTABLE = ['religious' => 'temple', 'viewpoints' => 'viewpoint', 'museums' => 'museum', 'historic' => 'heritage',
+        'attractions' => 'heritage', 'parks' => 'park', 'nature' => 'park'];
+
+    /** Marks attractions a traveller added from the map, which nobody has reviewed yet. */
+    public const TRAVELLER_SOURCE = 'traveller_selection';
+
+    /** $admin is null when a traveller picks the place, so no admin review is logged. */
+    public function promote(Place $source, array $assignment, ?User $admin, array $overrides = []): Attraction
     {
-        return DB::transaction(function () use ($source, $assignment, $admin) {
+        return DB::transaction(function () use ($source, $assignment, $admin, $overrides) {
             // Serialize repeated submissions for this source. The attraction's existing
             // composite unique OSM identity also protects against concurrent importers.
             $source = Place::whereKey($source->id)->lockForUpdate()->firstOrFail();
@@ -48,8 +56,8 @@ class SourcePlacePromotionService
                 ],
             ];
             // createOrFirst recovers a unique-identity race without updating its winner.
-            $attraction = Attraction::query()->createOrFirst(['osm_type' => $source->osm_type, 'osm_id' => $source->osm_id], $values);
-            if ($attraction->wasRecentlyCreated) {
+            $attraction = Attraction::query()->createOrFirst(['osm_type' => $source->osm_type, 'osm_id' => $source->osm_id], array_merge($values, $overrides));
+            if ($admin && $attraction->wasRecentlyCreated) {
                 DB::table('admin_activity_logs')->insert([
                     'admin_user_id' => $admin->id, 'action' => 'geographic.source.promoted',
                     'entity_type' => Attraction::class, 'entity_id' => $attraction->id,

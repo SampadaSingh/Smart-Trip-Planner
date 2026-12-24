@@ -1,6 +1,7 @@
 import { LatestRequest, queryUrl, textElement } from './location-search.js';
 import { placeKey, displayPlace, routePoint } from './place-record.js';
 import { setPickerValue } from '../destination-picker.js';
+import { summaryNodes, fullNodes } from './place-details.js';
 
 export function markerPlacesWithSelection(rows, selected, limit = 250) {
     const bounded = rows.slice(0, Math.max(1, limit));
@@ -74,6 +75,10 @@ export function initializeDiscovery(root, manager) {
         if (selected) select(selected, false);
         routeStatus.textContent = `Day ${index + 1} · ${activeDate}. Add places or show this day's connected route.`;
     }
+    let expanded = false;
+    let visitDate = null;
+    const chosenFromMap = new Map();
+    const savedIds = new Set();
     let boundsTimer;
     let suggestionTimer;
     let destroyed = false;
@@ -130,51 +135,76 @@ export function initializeDiscovery(root, manager) {
         if (!selected) return;
         selected = null;
         details.hidden = true;
-        details.classList?.remove?.('has-selection');
+        details.classList?.remove?.('has-selection', 'is-expanded');
         manager.markers.select(null, false);
-        manager.map.closePopup?.();
         for (const card of list.querySelectorAll('[data-place-card]')) card.classList.remove('is-selected');
     }
 
+    // The one place where a selection changes: list cards, markers, search and nearby results all come here.
     function select(place, reveal = true, focus = false) {
         place = displayPlace(place);
+        if (!selected || placeKey(selected) !== placeKey(place)) { expanded = false; visitDate = null; }
         selected = place;
         if (root.hasAttribute?.('data-planner-workspace') && focus) { root.dispatchEvent(new CustomEvent('planner:show-map')); manager.reveal?.(); }
-        manager.markers.select(placeKey(place), reveal);
         for (const card of list.querySelectorAll('[data-place-card]')) card.classList.toggle('is-selected', card.dataset.placeCard === placeKey(place));
+        renderDetails();
+        manager.markers.select(placeKey(place), reveal, details);
+        if (focus) details.focus?.();
+        for (const card of list.querySelectorAll('[data-place-card]')) if (card.dataset.placeCard === placeKey(place)) card.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+    }
+
+    // What the button says once the place is already where the traveller wants it.
+    function chosenLabel(place) {
+        const id = place.record_type === 'source_place' ? chosenFromMap.get(place.id) : place.id;
+        if (trip) return tripChoices.some((stop) => stop.id === id && stop.is_selected) ? 'Added to trip' : '';
+        return savedIds.has(id) ? 'Saved' : '';
+    }
+
+    async function post(url, body) {
+        const response = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: {
+            'Accept': 'application/json', 'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+        }, body: JSON.stringify(body) });
+        const result = await response.json();
+        if (!response.ok) throw new Error(Object.values(result.errors || {}).flat()[0] || result.message || 'The place was not saved. Try again.');
+        return result;
+    }
+
+    async function choosePlace(place, date) {
+        const config = manager.config.selection;
+        let chosen = place;
+        if (config && place.record_type === 'source_place') {
+            // A map place becomes an attraction first; only attractions can be saved or scheduled.
+            const result = await post(config.mapPlaceUrl.replace('__ID__', place.id), { destination_id: Number(filters().destination_id) || null, save: !trip });
+            chosen = displayPlace(result.data);
+            chosenFromMap.set(place.id, chosen.id);
+        } else if (config && !trip) {
+            await post(config.saveUrl.replace('__ID__', place.id), {});
+        }
+        if (trip) return (chosenLabel(chosen) || await addRoutePoint(chosen, date)) ? 'Added to trip' : '';
+        if (config) savedIds.add(chosen.id);
+        const previewed = manager.config.routeUrl ? await addRoutePoint(chosen, date) : false;
+        return config ? 'Saved' : previewed ? 'Stop added' : '';
+    }
+
+    function renderDetails() {
+        const place = selected;
         details.replaceChildren(textElement('p', place.category || 'Place', 'eyebrow'), textElement('h2', place.name));
         details.hidden = false;
         details.classList?.add?.('has-selection');
-        details.append(textElement('p', [place.destination, place.address].filter(Boolean).join(' · ')));
+        details.classList?.toggle?.('is-expanded', expanded);
         if (place.image_url) {
             const image = document.createElement('img'); image.src = place.image_url; image.alt = place.name; image.loading = 'lazy'; image.className = 'planner-detail-photo'; details.append(image);
         }
-        if (place.description) {
-            if (place.description.length > 260) {
-                const preview = place.description.slice(0, 260).replace(/\s+\S*$/, '') || place.description.slice(0, 260);
-                details.append(textElement('p', `${preview}…`, 'planner-detail-description'));
-                const full = document.createElement('details'); full.className = 'planner-detail-more';
-                const toggle = textElement('summary', 'Read full description');
-                full.append(toggle, textElement('p', place.description));
-                details.append(full);
-            } else {
-                details.append(textElement('p', place.description, 'planner-detail-description'));
-            }
-        } else if (place.fact_summary) {
-            details.append(textElement('p', place.fact_summary, 'planner-detail-description'));
-        }
-        if (place.opening_hours) details.append(textElement('p', `Opening hours: ${place.opening_hours}${place.hours_status === 'reviewed' ? '' : ' (check before you go)'}`));
-        if (place.estimated_visit_minutes) details.append(textElement('p', `${place.estimated_visit_minutes} min visit${place.duration_is_estimated ? ' (estimated)' : ''}`));
-        if (place.entrance_fee !== null && place.entrance_fee !== undefined) {
-            details.append(textElement('p', `Entry fee: ${place.entrance_fee} ${place.fee_currency || 'NPR'}`));
-        }
-        if (place.image_attribution) details.append(textElement('p', `Photo: ${place.image_attribution}`, 'field-hint'));
-        if (place.record_type === 'source_place') details.append(textElement('p', 'This place cannot be saved to a trip yet.', 'field-hint'));
-        if (place.distance_meters !== null && place.distance_meters !== undefined) details.append(textElement('p', `${(place.distance_meters / 1000).toFixed(2)} km straight-line distance`, 'field-hint'));
-        if (place.coordinate_source !== 'administrator') details.append(textElement('p', 'The map pin may not mark the exact entrance.', 'field-hint'));
-        if (place.url) { const link = textElement('a', 'Full details', 'text-link'); link.href = place.url; details.append(link); }
-        if (manager.config.routeUrl && place.latitude !== null && place.longitude !== null && (!trip || place.record_type === 'attraction')) {
-            let addDate = activeDate;
+        details.append(...(expanded ? fullNodes(place, [...places.values()]) : summaryNodes(place)));
+        // Signed-in travellers keep the place (trip stop or saved place); visitors only add it to the route preview.
+        const choosable = place.latitude !== null && place.longitude !== null && (place.record_type !== 'source_place'
+            ? !!(manager.config.routeUrl || manager.config.selection)
+            : manager.config.selection ? !!place.selectable : !trip && !!manager.config.routeUrl);
+        const actions = textElement('div', '', 'planner-detail-actions');
+        const notice = textElement('p', '', 'field-hint'); notice.setAttribute('role', 'status');
+        if (choosable) {
+            let addDate = visitDate || activeDate;
             if (dates.length) {
                 const label = textElement('label', 'Visit on', 'field-hint');
                 const picker = document.createElement('select');
@@ -183,19 +213,33 @@ export function initializeDiscovery(root, manager) {
                     const option = textElement('option', `Day ${index + 1} · ${date}`);
                     option.value = date; picker.append(option);
                 });
-                picker.value = activeDate;
-                on(picker, 'change', () => { addDate = picker.value; });
+                picker.value = addDate;
+                on(picker, 'change', () => { addDate = visitDate = picker.value; });
                 label.append(picker); details.append(label);
             }
-            const alreadyAdded = trip && tripChoices.some((stop) => stop.id === place.id && stop.is_selected);
-            const add = textElement('button', alreadyAdded ? 'Added to trip' : trip ? 'Add stop to trip' : 'Add stop', 'button button-outline button-small'); add.type = 'button'; add.disabled = !!alreadyAdded;
-            on(add, 'click', async () => { if (await addRoutePoint(place, addDate)) { add.textContent = trip ? 'Added to trip' : 'Stop added'; add.disabled = true; } }); details.append(add);
+            const done = chosenLabel(place);
+            const choose = textElement('button', done || 'Select place', 'button button-primary button-small'); choose.type = 'button'; choose.disabled = !!done;
+            on(choose, 'click', async () => {
+                choose.disabled = true; notice.textContent = '';
+                try {
+                    const label = await choosePlace(place, addDate);
+                    if (label) choose.textContent = label; else { choose.disabled = false; notice.textContent = routeStatus.textContent; }
+                } catch (exception) { choose.disabled = false; error(notice, exception); }
+            });
+            actions.append(choose);
         }
+        const more = textElement('button', expanded ? 'Back to summary' : 'Full details', 'text-link planner-detail-toggle'); more.type = 'button';
+        more.setAttribute('aria-expanded', String(expanded));
+        on(more, 'click', () => {
+            expanded = !expanded;
+            renderDetails();
+            details.scrollTop = 0;
+        });
+        actions.append(more);
+        details.append(actions, notice);
         const close = textElement('button', '×', 'planner-detail-close'); close.type = 'button'; close.setAttribute('aria-label', 'Close place details');
         on(close, 'click', clearSelection);
         details.append(close);
-        if (focus) details.focus?.();
-        for (const card of list.querySelectorAll('[data-place-card]')) if (card.dataset.placeCard === placeKey(place)) card.scrollIntoView({ block: 'nearest', behavior: 'auto' });
     }
 
     function renderPlaces(data, message, meta = null) {
@@ -263,6 +307,9 @@ export function initializeDiscovery(root, manager) {
             if (!result) return;
             renderPlaces(result.data, result.meta.total === undefined ? `${result.data.length} places on this page${result.meta.has_more ? '; more available' : ''}.` : `${result.meta.total} places.`, result.meta);
             fitPlaces(); suggestions.hidden = true;
+            const chosen = filters();
+            // The server swaps an empty attraction list for places near the destination.
+            if (!result.data.length && chosen.catalog === 'attractions' && chosen.destination_id && !chosen.q && !chosen.category_id) { search.submit(); return; }
             const stateUrl = queryUrl(search.action, { ...filters(), page }); history.replaceState({}, '', stateUrl);
             if (!result.data.length && result.destinations?.length) {
                 status.textContent = `Found ${result.destinations.length} destination matches. Select one from the suggestions or destination filter.`;
@@ -292,7 +339,14 @@ export function initializeDiscovery(root, manager) {
             on(button, 'click', () => { const picker = search.querySelector('[data-destination-picker]'); if (picker) setPickerValue(picker, destination.id, destination.name); else if (search.elements.destination_id) search.elements.destination_id.value = destination.id; search.elements.q.value = ''; searchPlaces(); }); item.append(button); suggestions.append(item);
         }
         for (const place of (result.data || []).slice(0, 5).map(displayPlace)) {
-            const item = textElement('li', ''); const link = textElement('a', place.name, 'quiet-button'); link.href = place.url; item.append(link); suggestions.append(item);
+            const item = textElement('li', ''); const button = textElement('button', place.name, 'quiet-button'); button.type = 'button';
+            on(button, 'click', () => {
+                places.set(placeKey(place), place);
+                manager.setPlaces(markerPlacesWithSelection([...places.values()], place, manager.config.markerLimit || 250));
+                suggestions.hidden = true;
+                select(place, true, true);
+            });
+            item.append(button); suggestions.append(item);
         }
         suggestions.hidden = !suggestions.children.length;
     }

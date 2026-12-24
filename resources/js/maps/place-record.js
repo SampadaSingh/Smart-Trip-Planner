@@ -8,7 +8,7 @@ export function displayPlace(place) {
         name: place.label || place.name,
         category: typeof place.category === 'object' ? place.category?.name : place.category,
         category_slug: place.category_slug || place.category?.slug,
-        destination: place.destination || place.city || place.country_code,
+        destination: place.destination || place.city || '',
     };
 }
 

@@ -12,6 +12,8 @@ class ElementDouble {
     focus() {}
 }
 
+const buttons = (detail) => detail.children.flatMap((child) => [child, ...(child.children || [])]);
+
 function workspace(run, dates = []) {
     const originals = Object.fromEntries(['fetch', 'document', 'FormData'].map((key) => [key, globalThis[key]]));
     const selectors = new Map();
@@ -83,12 +85,17 @@ test('dated day tabs isolate stops and clearing one day preserves the other day'
 test('long place descriptions offer a short preview and an expandable full description', () => workspace(async ({ root, selectors }) => {
     const description = 'A reviewed description of the place and its setting. '.repeat(8);
     root.listeners.get('map:select')({ detail: { place: { id: 12, record_type: 'attraction', name: 'Place', latitude: 27.7, longitude: 85.3, description } } });
-    const children = selectors.get('[data-selected-detail]').children;
-    const preview = children.find((child) => child.className === 'planner-detail-description');
-    const more = children.find((child) => child.className === 'planner-detail-more');
+    const detail = selectors.get('[data-selected-detail]');
+    const preview = detail.children.find((child) => child.className === 'planner-detail-description');
     assert.ok(preview.textContent.length < description.length);
-    assert.equal(more.children[0].textContent, 'Read full description');
-    assert.equal(more.children[1].textContent, description);
+    const toggle = () => buttons(detail).find((child) => child.className === 'text-link planner-detail-toggle');
+    assert.equal(toggle().textContent, 'Full details');
+    toggle().listeners.get('click')();
+    const about = detail.children.find((child) => child.className === 'planner-detail-section');
+    assert.equal(about.children[1].textContent, description);
+    assert.equal(toggle().textContent, 'Back to summary');
+    toggle().listeners.get('click')();
+    assert.equal(detail.children.some((child) => child.className === 'planner-detail-section'), false);
 }));
 
 test('moving a persisted stop submits the expected revision and keeps boundary arrows disabled after saving', () => workspace(async ({ selectors, requests }) => {
@@ -116,18 +123,18 @@ test('a stale save preserves the visible stops and blocks further writes until r
 test('removing a saved attraction makes its open Explore card available to add again', () => workspace(async ({ root, selectors, selected, respond, requests }) => {
     const detail = selectors.get('[data-selected-detail]');
     root.listeners.get('map:select')({ detail: { place: selected[0] } });
-    assert.equal(detail.children.find((child) => child.textContent === 'Added to trip').disabled, true);
+    assert.equal(buttons(detail).find((child) => child.textContent === 'Added to trip').disabled, true);
     respond(() => ({ ok: true, json: async () => ({ input_revision: 5, stops: [selected[1]] }) }));
 
     await selectors.get('[data-route-stops]').children[0].children.find((child) => child.textContent === 'Remove').listeners.get('click')();
 
-    const add = detail.children.find((child) => child.textContent === 'Add stop to trip');
+    const add = buttons(detail).find((child) => child.textContent === 'Select place');
     assert.equal(add.disabled, false);
-    assert.equal(detail.children.some((child) => child.textContent === 'Added to trip'), false);
+    assert.equal(buttons(detail).some((child) => child.textContent === 'Added to trip'), false);
     respond(() => ({ ok: true, json: async () => ({ input_revision: 6, stops: selected }) }));
     await add.listeners.get('click')();
     assert.deepEqual(requests.at(-1).payload.stops.map((stop) => stop.attraction_id), [2, 1]);
-    assert.equal(detail.children.find((child) => child.textContent === 'Added to trip').disabled, true);
+    assert.equal(buttons(detail).find((child) => child.textContent === 'Added to trip').disabled, true);
 }));
 
 test('road previews follow only numbered selected stops even for a return trip', () => workspace(async ({ selectors, requests, respond }) => {
@@ -142,9 +149,9 @@ test('road previews follow only numbered selected stops even for a return trip',
 test('source places cannot enter trip storage and duplicate attraction clicks do not submit writes', () => workspace(async ({ root, selectors, requests, selected }) => {
     const detail = selectors.get('[data-selected-detail]');
     root.listeners.get('map:select')({ detail: { place: { id: 999, record_type: 'source_place', name: 'Source', latitude: 27, longitude: 85 } } });
-    assert.equal(detail.children.some((child) => child.textContent === 'Add stop to trip'), false);
+    assert.equal(buttons(detail).some((child) => child.textContent === 'Select place'), false);
     root.listeners.get('map:select')({ detail: { place: selected[0] } });
-    assert.equal(detail.children.find((child) => child.textContent === 'Added to trip').disabled, true);
+    assert.equal(buttons(detail).find((child) => child.textContent === 'Added to trip').disabled, true);
     assert.equal(requests.length, 0);
 }));
 
@@ -158,7 +165,7 @@ test('search selection can add, reorder, route, and remove a saved stop', () => 
         return { ok: true, json: async () => ({ input_revision: ++revision, stops }) };
     });
     root.listeners.get('map:select')({ detail: { place: added } });
-    await selectors.get('[data-selected-detail]').children.find((child) => child.textContent === 'Add stop to trip').listeners.get('click')();
+    await buttons(selectors.get('[data-selected-detail]')).find((child) => child.textContent === 'Select place').listeners.get('click')();
     assert.equal(selectors.get('[data-route-stops]').children.length, 3);
     assert.deepEqual(requests[0].payload.stops.map((stop) => stop.attraction_id), [1, 2, 3]);
     await selectors.get('[data-route-stops]').children[2].children.find((child) => child.textContent === 'Move up').listeners.get('click')();

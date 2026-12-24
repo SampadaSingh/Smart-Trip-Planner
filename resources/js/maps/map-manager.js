@@ -46,7 +46,7 @@ function createMap(element) {
     let alive = true;
     const markerLayer = config.itinerary || config.trek ? { replace() {}, destroy() {}, bounds: () => L.latLngBounds([]) } : createMarkerLayer(L, map, (place, focus) => {
         element.dispatchEvent(new CustomEvent('map:select', { detail: { place, focus }, bubbles: true }));
-    });
+    }, { popups: !element.closest('[data-discovery]') });
     const route = createRouteRenderer(L, map);
     const canvas = element.querySelector('[data-map-canvas]');
     let drawn = canvas.clientWidth > 0;

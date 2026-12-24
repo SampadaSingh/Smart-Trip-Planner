@@ -11,13 +11,13 @@
         @endif
     </div>
     @else
-    <p class="field-hint mt-2">We plan the whole journey: getting there, changes on the way, meals, places to visit and the way back, using your interests, budget, transport, pace and daily hours. Attraction choices are optional refinements. The estimate covers reviewed admissions and dated transport price estimates. A proposal becomes your active itinerary when you activate it.</p>
     @if($setupIssues)
         <div class="notice notice-error mt-4"><p>Finish these trip settings before generating:</p><ul class="mt-2 list-disc pl-5">@foreach($setupIssues as $issue)<li>{{ $issue }}</li>@endforeach</ul><a class="text-link mt-2 inline-block" href="{{ route('traveler.trips.edit', $trip) }}">Edit trip settings</a></div>
     @else
-        <p class="field-hint mt-2">Trip setup is complete. Generation will still check reviewed attractions, road routes, fares and opening hours.</p>
         @if($thinDestinations)
-            <p class="field-hint mt-2">We have no reviewed places for {{ implode(', ', $thinDestinations) }} yet. You still get a full plan with the journey, meals, time to explore and suggestions from the map.</p>
+            <p class="field-hint mt-2">We have no reviewed places for {{ implode(', ', $thinDestinations) }} yet.</p>
+        @else
+            <p class="field-hint mt-2">Trip setup is complete.</p>
         @endif
     @endif
     <div class="mt-4 flex flex-wrap items-center gap-4">

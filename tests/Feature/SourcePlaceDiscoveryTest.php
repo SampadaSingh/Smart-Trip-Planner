@@ -42,9 +42,8 @@ class SourcePlaceDiscoveryTest extends TestCase
         $source = $this->source();
         $this->get(route('geographic.explore', ['catalog' => 'sources', 'category' => 'museums', 'q' => 'Mountain']))
             ->assertOk()->assertSee('Mountain Museum')->assertDontSee('Unreviewed')->assertSee('source_place:'.$source->id)
-            ->assertSee(route('geographic.sources.show', $source), false)->assertDontSee('name="destination_id"', false);
-        $this->get(route('geographic.sources.show', $source))->assertOk()->assertSee($source->name)->assertSee('cannot be saved to a trip yet')
-            ->assertDontSee('/app/saved-places/', false)->assertSee('Names in other languages');
+            ->assertDontSee('/source-places/', false)->assertSee('name="destination_id"', false);
+        $this->get('/source-places/'.$source->id)->assertNotFound();
         $this->get(route('geographic.explore'))->assertOk()->assertViewHas('sourceCatalog', false)->assertDontSee('Mountain Museum');
         Http::assertNothingSent();
     }
@@ -84,7 +83,6 @@ class SourcePlaceDiscoveryTest extends TestCase
         $this->getJson(route('api.osm.places.nearby', $filters))->assertOk()->assertJsonPath('meta.has_more', true)->assertJsonPath('data.0.id', $source->id);
         $this->getJson(route('api.osm.places.nearby', $filters + ['page' => 2]))->assertOk()->assertJsonPath('meta.has_more', false)->assertJsonPath('data.0.id', $other->id);
         $source->update(['name_en' => '<script>evil()</script>', 'names' => ['en' => '<script>evil()</script>'], 'description' => '<script>evil()</script>', 'website' => 'javascript:evil()']);
-        $this->get(route('geographic.sources.show', $source))->assertOk()->assertSee('<script>evil()</script>')->assertDontSee('<script>evil()</script>', false)->assertDontSee('href="javascript:', false);
         $this->actingAs($this->admin())->get(route('admin.geographic.sources.show', $source))->assertOk()->assertDontSee('<script>evil()</script>', false);
     }
 
@@ -174,7 +172,6 @@ class SourcePlaceDiscoveryTest extends TestCase
         $attraction = $source->attraction();
         $this->assertNotSame($source->id, $attraction->id);
         $this->getJson(route('api.places.show', $attraction))->assertOk()->assertJsonPath('data.selection_key', 'attraction:'.$attraction->id);
-        $this->get(route('geographic.sources.show', $source))->assertOk()->assertSee(route('geographic.places.show', $attraction), false)->assertDontSee('action="'.route('traveler.saved-places.store', $source->id).'"', false);
         $traveler = User::factory()->create();
         $this->actingAs($traveler)->postJson(route('traveler.saved-places.store', $attraction))->assertOk();
         $this->assertDatabaseHas('saved_places', ['user_id' => $traveler->id, 'attraction_id' => $attraction->id]);

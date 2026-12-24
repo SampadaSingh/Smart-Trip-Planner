@@ -19,6 +19,7 @@ class LocalPlaceSearchRequest extends FormRequest
 
         return [
             'q' => ['nullable', 'string', 'max:150'],
+            'destination_id' => ['nullable', 'integer', 'exists:destinations,id'],
             'category' => ['nullable', 'string', 'max:80', 'exists:place_categories,slug'],
             'city' => ['nullable', 'string', 'max:180'],
             'country' => ['nullable', 'string', 'regex:/^[A-Za-z]{2}$/D'],

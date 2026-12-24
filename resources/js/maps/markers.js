@@ -3,7 +3,23 @@ import { placeKey, displayPlace } from './place-record.js';
 
 const categoryIcons = { attractions: '★', historic: '⌂', museums: '▣', religious: '✦', parks: '♧', viewpoints: '△', nature: '♧', restaurants: '♨', cafes: '☕', hotels: 'H', guesthouses: 'H', resorts: 'H', hospitals: '+', pharmacies: '+', bus_stations: 'B', airports: '✈', shopping: 'S', entertainment: '♪', toilets: 'WC', atms: '$' };
 
-export function createMarkerLayer(L, map, onSelect) {
+// Keeps the chosen marker in the part of the map that the detail panel does not cover.
+function keepClear(map, latlng, panel, center) {
+    const size = map.getSize();
+    const sheet = size.x < 600;
+    const right = panel.offsetLeft + panel.offsetWidth;
+    const offset = sheet ? [0, -panel.offsetHeight / 2] : [right / 2, 0];
+    if (!center) {
+        const point = map.latLngToContainerPoint(latlng);
+        const covered = sheet ? point.y > size.y - panel.offsetHeight - 30 : point.x < right + 20 && point.y > panel.offsetTop - 20 && point.y < panel.offsetTop + panel.offsetHeight + 40;
+        if (!covered) return;
+    }
+    const zoom = center ? Math.max(map.getZoom(), 15) : map.getZoom();
+    map.setView(map.unproject(map.project(latlng, zoom).subtract(offset), zoom), zoom, { animate: false });
+}
+
+// With popups off, the page shows the chosen place in its own panel and the marker is only highlighted.
+export function createMarkerLayer(L, map, onSelect, { popups = true } = {}) {
     const cluster = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 48, chunkedLoading: true });
     const routeLayer = L.featureGroup().addTo(map);
     map.addLayer(cluster);
@@ -19,12 +35,17 @@ export function createMarkerLayer(L, map, onSelect) {
                 const symbol = categoryIcons[place.category_slug] || '●';
                 const icon = L.divIcon({ className: 'place-marker-shell', html: `<span class="place-marker">${symbol}</span>`, iconSize: [34, 38], iconAnchor: [17, 37] });
                 const marker = L.marker([Number(place.latitude), Number(place.longitude)], { icon, title: place.name, alt: place.name, keyboard: true });
-                const popup = textElement('div', '');
-                popup.append(textElement('strong', place.name), textElement('p', place.category || 'Place'));
-                const button = textElement('button', 'Select place', 'text-link'); button.type = 'button';
-                button.addEventListener('click', () => onSelect(place, true)); popup.append(button);
-                marker.bindTooltip(textElement('span', place.name)); marker.bindPopup(popup);
+                marker.bindTooltip(textElement('span', place.name));
+                if (popups) {
+                    const popup = textElement('div', '');
+                    popup.append(textElement('strong', place.name), textElement('p', place.description ? place.description.slice(0, 120) : place.category || 'Place'));
+                    const button = textElement('button', 'Select place', 'text-link'); button.type = 'button';
+                    button.addEventListener('click', () => onSelect(place, true)); popup.append(button);
+                    marker.bindPopup(popup);
+                }
                 marker.on('click', () => onSelect(place, false));
+                // Clustering removes and re-adds marker elements, which would drop the highlight.
+                marker.on('add', () => marker.getElement()?.classList.toggle('is-selected', placeKey(place) === selected));
                 cluster.addLayer(marker); markers.set(placeKey(place), marker);
             }
             if (selected) this.select(selected, false);
@@ -42,12 +63,20 @@ export function createMarkerLayer(L, map, onSelect) {
                 routeLayer.addLayer(marker); routeMarkers.set(point.id ?? `route:${number}`, marker);
             });
         },
-        select(id, reveal = true) {
+        select(id, reveal = true, panel = null) {
             selected = String(id);
             for (const [key, marker] of markers) marker.getElement()?.classList.toggle('is-selected', key === selected);
             const marker = markers.get(selected);
-            if (marker && reveal) cluster.zoomToShowLayer(marker, () => { marker.getElement()?.classList.add('is-selected'); marker.openPopup(); });
-            return Boolean(marker);
+            if (!marker) return false;
+            const show = () => {
+                marker.getElement()?.classList.add('is-selected');
+                marker.closeTooltip();
+                if (popups) marker.openPopup();
+                else if (panel) keepClear(map, marker.getLatLng(), panel, reveal);
+            };
+            if (reveal) cluster.zoomToShowLayer(marker, show);
+            else if (!popups) show();
+            return true;
         },
         bounds() {
             const bounds = cluster.getBounds();

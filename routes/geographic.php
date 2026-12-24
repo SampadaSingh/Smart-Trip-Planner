@@ -21,7 +21,6 @@ Route::prefix('api/osm/places')->name('api.osm.places.')->middleware('throttle:6
 
 Route::get('/api/destinations/lookup', DestinationLookupController::class)->name('api.destinations.lookup')->middleware('throttle:120,1');
 Route::get('/explore', [GeographicController::class, 'explore'])->name('geographic.explore')->middleware('throttle:60,1');
-Route::get('/source-places/{place}', [OsmPlaceController::class, 'page'])->whereNumber('place')->name('geographic.sources.show')->middleware('throttle:60,1');
 Route::get('/places/{attraction}', [GeographicController::class, 'show'])->name('geographic.places.show')->middleware('throttle:60,1');
 
 Route::prefix('api/places')->name('api.places.')->middleware('throttle:60,1')->group(function () {
@@ -41,6 +40,7 @@ Route::middleware(['auth', 'auth.session', 'role:traveler,admin', 'throttle:10,1
 });
 
 Route::middleware(['auth', 'auth.session', 'role:traveler'])->group(function () {
+    Route::post('/app/map-places/{place}', [GeographicController::class, 'select'])->whereNumber('place')->name('traveler.map-places.select')->middleware('throttle:30,1');
     Route::get('/app/saved-places', [GeographicController::class, 'saved'])->name('traveler.saved-places.index');
     Route::post('/app/saved-places/{attraction}', [GeographicController::class, 'save'])->name('traveler.saved-places.store')->middleware('throttle:30,1');
     Route::delete('/app/saved-places/{attraction}', [GeographicController::class, 'unsave'])->name('traveler.saved-places.destroy')->middleware('throttle:30,1');

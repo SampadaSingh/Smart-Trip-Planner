@@ -1,6 +1,30 @@
 # Development progress and next steps
 
-Last updated: **2026-12-23 (Asia/Kathmandu)**.
+Last updated: **2026-12-24 (Asia/Kathmandu)**.
+
+## 2026-12-24: Select place from the map panel
+
+- "Select place" beside "Full details" adds the place to the selected trip, or to Saved places without a trip.
+- A selected map place becomes an attraction marked `needs_review` with `data_source = traveller_selection`; admins review it under Places. Food and lodging cannot be selected.
+
+## 2026-12-24: One place panel on Explore
+
+- The marker popup and the place panel opened together. Explore now uses only the panel; "Full details" expands it in place and it becomes a bottom sheet on phones.
+- Removed the separate map-place page (`/source-places/{id}`, `geographic/source.blade.php`).
+
+## 2026-12-24: Descriptions for map places
+
+- Map places show a short description built from the imported record (type, distance and direction from the destination, elevation, fee and cuisine where tagged) and opening hours where the record has them. Nothing is written to the database.
+- Removed "cannot be saved" and "pin may not mark the entrance" lines from the place panel.
+
+## 2026-12-24: Nearby places in Explore
+
+- A destination with no listed attractions now shows named map places within about 10 km, nearest first. "More places on the map" also has the Destination filter. These places are browse-only.
+
+## 2026-12-24: Less text on the trip page
+
+- Removed the long explanations under Itinerary, Places to visit and the map; each keeps at most one short line.
+- Trip settings are shown as labelled boxes, interests as chips (without weights), and per-day hours in one "Day by day" box.
 
 ## 2026-12-23: Complete itineraries and a reliable queue
 

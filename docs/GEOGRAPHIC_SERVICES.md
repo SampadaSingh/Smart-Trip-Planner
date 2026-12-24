@@ -135,7 +135,7 @@ All routes are in `routes/geographic.php`, included by `web.php`; JSON routes st
 | Endpoint | Permission and behavior |
 |---|---|
 | `GET /explore`, `/places/{attraction}` | Public source discovery by default, separate attraction-catalog selector/detail; active admin can inspect inactive attraction detail |
-| `GET /source-places/{place}`, `/api/osm/places*` | Public imported/unreviewed source details and bounded local search/bounds/nearby; typed source identities never become attraction save IDs |
+| `GET /api/osm/places*` | Public imported/unreviewed source details (shown in the Explore panel) and bounded local search/bounds/nearby; typed source identities never become attraction save IDs |
 | `GET /api/places/search`, `/bounds`, `/nearby`, `/{attraction}` | Public local active catalog, validated bounded filters; 60/min throttle |
 | `GET /api/geocode`, `/api/geocode/reverse` | Active traveler/admin, explicit submitted lookup; 10/min account route group plus shared provider budget |
 | `POST /api/routes/calculate`, `/api/routes/matrix` | Active traveler/admin, CSRF, configured profiles and waypoint/cell limits; 10/min group throttle |
