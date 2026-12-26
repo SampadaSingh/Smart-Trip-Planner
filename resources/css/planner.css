@@ -137,6 +137,17 @@
 .planner-shell .leaflet-control-zoom a { color: #4c6e58; }
 @media (min-width: 1600px) { .planner-shell { grid-template-columns: 440px minmax(0, 1fr); } }
 @media (min-width: 761px) and (max-width: 1023px) { .planner-shell { grid-template-columns: 320px minmax(0, 1fr); } }
+@media (min-width: 1024px) {
+    .planner-body.workspace-page:has(.workspace-navigation) .planner-shell {
+        width: calc(100% - 248px);
+        margin-left: 248px;
+    }
+}
+@media (min-width: 1024px) and (max-width: 1199px) {
+    .planner-body.workspace-page:has(.workspace-navigation) .planner-shell {
+        grid-template-columns: minmax(300px, .8fr) minmax(0, 1.2fr);
+    }
+}
 @media (min-width: 761px) {
     /* The full map keeps the panel buttons above it, so there is always a way back. */
     .planner-shell[data-view="map"] .planner-discovery { display: none; }
