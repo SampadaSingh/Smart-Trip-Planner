@@ -88,11 +88,13 @@ class PackageRecommendationTest extends TestCase
         $this->assertSame($packages['Jungle Safari']->id, $first['id']);
         $this->assertStringStartsWith('You saved this package', $first['reason']);
         $this->get(route('packages.index', ['saved' => 1]))->assertOk()->assertSee('Saved packages')->assertSee('Jungle Safari')->assertDontSee('Lakeside Days');
+        $this->get(route('traveler.saved-places.index'))->assertOk()->assertSee('Jungle Safari')->assertSee('Remove saved package')->assertDontSee('Lakeside Days');
         $this->assertSame([], app(PackageRecommendationService::class)->matching(['saved' => true], $this->traveler())->all(), 'Saved packages stay private.');
 
         $this->delete(route('packages.unsave', $packages['Jungle Safari']))->assertRedirect();
         $this->assertDatabaseMissing('travel_package_activity', ['user_id' => $user->id, 'travel_package_id' => $packages['Jungle Safari']->id, 'saved_at' => now()]);
         $this->get(route('packages.index', ['saved' => 1]))->assertDontSee('Jungle Safari');
+        $this->get(route('traveler.saved-places.index'))->assertSee('No saved packages yet')->assertDontSee('Jungle Safari');
     }
 
     public function test_destination_and_duration_filters_apply_to_both_views(): void

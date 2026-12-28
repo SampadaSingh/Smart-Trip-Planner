@@ -14,6 +14,7 @@ use App\Models\Destination;
 use App\Models\GenerationRun;
 use App\Models\Place;
 use App\Models\PlaceCategory;
+use App\Models\TravelPackage;
 use App\Models\Trip;
 use App\Services\Geographic\DistanceMatrixService;
 use App\Services\Geographic\FactBackedDescriptionService;
@@ -244,6 +245,12 @@ class GeographicController extends Controller
     {
         $places = Attraction::query()->with(['destination', 'category'])->whereIn('id', DB::table('saved_places')->select('attraction_id')->where('user_id', $request->user()->id))->orderBy('name')->paginate(25);
 
-        return view('geographic.saved', compact('places'));
+        // Packages are saved in their activity row. One saved before it was unpublished stays listed, so it can be removed.
+        $packages = TravelPackage::with('primaryImage')
+            ->join('travel_package_activity', 'travel_package_activity.travel_package_id', '=', 'travel_packages.id')
+            ->where('travel_package_activity.user_id', $request->user()->id)->whereNotNull('travel_package_activity.saved_at')
+            ->orderByDesc('travel_package_activity.saved_at')->get(['travel_packages.*']);
+
+        return view('geographic.saved', compact('places', 'packages'));
     }
 }

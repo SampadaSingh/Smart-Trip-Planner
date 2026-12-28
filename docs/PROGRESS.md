@@ -2,6 +2,10 @@
 
 Last updated: **2026-12-28 (Asia/Kathmandu)**.
 
+## 2026-12-28: Saved packages listed with saved places
+
+- Saved Places now lists saved packages too, newest first, with a remove button. Before, they appeared only behind the "Saved packages" link on Treks & packages.
+
 ## 2026-12-28: Cleaner treks & packages cards
 
 - Package cards no longer show the match reason, the source and updated line, or the photo credit. Ranking is unchanged.
