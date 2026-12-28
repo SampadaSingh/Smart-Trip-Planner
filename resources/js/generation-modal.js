@@ -27,8 +27,6 @@ export function initializeGeneration(root = document, win = window, send = (...a
     const title = part('title');
     const message = part('message');
     const spinner = part('spinner');
-    const stepList = part('steps');
-    const steps = [...dialog.querySelectorAll('[data-generation-step]')];
     const retry = part('retry');
     const cancel = part('cancel');
     const close = part('close');
@@ -58,11 +56,10 @@ export function initializeGeneration(root = document, win = window, send = (...a
         reload.hidden = !actions.reload;
         close.textContent = actions.working ? 'Hide' : 'Close';
         spinner.hidden = !actions.working;
-        stepList.hidden = !actions.working;
     }
 
-    function working(current, text = 'You can hide this window; planning carries on.', actions = {}) {
-        steps.forEach((item, index) => { item.dataset.state = index < current ? 'done' : index === current ? 'current' : ''; });
+    // Only the heading and spinner while all is well; text appears when something needs saying.
+    function working(text = '', actions = {}) {
         view('Creating your itinerary', text, { working: true, cancel: Boolean(run), ...actions });
     }
 
@@ -108,7 +105,7 @@ export function initializeGeneration(root = document, win = window, send = (...a
         // Sending the same key again is safe: the server answers with the request it already has.
         again = () => start(body);
         label('Show progress');
-        working(0);
+        working();
         open();
         try {
             const [response, data] = await call(dialog.dataset.storeUrl, { method: 'POST', body: JSON.stringify(body) });
@@ -128,13 +125,13 @@ export function initializeGeneration(root = document, win = window, send = (...a
         failures = 0;
         if (data.finished) return finish(data);
         const waited = Date.now() - since;
-        const resume = () => { since = Date.now(); busy = true; working(data.step); poll(data.status_url); };
+        const resume = () => { since = Date.now(); busy = true; working(); poll(data.status_url); };
         if (waited >= LIMIT) return fail('This is taking much longer than expected. Your trip is saved.', { retryWith: resume });
         if (data.stalled) {
             again = () => start({ input_revision: Number(dialog.dataset.revision), generation_head: data.id, idempotency_key: newKey() });
-            working(data.step, 'The planner has not responded for a while. Your trip is saved.', { retry: true });
+            working('The planner has not responded for a while. Your trip is saved.', { retry: true });
         } else {
-            working(data.step, waited >= SLOW ? 'This is taking longer than usual. You can hide this window and come back.' : undefined);
+            working(waited >= SLOW ? 'This is taking longer than usual. You can hide this window and come back.' : undefined);
         }
         delay = data.step === step ? nextDelay(delay) : FIRST;
         step = data.step;
@@ -154,7 +151,7 @@ export function initializeGeneration(root = document, win = window, send = (...a
             failures += 1;
             if (failures >= LOST_AFTER) {
                 return fail('We lost contact with the server. Planning may still be running.', {
-                    retryWith: () => { busy = true; failures = 0; working(Math.max(step, 0)); poll(url); },
+                    retryWith: () => { busy = true; failures = 0; working(); poll(url); },
                 });
             }
             message.textContent = 'Progress is temporarily unavailable. Checking again shortly.';
@@ -198,7 +195,7 @@ export function initializeGeneration(root = document, win = window, send = (...a
         busy = true;
         since = Date.now();
         again = () => poll(url);
-        working(0);
+        working();
         open();
         poll(url);
     }

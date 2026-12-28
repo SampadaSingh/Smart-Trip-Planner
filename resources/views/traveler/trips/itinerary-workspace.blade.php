@@ -23,6 +23,21 @@
         'latitude' => $place->latitude, 'longitude' => $place->longitude]);
     $openDay = ($days->firstWhere('id', (int) request('day')) ?? $days->first(fn ($day) => substr($day->itinerary_date, 0, 10) === request('date')) ?? $days->first())?->id;
     $workspaceConfig = ['tiles' => config('geographic.tiles'), 'routeUrl' => route('api.routes.calculate'), 'itinerary' => ['days' => $mapDays, 'explore' => $explorePoints, 'initialDay' => (string) $openDay]];
+    $weather = app(\App\Services\Weather\WeatherSuitability::class);
+    $dayWeather = [];
+    foreach ($days as $index => $day) {
+        $point = $mapDays[$index]['stops']->first(fn ($stop) => $stop['latitude'] !== null && $stop['longitude'] !== null);
+        $forecast = $point ? ($weather->forecast((float) $point['latitude'], (float) $point['longitude'])[substr($day->itinerary_date, 0, 10)] ?? null) : null;
+        if ($forecast === null) {
+            continue;
+        }
+        $rating = $weather->rate($forecast);
+        $destination = collect($stops->get($day->id, []))->map(fn ($stop) => $attractions->get($stop->attraction_id)?->destination_id)->filter()->first();
+        $dayWeather[$day->id] = $rating + ['indoor' => ! $rating['shelter'] || ! $destination ? collect() : \App\Models\Attraction::where('destination_id', $destination)
+            ->where('is_active', true)
+            ->where(fn ($query) => $query->where('indoor_outdoor', 'indoor')->orWhereHas('category', fn ($category) => $category->where('name', 'Museum')))
+            ->orderBy('name')->limit(3)->get(['id', 'name'])];
+    }
     $isTrek = ($presentation['kind'] ?? null) === 'trek';
     $editorEnabled = ! $isTrek && auth()->user()?->can('update', $trip) && in_array($version->status, ['active', 'draft'], true) && !$stale;
 @endphp
@@ -64,6 +79,14 @@
                 <div class="itinerary-day-facts"><span>Available {{ substr($day->start_time ?? '', 0, 5) }}–{{ substr($day->end_time ?? '', 0, 5) }}</span><span>{{ $distance($dayRoutes) }}</span><span>{{ round($dayRoutes->sum('duration_minutes')) }} min travel</span><span>{{ $dayStops->where('stop_type', 'attraction')->sum('visit_duration_minutes') }} min visiting</span></div>
                 <p class="field-hint itinerary-day-mode">Travel by {{ $run?->input_snapshot['mode']['label'] ?? 'saved transport mode' }} · Planned end {{ $time($dayStops->last()?->planned_departure, $day->itinerary_date) }} · Transport estimate {{ $version->currency }} {{ number_format($dayRoutes->sum('estimated_cost'), 2) }}@if($dayRoutes->contains(fn ($leg) => $leg->estimated_cost === null)) plus journeys not priced @endif @if($day->day_type !== 'rest' && ! $loop->last) · Overnight base: {{ $day->title }} (lodging arranged by you, not in the estimate)@endif</p>
                 @if($day->notes)<p class="itinerary-day-note" role="note">{{ $day->notes }}</p>@endif
+                @endif
+                @if($outlook = $dayWeather[$day->id] ?? null)
+                    <div class="weather-day" role="note">
+                        <p><span>Weather</span> <x-weather-badge :rating="$outlook" /> {{ $outlook['reason'] }} · {{ $outlook['summary'] }}</p>
+                        @if($outlook['indoor']->isNotEmpty())
+                            <p>Indoor options: @foreach($outlook['indoor'] as $option)<a class="text-link" href="{{ route('geographic.places.show', $option->id) }}">{{ $option->name }}</a>@if(! $loop->last), @endif @endforeach</p>
+                        @endif
+                    </div>
                 @endif
                 @if($editorEnabled)<div class="itinerary-day-tools"><label class="field-hint">Start this day <input type="time" data-day-start value="{{ substr($day->start_time ?? '', 0, 5) }}" min="{{ min($run?->input_snapshot['days'][$day->itinerary_date]['start'] ?? '23:59', substr($day->start_time ?? '', 0, 5)) }}" aria-label="Start time for day {{ $day->day_number }}"></label>
                 <button type="button" class="button button-outline button-small" data-optimize-day="{{ $day->itinerary_date }}">Optimize this day</button></div>@endif

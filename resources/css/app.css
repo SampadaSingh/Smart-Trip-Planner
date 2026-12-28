@@ -232,3 +232,19 @@
 .geographic-map-panel:fullscreen, .geographic-map-panel.map-expanded { display: flex; position: fixed; inset: 0; z-index: 10000; width: 100%; height: 100dvh; border-radius: 0; background: white; }
 .geographic-map-panel:fullscreen .geographic-map, .geographic-map-panel.map-expanded .geographic-map { flex: 1; height: auto; min-height: 0; }
 @media (max-width: 63.999rem) { .discovery-map-column { grid-row: 1; } }
+
+/* Weather suitability on place pages and itinerary days. */
+.weather-panel { margin: 1.25rem 0; padding: 1rem 1.125rem; border: 1px solid var(--color-line); border-radius: .75rem; background: #fff; }
+.weather-panel h2 { margin-bottom: .5rem; font-weight: 700; }
+.weather-panel li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .625rem; padding: .375rem 0; border-top: 1px solid var(--color-line); font-size: .875rem; }
+.weather-panel li strong { min-width: 6.5rem; }
+.weather-day { margin: .6rem 0 0; font-size: .8125rem; color: var(--color-muted); }
+.weather-day p + p { margin-top: .25rem; }
+.weather-badge { display: inline-block; padding: 0 .5rem; border-radius: .375rem; font-size: .75rem; font-weight: 700; }
+.weather-badge-good { background: #e6f4ea; color: #1d6b45; }
+.weather-badge-fair { background: #fdf3da; color: #86590f; }
+.weather-badge-poor { background: #fbe9e7; color: #a93a32; }
+.weather-mark { display: inline-flex; align-items: center; gap: .375rem; vertical-align: middle; }
+.weather-icon { width: 1.375rem; height: 1.375rem; flex: none; color: #6b7a74; }
+.weather-icon-sun { color: #d99411; }
+.weather-icon-rain, .weather-icon-storm, .weather-icon-snow { color: #2f76ad; }

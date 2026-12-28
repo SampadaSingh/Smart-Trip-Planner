@@ -2,6 +2,15 @@
 
 Last updated: **2026-12-28 (Asia/Kathmandu)**.
 
+## 2026-12-28: Weather suitability
+
+- Place pages show the next 7 days rated **Suitable**, **Fair** or **Not suitable**; itinerary days within 16 days show the same, with up to three museums suggested when rain, heat or cold makes it less than Suitable.
+- Each rating has a sky icon (sun, cloud, rain, storm, snow or fog) in `components/weather-badge.blade.php`.
+- `app/Services/Weather/WeatherSuitability.php` reads Open-Meteo (free for non-commercial use, no key), cached 3 hours. A failed or missing forecast shows nothing, and saved plans are never changed. Turn off with `WEATHER_ENABLED=false`.
+- The rating rules are our own thresholds, not an official standard. The forecast uses the day's first mapped stop.
+- Not done: weather on the Explore map panel, trip overview and printed PDF; replanning around bad weather.
+- Checks: full PHP suite (724), `npm run build`; viewed a place page and a trek itinerary day. The indoor suggestions and mobile widths were not viewed.
+
 ## 2026-12-28: Neutral white backgrounds
 
 - Replaced the blue-gray page background and borders with warm white `#FAFAF8`, secondary `#F7F8F5` and border `#E5E8E3`; the pale blue `ice` colour is now neutral. Green brand colour and layout unchanged.

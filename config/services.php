@@ -38,4 +38,10 @@ return [
     // Official daily exchange rates, used only to show package prices in another currency.
     'nrb_forex' => ['url' => env('NRB_FOREX_URL', 'https://www.nrb.org.np/api/forex/v1/rates')],
 
+    // Free for non-commercial use, no key. Used only to show whether the weather suits a visit.
+    'open_meteo' => [
+        'url' => env('OPEN_METEO_URL', 'https://api.open-meteo.com/v1/forecast'),
+        'enabled' => env('WEATHER_ENABLED', true),
+    ],
+
 ];

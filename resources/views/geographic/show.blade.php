@@ -47,11 +47,32 @@
                 @if($place->aliases->isNotEmpty())
                     <div><dt>Alternate names & transliterations</dt><dd>{{ $place->aliases->pluck('alias')->unique()->implode(', ') }}</dd></div>
                 @endif
-                @php($visitor = \App\Services\TravelPackages\VisitorType::current())
-                @php($fee = $place->displayFee($visitor))
+                @php $visitor = \App\Services\TravelPackages\VisitorType::current(); @endphp
+                @php $fee = $place->displayFee($visitor); @endphp
                 <div><dt>Entry fee{{ $visitor === 'nepali' && $place->nepali_entrance_fee !== null ? ' (Nepali)' : '' }}{{ $visitor === 'nepali' && $place->nepali_entrance_fee === null && (float) $place->entrance_fee > 0 ? ' (standard; Nepali price not recorded)' : '' }}</dt><dd>@if($fee === null && $place->entrance_fee !== null)Depends on your nationality. <a class="text-link" href="{{ auth()->check() ? route('dashboard') : route('login') }}">{{ auth()->check() ? 'Set it in your profile' : 'Log in to see it' }}</a> @elseif($fee === null)Not listed; check before you go @elseif((float) $fee === 0.0)Free @else{{ $fee }} {{ $place->fee_currency }}{{ $place->fee_basis ? ' '.str_replace('_', ' ', $place->fee_basis) : '' }}@endif</dd></div>
                 @if($place->visitor_notes)<div><dt>Visitor notes</dt><dd>{{ $place->visitor_notes }}</dd></div>@endif
             </dl>
+            @php
+                $weather = app(\App\Services\Weather\WeatherSuitability::class);
+                $forecast = $place->latitude !== null ? array_slice($weather->forecast((float) $place->latitude, (float) $place->longitude), 0, 7, true) : [];
+                $indoor = $place->indoor_outdoor === 'indoor' || (in_array($place->indoor_outdoor, [null, '', 'unknown'], true) && $place->category?->name === 'Museum');
+            @endphp
+            @if($forecast)
+                <section class="weather-panel" aria-labelledby="weather-heading">
+                    <h2 id="weather-heading">Weather for a visit</h2>
+                    <ul>
+                        @foreach($forecast as $date => $day)
+                            @php $rating = $weather->rate($day, $indoor, $place->category?->name === 'Viewpoint'); @endphp
+                            <li>
+                                <strong>{{ \Carbon\CarbonImmutable::parse($date)->format('D, M j') }}</strong>
+                                <x-weather-badge :rating="$rating" />
+                                <span>{{ $rating['reason'] }} · {{ $rating['summary'] }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                    <p class="field-hint">Forecast by <a class="text-link" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>. It can change, so check again before you go.</p>
+                </section>
+            @endif
             @if($availability['status'] !== 'unknown')@include('geographic.schedule-preview')@endif
             @foreach(['website' => 'Visit website'] as $field => $label)
                 @if($place->$field && in_array(strtolower(parse_url($place->$field, PHP_URL_SCHEME) ?? ''), ['http', 'https'], true))
