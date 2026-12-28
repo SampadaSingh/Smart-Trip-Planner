@@ -2,6 +2,12 @@
 
 Last updated: **2026-12-28 (Asia/Kathmandu)**.
 
+## 2026-12-28: Neutral white backgrounds
+
+- Replaced the blue-gray page background and borders with warm white `#FAFAF8`, secondary `#F7F8F5` and border `#E5E8E3`; the pale blue `ice` colour is now neutral. Green brand colour and layout unchanged.
+- Changed `app.css`, `workspace.css`, `expenses.css`, `planner.css` and the `app` layout. Status badges keep their blue.
+- Checks: `npm run build`; viewed My Trips, dashboard, trip detail, expenses, Explore and login. Itinerary, forms, profile and mobile widths not viewed.
+
 ## 2026-12-28: More Sumo / jeep fares
 
 - Added listed seat fares (Kathmandu to Pokhara 850, Gorkha 640, Birgunj 1,000, Janakpur 1,150, Dharan 1,900, Jiri 1,200; Hetauda to Bharatpur 350). Sources are booking and travel pages found by web search; none is official and no Balkhu operator price list was found.

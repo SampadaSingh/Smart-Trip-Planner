@@ -10,14 +10,14 @@
 .xp-header p .xp-badge { margin-left: 8px; }
 .xp-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
-.xp-summary { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-bottom: 14px; background: white; border: 1px solid #e0e7ee; border-radius: 10px; }
+.xp-summary { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-bottom: 14px; background: white; border: 1px solid #e5e8e3; border-radius: 10px; }
 .xp-summary > div { padding: 10px 16px; min-width: 0; }
 .xp-summary > div + div { border-left: 1px solid #edf0ec; }
 .xp-summary dt { font-size: 12px; color: #68766f; }
 .xp-summary dd { margin-top: 2px; font-size: 19px; font-weight: 700; color: #105b4d; font-variant-numeric: tabular-nums; }
 .xp-summary dd { display: flex; flex-wrap: wrap; column-gap: 16px; }
 
-.xp-panel { min-width: 0; margin-bottom: 14px; background: white; border: 1px solid #e0e7ee; border-radius: 10px; }
+.xp-panel { min-width: 0; margin-bottom: 14px; background: white; border: 1px solid #e5e8e3; border-radius: 10px; }
 .xp-panel h2, .xp-dialog h2, .xp-section summary h2 { margin: 0; font-size: 16px; font-weight: 700; color: #105b4d; }
 .xp-panel h3 { margin: 14px 0 4px; font-size: 13px; font-weight: 700; color: #167c68; }
 .xp-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; }
