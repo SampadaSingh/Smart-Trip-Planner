@@ -263,7 +263,7 @@ final class TripRecommendationService
             return [
                 'kind' => 'destination', 'key' => 'destination-'.$model->id, 'title' => $model->name,
                 'place' => $model->province ?: $model->name, 'price' => $price,
-                'image' => $this->image($model->id, $candidate['top']->modelKeys()),
+                'image' => $this->image($model->id, $candidate['top']->modelKeys()) ?? $this->catalogImage($model->id),
                 'subtitle' => trim(implode(' · ', array_filter([ucfirst((string) $model->destination_type), $model->province]))),
                 'duration_days' => $candidate['days'], 'difficulty' => null, 'budget' => $budget,
                 'description' => Str::limit((string) $description, 180),
@@ -302,7 +302,9 @@ final class TripRecommendationService
 
         return [
             'kind' => 'trek', 'route_type' => $model->route_type, 'key' => 'trek-'.($model->linked_route_id ?? $model->id), 'title' => $model->name,
-            'place' => $model->region, 'price' => $price, 'image' => $this->image($model->destination_id, []),
+            'place' => $model->region, 'price' => $price,
+            // The trek's own package photo says more than a photo of the town it starts from.
+            'image' => $this->packageImage($model) ?? $this->image($model->destination_id, []) ?? $this->catalogImage($model->destination_id),
             'subtitle' => trim(implode(' · ', array_filter([$model->isHike() ? 'Hike' : 'Trek', $model->region]))),
             'duration_days' => $candidate['days'], 'difficulty' => $model->difficulty, 'budget' => $budget,
             'description' => Str::limit((string) $model->description, 180),
@@ -327,6 +329,33 @@ final class TripRecommendationService
         $url = $media?->displayUrl();
 
         return $url === null ? null : ['url' => $url, 'credit' => $media->formattedAttribution()];
+    }
+
+    /** The photo kept on a catalog attraction itself, used when the destination has no media record. */
+    private function catalogImage(?int $destinationId): ?array
+    {
+        if ($destinationId === null) {
+            return null;
+        }
+        $url = Attraction::where('destination_id', $destinationId)->where('is_active', true)->whereNull('merged_into_attraction_id')
+            ->whereNotNull('commons_image_url')->where('commons_image_url', '!=', '')
+            ->orderByDesc('quality_score')->orderBy('id')->value('commons_image_url');
+        if ($url === null) {
+            return null;
+        }
+        // Wikimedia serves a resized copy on request; the originals are several megabytes each.
+        $resize = str_contains($url, '/wiki/Special:FilePath/') && ! str_contains($url, '?');
+
+        return ['url' => $resize ? $url.'?width=640' : $url, 'credit' => null];
+    }
+
+    private function packageImage(TrekkingRoute $route): ?array
+    {
+        $image = TravelPackage::visible()->where('linked_route_id', $route->linked_route_id ?? $route->id)
+            ->whereHas('primaryImage')->with('primaryImage')->orderByDesc('id')->first()?->primaryImage;
+        $url = $image?->thumbnail_url ?? $image?->image_url;
+
+        return $url === null ? null : ['url' => $url, 'credit' => null];
     }
 
     private function existingAction(array $existing): array

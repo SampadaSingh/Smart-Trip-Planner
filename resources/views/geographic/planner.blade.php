@@ -72,7 +72,7 @@
             @empty<div class="planner-empty"><div class="planner-empty-landscape" aria-hidden="true"><svg viewBox="0 0 200 110" fill="none"><circle cx="147" cy="28" r="13" fill="#f2d781"/><path d="M8 100 69 23l45 60 25-34 53 51" fill="#e3eee8"/><path d="m38 100 56-62 51 62" fill="#bfd9cb"/><path d="m69 23-17 22 17-7 14 4-14-19Z" fill="white"/><path d="M5 100h190" stroke="#a9c7b8"/><path d="M100 74c0 10-10 18-10 18S80 84 80 74a10 10 0 0 1 20 0Z" fill="#167c68"/><circle cx="90" cy="74" r="3" fill="white"/></svg></div><h3>Your next stop is out there.</h3><p>No places match this search. Try another destination or clear your filters.</p><a href="{{ route('geographic.explore') }}" class="text-link">Explore all places</a></div>@endforelse
         </div>
         <div data-place-pagination class="geographic-pagination">{{ $places->links() }}</div>
-        <div class="planner-discovery-note"><x-planner-icon name="bookmark" /><p>Use Select place to add a sight to your trip or saved places.</p></div>
+        <div class="planner-discovery-note"><x-planner-icon name="bookmark" /><p>{{ $selectedTrip ? 'Use Select place to add a sight to your trip.' : ($traveler ? 'Open a place and use Save place to keep it in Saved Places.' : 'Use Select place to add a sight to your route.') }}</p></div>
     </main>
     <aside class="planner-itinerary" aria-label="Your route">
         <header class="planner-route-heading"><div><h2>Saved choices</h2></div><span class="planner-preview-badge"><span data-route-count>0</span> stops</span></header>

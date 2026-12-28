@@ -2,6 +2,24 @@
 
 Last updated: **2026-12-28 (Asia/Kathmandu)**.
 
+## 2026-12-28: "Free" for zero entry fees on Explore
+
+- Place details on the Explore map printed a zero fee as "0 NPR per person"; it now says **Free**. The place page already did.
+- Checks: JavaScript tests and `npm run build` passed. Not checked in the browser.
+
+## 2026-12-28: Saved places shown as photo cards
+
+- Saved Places listed only name, city and category. Each place is now a card with photo, short description, visit time, entry fee for the traveller's nationality and a link to the place page.
+- Fixed a Blade error found while doing it (an inline `@php(...)` above a `@php` block).
+- Checks: geographic, package recommendation and admin workspace tests (52) passed, `npm run build` passed, page checked in the browser with the two saved places.
+
+## 2026-12-28: Recommendation photos and clearer place saving
+
+- Recommended trips now show photos. The cards only read `place_media`, which is empty; they now fall back to the linked package photo (treks) and the attraction's catalog photo.
+- On Explore, the button is **Save place** when no trip is selected (it was "Select place"). A card for an already planned trip is marked **In your trips** instead of "Saved", which read as a saved place.
+- Saving itself worked; nothing had been saved. Nyatapola Temple and Swayambhunath were saved for the demo traveller to test it.
+- Checks: related PHP tests (118) and JavaScript tests passed, `npm run build` passed. Not checked in the browser.
+
 ## 2026-12-28: Simpler profile page
 
 - The profile is one narrow page with three sections (About you, How you like to travel, What you enjoy) and one Save button, instead of three tabs across the full width.

@@ -14,6 +14,7 @@ function hours(place) {
 
 function fee(place) {
     if (!present(place.entrance_fee)) return '';
+    if (Number(place.entrance_fee) === 0) return 'Free';
     const basis = place.fee_basis ? ` ${words(place.fee_basis)}` : '';
     return `${place.entrance_fee} ${place.fee_currency || 'NPR'}${basis}`;
 }

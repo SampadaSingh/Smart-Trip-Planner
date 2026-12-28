@@ -218,7 +218,7 @@ export function initializeDiscovery(root, manager) {
                 label.append(picker); details.append(label);
             }
             const done = chosenLabel(place);
-            const choose = textElement('button', done || 'Select place', 'button button-primary button-small'); choose.type = 'button'; choose.disabled = !!done;
+            const choose = textElement('button', done || (manager.config.selection && !trip ? 'Save place' : 'Select place'), 'button button-primary button-small'); choose.type = 'button'; choose.disabled = !!done;
             on(choose, 'click', async () => {
                 choose.disabled = true; notice.textContent = '';
                 try {

@@ -21,7 +21,7 @@
                     if (!empty($idea['max_altitude_m'])) {
                         $chips[] = ['label' => number_format($idea['max_altitude_m']).' m', 'tone' => 'alt'];
                     }
-                    $badges = $idea['existing'] ? [['label' => 'Saved', 'tone' => 'success']] : ($loop->first ? [['label' => 'Top match', 'tone' => 'accent']] : []);
+                    $badges = $idea['existing'] ? [['label' => 'In your trips', 'tone' => 'success']] : ($loop->first ? [['label' => 'Top match', 'tone' => 'accent']] : []);
                     $href = $idea['action']['method'] === 'get' ? $idea['action']['url'] : null;
                 @endphp
                 <li>

@@ -243,7 +243,7 @@ class GeographicController extends Controller
 
     public function saved(Request $request): View
     {
-        $places = Attraction::query()->with(['destination', 'category'])->whereIn('id', DB::table('saved_places')->select('attraction_id')->where('user_id', $request->user()->id))->orderBy('name')->paginate(25);
+        $places = Attraction::query()->with(['destination', 'category', 'media'])->whereIn('id', DB::table('saved_places')->select('attraction_id')->where('user_id', $request->user()->id))->orderBy('name')->paginate(25);
 
         // Packages are saved in their activity row. One saved before it was unpublished stays listed, so it can be removed.
         $packages = TravelPackage::with('primaryImage')
