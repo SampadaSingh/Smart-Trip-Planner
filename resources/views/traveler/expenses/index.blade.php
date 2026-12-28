@@ -5,7 +5,7 @@
     $money = fn ($amount, $currency) => \App\Services\Expenses\ExpenseMoney::display($amount, $currency);
 @endphp
 <header class="xp-header">
-    <div><h1>Expenses</h1><p>Shared costs and who owes whom.</p></div>
+    <div><h1>Expenses</h1></div>
     <a class="button button-outline" href="{{ route('traveler.trips.create') }}">Plan a trip</a>
 </header>
 @if(session('status'))<p class="notice notice-success" role="status">{{ session('status') }}</p>@endif
