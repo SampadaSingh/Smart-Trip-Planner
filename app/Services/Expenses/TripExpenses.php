@@ -78,6 +78,12 @@ final class TripExpenses
         return compact('members', 'owner', 'records', 'settlements', 'totals', 'balances', 'categories', 'budgets', 'version', 'estimates', 'estimated', 'currencies', 'suggestions');
     }
 
+    /** Money still to be reimbursed in each currency: the sum of what creditors are owed. */
+    public function outstanding(array $balances): array
+    {
+        return array_filter(array_map(fn ($amounts) => array_sum(array_filter($amounts, fn ($amount) => $amount > 0)), $balances));
+    }
+
     public function owner(Trip $trip): TripExpenseMember
     {
         $trip->loadMissing('user');

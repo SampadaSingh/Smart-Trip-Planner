@@ -2,6 +2,14 @@
 
 Last updated: **2026-12-28 (Asia/Kathmandu)**.
 
+## 2026-12-28: Expenses redesigned as a shared ledger
+
+- `/app/expenses` shows active trips, total shared expenses and outstanding money, then one table row per trip (tripmates, spent, outstanding, your own balance, status).
+- A trip's expenses page has a summary strip, a ledger table with expandable splits, and a Balances panel with net balances, suggested settlements, Record payment and recorded reimbursements. Adding and editing use a dialog with a live split preview. Tripmates and Budget & estimates (collapsed) sit under the ledger, beside Balances.
+- **Export PDF** opens a print-friendly report that the browser saves as a PDF, like the itinerary export; no PDF library. It needs the same access as the expenses page and leaves out email addresses and invitation links.
+- Splitting, balances, reimbursements, validation, permissions and the database are unchanged. Added: the export route and the figures for the overview.
+- Checks: expense tests passed, JavaScript tests passed, Pint, Blade compilation and `npm run build` passed. Both pages checked in the browser at desktop and 375px from a throwaway SQLite fixture. Saving the report to an actual PDF file was not tried.
+
 ## 2026-12-28: Travel interests are simple tags
 
 - Profile and trip editing show selectable tags instead of 0 to 1 weight boxes. Selected interests are saved with weight 1.0.

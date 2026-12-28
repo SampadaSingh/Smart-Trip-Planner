@@ -56,6 +56,7 @@ Route::middleware(['auth', 'auth.session', 'role:traveler'])
         Route::get('/expenses/invitations/{member}', [ExpenseMemberController::class, 'invitation'])->middleware('signed')->name('expenses.invitation');
         Route::post('/expenses/invitations/{member}', [ExpenseMemberController::class, 'accept'])->middleware(['signed', 'throttle:12,1'])->name('expenses.accept');
         Route::get('/trips/{trip}/expenses', [ExpenseController::class, 'show'])->name('expenses.show');
+        Route::get('/trips/{trip}/expenses/export', [ExpenseController::class, 'export'])->name('expenses.export');
         Route::post('/trips/{trip}/expenses', [ExpenseController::class, 'store'])->middleware('throttle:30,1')->name('expenses.store');
         Route::patch('/trips/{trip}/expenses/{expense}', [ExpenseController::class, 'update'])->name('expenses.update');
         Route::delete('/trips/{trip}/expenses/{expense}', [ExpenseController::class, 'destroy'])->name('expenses.destroy');

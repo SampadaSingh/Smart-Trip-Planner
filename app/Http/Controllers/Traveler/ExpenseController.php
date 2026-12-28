@@ -8,6 +8,7 @@ use App\Models\ExpenseRecord;
 use App\Models\Trip;
 use App\Services\Expenses\ExpenseMoney;
 use App\Services\Expenses\TripExpenses;
+use App\Services\TripLifecycle;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -16,13 +17,49 @@ use Illuminate\Validation\ValidationException;
 
 class ExpenseController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, TripExpenses $expenses)
     {
-        $trips = Trip::where(fn ($q) => $q->where('user_id', $request->user()->id)
+        $query = Trip::where(fn ($q) => $q->where('user_id', $request->user()->id)
             ->orWhereHas('expenseMembers', fn ($members) => $members->where('user_id', $request->user()->id)->where('status', 'accepted')))
-            ->whereNull('archived_at')->with('user:id,name')->orderByDesc('start_date')->orderByDesc('id')->paginate(20);
+            ->whereNull('archived_at')->with('user')->orderByDesc('start_date')->orderByDesc('id');
+        $trips = (clone $query)->paginate(20);
 
-        return view('traveler.expenses.index', compact('trips'));
+        $rows = [];
+        $activeTrips = 0;
+        $spent = $outstanding = [];
+        // The summary covers every trip, not only the page that is shown.
+        foreach ($query->get() as $trip) {
+            $ledger = $expenses->ledger($trip);
+            $state = $trip->state();
+            $activeTrips += $state === TripLifecycle::COMPLETED ? 0 : 1;
+            $owed = $expenses->outstanding($ledger['balances']);
+            foreach ($ledger['totals'] as $currency => $amount) {
+                $spent[$currency] = ($spent[$currency] ?? 0) + $amount;
+            }
+            foreach ($owed as $currency => $amount) {
+                $outstanding[$currency] = ($outstanding[$currency] ?? 0) + $amount;
+            }
+            $mine = $ledger['members']->firstWhere('user_id', $request->user()->id)?->id;
+            $rows[$trip->id] = [
+                'state' => $state,
+                'tripmates' => $ledger['members']->where('status', '!=', 'revoked')->count(),
+                'totals' => $ledger['totals'],
+                'outstanding' => $owed,
+                'own' => array_filter(array_map(fn ($amounts) => $amounts[$mine] ?? 0, $ledger['balances'])),
+            ];
+        }
+
+        return view('traveler.expenses.index', compact('trips', 'rows', 'activeTrips', 'spent', 'outstanding'));
+    }
+
+    /** Print-friendly expense report. The browser's Print dialog saves it as a PDF, as for itineraries. */
+    public function export(Trip $trip, TripExpenses $expenses)
+    {
+        Gate::authorize('expenses', $trip);
+
+        return response()->view('traveler.expenses.print', $expenses->ledger($trip) + [
+            'trip' => $trip, 'categoriesConfig' => config('expenses.categories'),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function show(Request $request, Trip $trip, TripExpenses $expenses)
@@ -128,6 +165,6 @@ class ExpenseController extends Controller
             DB::table('expense_settlements')->insert($data + ['trip_id' => $trip->id, 'user_id' => $request->user()->id, 'created_at' => now(), 'updated_at' => now()]);
         });
 
-        return to_route('traveler.expenses.show', [$trip, 'tab' => 'sharing'])->with('status', 'Payment recorded. No money was transferred by the app.');
+        return to_route('traveler.expenses.show', [$trip, 'tab' => 'sharing'])->with('status', 'Payment recorded.');
     }
 }

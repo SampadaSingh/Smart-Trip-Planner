@@ -40,7 +40,7 @@ class TripExpensesTest extends TestCase
         $private->update(['title' => 'Private holiday']);
         $this->actingAs($user)->get(route('traveler.expenses.index'))->assertOk()->assertSee($trip->title)->assertDontSee('Private holiday');
         foreach (['overview', 'expenses', 'sharing'] as $tab) {
-            $this->get(route('traveler.expenses.show', [$trip, 'tab' => $tab]))->assertOk()->assertSee('Tripmates &amp; balances', false);
+            $this->get(route('traveler.expenses.show', [$trip, 'tab' => $tab]))->assertOk()->assertSeeInOrder(['Shared expenses', 'Tripmates', 'Balances']);
         }
         $this->get(route('traveler.expenses.show', $private))->assertForbidden();
         $this->assertDatabaseCount('trip_expense_members', 0);
@@ -67,7 +67,7 @@ class TripExpensesTest extends TestCase
             $this->assertSame(0, array_sum($balances));
         }
         $this->assertSame(['JPY' => 7, 'USD' => 1000], ExpenseRecord::all()->mapWithKeys(fn ($expense) => [$expense->currency => array_sum(array_column($expense->split_details, 'amount_minor'))])->sortKeys()->all());
-        $this->get(route('traveler.expenses.show', [$trip, 'tab' => 'sharing']))->assertOk()->assertSee('Suggested reimbursements');
+        $this->get(route('traveler.expenses.show', [$trip, 'tab' => 'sharing']))->assertOk()->assertSee('Suggested settlements');
     }
 
     public function test_invalid_money_and_cross_trip_participants_are_rejected(): void
@@ -146,6 +146,52 @@ class TripExpensesTest extends TestCase
         $this->assertSame(0, array_sum(array_map('abs', $ledger['balances']['USD'])));
         $this->assertSame([], $ledger['suggestions']);
         $this->assertDatabaseCount('expense_settlements', 1);
+    }
+
+    public function test_report_is_limited_to_members_and_lists_the_ledger_balances_and_payments(): void
+    {
+        $owner = User::factory()->create(['name' => 'Asha Rai']);
+        $guest = User::factory()->create(['name' => 'Bikash Gurung']);
+        $trip = $this->trip($owner);
+        $member = $this->member($trip, $guest);
+        $pending = $this->member($trip);
+        $export = route('traveler.expenses.export', $trip);
+
+        $this->get($export)->assertRedirect(route('login'));
+        $this->actingAs(User::factory()->create())->get($export)->assertForbidden();
+
+        $this->actingAs($owner)->post(route('traveler.expenses.store', $trip), $this->payload(['amount' => '3000', 'currency' => 'NPR', 'split_members' => [0, $member->id, $pending->id]]))->assertRedirect();
+        $this->post(route('traveler.expenses.store', $trip), $this->payload(['description' => 'Removed taxi']))->assertRedirect();
+        $this->delete(route('traveler.expenses.destroy', [$trip, ExpenseRecord::where('description', 'Removed taxi')->sole()]));
+        $ownerMember = $trip->expenseMembers()->where('user_id', $owner->id)->sole();
+        $this->actingAs($guest)->post(route('traveler.expenses.settlement', $trip), ['from_member_id' => $member->id, 'to_member_id' => $ownerMember->id, 'currency' => 'NPR', 'amount' => '400', 'paid_on' => '2026-12-11', 'request_key' => (string) Str::uuid()])->assertRedirect();
+
+        $response = $this->get($export)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSee($trip->title)->assertSee('Dec 10, 2026 – Dec 14, 2026')->assertSee('Exported ')
+            ->assertSeeInOrder(['Tripmates', 'Bikash Gurung, Guest, Asha Rai'])
+            ->assertSeeInOrder(['Total expenses', 'NPR 3,000.00'])
+            ->assertSeeInOrder(['Expense ledger', 'Group dinner', 'Asha Rai', 'Bikash Gurung: NPR 1,000.00'])
+            ->assertSeeInOrder(['Current balances', 'Owes NPR 600.00', 'Owes NPR 1,000.00', 'Should receive NPR 1,600.00'])
+            ->assertSeeInOrder(['Suggested settlements', 'Bikash Gurung owes Asha Rai NPR 600.00'])
+            ->assertSeeInOrder(['Recorded reimbursements', 'Dec 11, 2026', 'NPR 400.00'])
+            ->assertDontSee('Removed taxi')->assertDontSee($owner->email)->assertDontSee($pending->email)->assertDontSee('invitations');
+        $this->assertStringNotContainsString($guest->email, $response->getContent());
+
+        $member->update(['status' => 'revoked']);
+        $this->get($export)->assertForbidden();
+        $trip->forceFill(['archived_at' => now()])->save();
+        $this->actingAs($owner)->get($export)->assertForbidden();
+    }
+
+    public function test_overview_totals_spending_and_outstanding_money_per_trip(): void
+    {
+        $owner = User::factory()->create();
+        $trip = $this->trip($owner);
+        $member = $this->member($trip);
+        $this->actingAs($owner)->post(route('traveler.expenses.store', $trip), $this->payload(['split_members' => [0, $member->id]]))->assertRedirect();
+        $this->get(route('traveler.expenses.index'))->assertOk()->assertViewHas('spent', ['USD' => 1000])->assertViewHas('outstanding', ['USD' => 500])
+            ->assertViewHas('rows', fn (array $rows) => $rows[$trip->id]['tripmates'] === 2 && $rows[$trip->id]['own'] === ['USD' => 500])
+            ->assertSee('You get USD 5.00');
     }
 
     public function test_budget_overrides_and_estimates_use_only_the_active_itinerary(): void
