@@ -2,6 +2,11 @@
 
 Last updated: **2026-12-28 (Asia/Kathmandu)**.
 
+## 2026-12-28: Simpler generation popup
+
+- The "Creating your itinerary" popup shows the spinner, heading, **Cancel** and **Hide** only; the step list and hint line are gone. Messages still appear for slow, stalled or failed planning.
+- Checks: JavaScript tests, related PHP tests (192) and `npm run build`; the popup was not viewed in the browser.
+
 ## 2026-12-28: Weather suitability
 
 - Place pages show the next 7 days rated **Suitable**, **Fair** or **Not suitable**; itinerary days within 16 days show the same, with up to three museums suggested when rain, heat or cold makes it less than Suitable.

@@ -18,14 +18,12 @@ const payload = (values) => ({ id: 7, status: 'queued', step: 0, stalled: false,
     message: null, status_url: STATUS, cancel_url: `${STATUS}/cancel`, ...values });
 
 function page({ responses, resume = false }) {
-    const parts = Object.fromEntries(['title', 'message', 'spinner', 'steps', 'retry', 'cancel', 'close', 'reload'].map((name) => [name, node()]));
-    const steps = [node(), node(), node(), node()];
+    const parts = Object.fromEntries(['title', 'message', 'spinner', 'retry', 'cancel', 'close', 'reload'].map((name) => [name, node()]));
     const dialog = node({
         open: false, dataset: { storeUrl: STORE, revision: '3' },
         showModal() { this.open = true; },
         close() { this.open = false; this.fire('close'); },
         querySelector: (selector) => parts[selector.match(/data-generation-(\w+)/)[1]],
-        querySelectorAll: () => steps,
     });
     const button = node({ textContent: 'Generate itinerary' });
     const form = { querySelector: (selector) => ({ value: { input_revision: '3', generation_head: '', idempotency_key: 'first-key' }[selector.match(/"(\w+)"/)[1]] }) };
@@ -52,7 +50,7 @@ function page({ responses, resume = false }) {
         root.fire('submit', { target: { closest: () => form }, preventDefault: () => { prevented = true; } });
         return prevented;
     };
-    return { parts, steps, dialog, button, show, requests, visited, click, reloads: () => reloads };
+    return { parts, dialog, button, show, requests, visited, click, reloads: () => reloads };
 }
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -89,7 +87,7 @@ test('generates over the current page, follows the job and opens the result', as
     await settle();
     assert.deepEqual(view.requests[0], { url: STORE, method: 'POST', body: { input_revision: 3, generation_head: null, idempotency_key: 'first-key' } });
     await tick();
-    assert.deepEqual(view.steps.map((step) => step.dataset.state), ['done', 'done', 'current', '']);
+    assert.equal(view.parts.message.textContent, '');
     await tick();
     assert.equal(view.parts.title.textContent, 'Your itinerary is ready');
     assert.deepEqual(view.visited, ['/app/trips/1/itineraries/4']);
