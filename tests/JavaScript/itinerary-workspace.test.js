@@ -101,3 +101,28 @@ test('saved trip choices use outlined pins and reveal their list entry on deskto
         workspace.destroy();
     } finally { Object.assign(globalThis, original); }
 });
+
+test('legs without road geometry are joined in visit order by dotted lines of the day colour', () => {
+    const original = { window: globalThis.window };
+    const stop = (id, latitude, longitude) => ({ id, number: null, latitude, longitude });
+    const a = stop('a', 28, 84), b = stop('b', 28.1, 84.1), unlocated = stop('c', null, null), d = stop('d', 28.2, 84.2);
+    const leg = (from, to, status = 'estimated') => ({ points: [from, to], status });
+    const lines = [], removed = [];
+    let click;
+    const root = { dataset: {}, addEventListener: (name, callback) => { click = callback; }, querySelector: () => null, querySelectorAll: () => [] };
+    const layer = { addTo() { return this; }, clearLayers() { lines.length = 0; }, getBounds: () => ({ isValid: () => true }), removeLayer: line => removed.push(line), remove() {} };
+    const L = { featureGroup: () => layer, polyline(points, options) { lines.push({ points, options }); return { addTo() {} }; } };
+    const manager = { element: { closest: () => root }, config: { itinerary: { days: [
+        { id: '1', color: '#167c68', stops: [], routes: [leg(a, b), leg(b, unlocated), leg(unlocated, d), leg(d, d)] },
+        { id: '2', color: '#8054b3', stops: [], routes: [] },
+    ], explore: [] } }, map: { fitBounds() {} }, notify() {} };
+    try {
+        globalThis.window = { matchMedia: () => ({ matches: false }) };
+        const workspace = initializeItineraryWorkspace(L, manager);
+        assert.deepEqual(lines.map(line => line.points), [[[28, 84], [28.1, 84.1]], [[28.1, 84.1], [28.2, 84.2]]], 'a stop without coordinates is bridged');
+        assert.ok(lines.every(line => line.options.className === 'itinerary-straight-line' && line.options.color === '#167c68' && line.options.dashArray));
+        click({ target: { closest: () => ({ dataset: { itineraryContext: '2' } }) } });
+        assert.equal(lines.length, 0, 'a day without legs has no connectors');
+        workspace.destroy?.();
+    } finally { Object.assign(globalThis, original); }
+});

@@ -8,7 +8,7 @@
         $stale = $run && $run->input_revision !== $trip->input_revision;
         $categories = ['entrance_fee' => 'Admission', 'local_transport' => 'Local transport', 'intercity_transport' => 'Intercity transport'];
     @endphp
-    <section class="workspace-welcome itinerary-page-header" data-fresh-on-return>
+    <section class="itinerary-page-header" data-fresh-on-return>
         <div>
             <p class="eyebrow">{{ $trip->title }}</p>
             <h1>{{ match($version?->status) {
@@ -21,6 +21,15 @@
                 <p>{{ $trip->start_date?->format('M j') }} – {{ $trip->end_date?->format('M j, Y') }} · Version {{ $version->version_number }} · {{ $timezone }}</p>
             @endif
         </div>
+        @if($version)
+            <dl class="itinerary-overview-stats" aria-label="Itinerary summary">
+                <div><dt>Estimated total</dt><dd>{{ $version->currency }} {{ number_format((float) $version->total_estimated_cost, 2) }}</dd></div>
+                <div><dt>Planning days</dt><dd>{{ $days->count() }}</dd></div>
+                <div><dt>Scheduled visits</dt><dd>{{ $days->sum(fn ($day) => collect($stops->get($day->id, []))->where('stop_type', 'attraction')->count()) }}</dd></div>
+                <div><dt>Travel time</dt><dd>{{ $version->total_travel_minutes }} min</dd></div>
+                @if(($presentation['kind'] ?? null) !== 'trek' && $routes->isNotEmpty())<div><dt>Distance</dt><dd>{{ $distance($routes->flatten(1)) }}</dd></div>@endif
+            </dl>
+        @endif
         <div class="trip-overview-actions">
             @can('update', $trip)
                 @if($version?->status === 'draft' && $run?->status === App\Models\GenerationRun::COMPLETED && ! $stale)
@@ -45,14 +54,6 @@
             @endif
         </div>
     </section>
-    @if($version)
-        <div class="itinerary-overview-stats" aria-label="Itinerary summary">
-            <div><span>Estimated total</span><strong>{{ $version->currency }} {{ number_format((float) $version->total_estimated_cost, 2) }}</strong></div>
-            <div><span>Planning days</span><strong>{{ $days->count() }}</strong></div>
-            <div><span>Scheduled visits</span><strong>{{ $days->sum(fn ($day) => collect($stops->get($day->id, []))->where('stop_type', 'attraction')->count()) }}</strong></div>
-            <div><span>Travel time</span><strong>{{ $version->total_travel_minutes }} min</strong></div>
-        </div>
-    @endif
     @if(session('status'))
         <p class="notice notice-success" role="status">{{ session('status') }}</p>
     @endif

@@ -65,8 +65,8 @@
                 <p class="field-hint itinerary-day-mode">Travel by {{ $run?->input_snapshot['mode']['label'] ?? 'saved transport mode' }} · Planned end {{ $time($dayStops->last()?->planned_departure, $day->itinerary_date) }} · Transport estimate {{ $version->currency }} {{ number_format($dayRoutes->sum('estimated_cost'), 2) }}@if($dayRoutes->contains(fn ($leg) => $leg->estimated_cost === null)) plus journeys not priced @endif @if($day->day_type !== 'rest' && ! $loop->last) · Overnight base: {{ $day->title }} (lodging arranged by you, not in the estimate)@endif</p>
                 @if($day->notes)<p class="itinerary-day-note" role="note">{{ $day->notes }}</p>@endif
                 @endif
-                @if($editorEnabled)<label class="field-hint">Start this day <input type="time" data-day-start value="{{ substr($day->start_time ?? '', 0, 5) }}" min="{{ min($run?->input_snapshot['days'][$day->itinerary_date]['start'] ?? '23:59', substr($day->start_time ?? '', 0, 5)) }}" aria-label="Start time for day {{ $day->day_number }}"></label>@endif
-                @if($editorEnabled)<button type="button" class="button button-outline button-small mt-2" data-optimize-day="{{ $day->itinerary_date }}">Optimize this day</button>@endif
+                @if($editorEnabled)<div class="itinerary-day-tools"><label class="field-hint">Start this day <input type="time" data-day-start value="{{ substr($day->start_time ?? '', 0, 5) }}" min="{{ min($run?->input_snapshot['days'][$day->itinerary_date]['start'] ?? '23:59', substr($day->start_time ?? '', 0, 5)) }}" aria-label="Start time for day {{ $day->day_number }}"></label>
+                <button type="button" class="button button-outline button-small" data-optimize-day="{{ $day->itinerary_date }}">Optimize this day</button></div>@endif
                 @if(($optimization = $presentation['optimization'] ?? null) && $optimization['date'] === substr($day->itinerary_date, 0, 10) && $optimization['after'])
                 @php($names = fn ($order) => collect($order)->map(fn ($id) => $attractions->get((int) substr($id, 6))?->name ?? $id)->implode(' → '))
                 @php($figures = fn ($part) => round($part['travel_seconds'] / 60, 1).' min · '.round($part['meters'] / 1000, 1).' km'.($part['estimated_legs'] ? ' (partly or fully estimated)' : '').' · '.$version->currency.' '.number_format($part['cost_minor'] / 100, 2).' transport'.($part['unpriced_legs'] ? ' plus '.$part['unpriced_legs'].' not priced' : ''))
@@ -131,7 +131,7 @@
         <ul class="itinerary-map-legend" aria-label="Map legend">
             <li><span class="legend-line is-saved" aria-hidden="true"></span>Saved route</li>
             <li><span class="legend-line is-preview" aria-hidden="true"></span>Current road preview (not saved)</li>
-            <li><span class="legend-line is-none" aria-hidden="true"></span>Estimated legs have no line</li>
+            <li><span class="legend-line is-approximate" aria-hidden="true"></span>Straight line, not a road (approximate)</li>
             <li><span class="legend-square" aria-hidden="true"></span>Explore: catalog places, not scheduled</li>
         </ul>
     </div>

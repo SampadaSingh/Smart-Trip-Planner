@@ -14,5 +14,5 @@
             @endif
         </figure>
     @endif
-    @if($place->description)<p>{{ Illuminate\Support\Str::limit($place->description, 180) }}</p>@endif
+    @if($place->description)<p class="itinerary-card-description">{{ Illuminate\Support\Str::limit($place->description, 180) }}</p>@endif
 @endif

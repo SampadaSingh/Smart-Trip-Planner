@@ -26,6 +26,11 @@ export function initializeItineraryWorkspace(L, manager) {
             control.setAttribute('aria-pressed', String(control.dataset.itineraryPanel === panel)));
     }
     // Highlights one stop in both the list and the map. `reveal` scrolls and focuses the list entry.
+    const stopPoint = stop => {
+        if (stop?.latitude == null || stop.longitude == null) return null;
+        const point = [Number(stop.latitude), Number(stop.longitude)];
+        return point.every(Number.isFinite) && Math.abs(point[0]) <= 90 && Math.abs(point[1]) <= 180 ? point : null;
+    };
     const select = (id, reveal = false) => {
         selected = id;
         let target;
@@ -96,17 +101,31 @@ export function initializeItineraryWorkspace(L, manager) {
         }
         let withheld = 0;
         let estimated = 0;
+        // A leg without road geometry is joined by a dotted straight line, so the order stays readable. It is not a road.
+        const straight = new Map();
+        let last = null;
         for (const route of day?.routes || []) {
+            const from = stopPoint(route.points?.[0]) || last;
+            const to = stopPoint(route.points?.[1]);
             const coordinates = visibleRoadGeometry(route);
+            let drawn = Boolean(coordinates);
             if (coordinates) L.polyline(coordinates, { color, weight: 5, className: 'itinerary-saved-line' }).addTo(layer);
             else if (route.status === 'estimated') {
                 estimated++;
                 // Trek legs without a mapped path keep a straight line between stops, drawn dashed as an estimate.
                 if (route.provider === 'straight_line' && route.geometry) {
-                    try { L.polyline(routeCoordinates(route.geometry), { color, weight: 3, opacity: 0.7, dashArray: '6 8', className: 'itinerary-estimate-line' }).addTo(layer); } catch { /* invalid saved line */ }
+                    try { L.polyline(routeCoordinates(route.geometry), { color, weight: 3, opacity: 0.7, dashArray: '6 8', className: 'itinerary-estimate-line' }).addTo(layer); drawn = true; } catch { /* invalid saved line */ }
                 }
             }
             else withheld++;
+            if (!drawn && from && to && (from[0] !== to[0] || from[1] !== to[1])) {
+                const line = L.polyline([from, to], { color, weight: 3, opacity: 0.85, dashArray: '1 8', lineCap: 'round', className: 'itinerary-straight-line' });
+                line.addTo(layer);
+                line.bindTooltip?.('Approximate straight line, not a road route', { sticky: true });
+                straight.set(route, line);
+            }
+            // A stop without coordinates is bridged from the last one that has them.
+            last = to || from;
         }
         // Resolve only consecutive saved legs, sequentially, sharing cached results across day switches.
         if (config.routeUrl && !exploring) (async () => {
@@ -125,6 +144,7 @@ export function initializeItineraryWorkspace(L, manager) {
                     const result = await loadRoad(route);
                     if (owner.signal.aborted || currentRender !== render) return;
                     L.polyline(routeCoordinates(result.geometry), { color, weight: 4, opacity: 0.85, dashArray: '8 9', className: 'itinerary-preview-line' }).addTo(layer);
+                    if (straight.has(route)) { layer.removeLayer?.(straight.get(route)); straight.delete(route); }
                     available++;
                     if (status) status.textContent = `Current road preview: ${(result.distance_meters / 1000).toFixed(1)} km · ${Math.round(result.duration_seconds / 60)} min. Saved schedule and estimates are unchanged.`;
                 } catch (error) {
@@ -132,9 +152,9 @@ export function initializeItineraryWorkspace(L, manager) {
                     if (currentRender === render && status && !owner.signal.aborted) status.textContent = `No route line: ${error.message}`;
                 }
             }
-            if (currentRender === render && !owner.signal.aborted) manager.notify(`${available} road line(s) shown (dashed lines are current previews, not saved routes). ${estimated ? `${estimated} travel leg(s) are estimates without route lines.` : ''} ${unavailable ? `${unavailable} leg(s) unavailable.` : 'Select a stop to inspect it.'}`);
+            if (currentRender === render && !owner.signal.aborted) manager.notify(`${available} road line(s) shown (dashed lines are current previews, not saved routes). ${estimated ? `${estimated} travel leg(s) are estimates.` : ''} ${straight.size ? `${straight.size} dotted line(s) are approximate, not roads.` : ''} ${unavailable ? `${unavailable} leg(s) unavailable.` : 'Select a stop to inspect it.'}`);
         })();
-        manager.notify(estimated || withheld ? `${estimated} travel estimate(s) have no route lines. ${withheld} road leg(s) need a route preview or review.` : 'Select a numbered marker or a card to explore.');
+        manager.notify(straight.size ? `${straight.size} dotted line(s) are approximate straight connections, not roads.` : 'Select a numbered marker or a card to explore.');
         fit();
         if (exploring && typeof IntersectionObserver !== 'undefined') {
             observer = new IntersectionObserver(entries => {

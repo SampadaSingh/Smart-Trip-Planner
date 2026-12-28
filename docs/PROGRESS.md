@@ -2,6 +2,13 @@
 
 Last updated: **2026-12-24 (Asia/Kathmandu)**.
 
+## 2026-12-24: Compact itinerary page with day route lines
+
+- Title, trip facts (including distance) and actions share one header card; notices are one thin line each; the day rail, agenda and map fill the screen. Stop cards are shorter.
+- The map joins the selected day's stops in visit order. Saved road geometry and road previews are used when available; otherwise a dotted straight line in the day colour is drawn and labelled "not a road". Explore places are never joined.
+- On small screens the site header scrolls away so the Plan/Map switch and the days stay in reach.
+- Presentation only: no planning, pricing, routing or database changes. Checked at 320 to 1920 px from rendered test data.
+
 ## 2026-12-24: Shortest order is kept, and edits keep what the traveller set
 
 - **Cause of the wrong routes:** after 2-opt, `SegmentSchedule::improve` accepted the packages' usual order even when it took up to 10% longer (since d25df69), and 2-opt itself stopped after 2 passes and 12 moves. The usual order now only breaks ties and 2-opt uses its documented limits. Engine `complete-journey-v6`.
