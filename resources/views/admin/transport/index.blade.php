@@ -45,7 +45,7 @@
                         <tr>
                             <td class="admin-strong">{{ $rate->mode?->name ?? 'Unknown mode' }}<small>{{ $rate->destination?->name ?? 'All destinations' }}</small></td>
                             <td>{{ $label($rate->rate_method ?? '—') }}@if ($rate->fare_basis)<small>{{ $label($rate->fare_basis) }}</small>@endif</td>
-                            <td class="num">{{ $rate->base_fare !== null ? $rate->currency.' '.$rate->base_fare : '—' }}</td>
+                            <td class="num">{{ $rate->base_fare !== null ? $rate->currency.' '.$rate->base_fare : '—' }}@if ($rate->minimum_fare !== null)<small>Minimum {{ $rate->currency }} {{ $rate->minimum_fare }}</small>@endif</td>
                             <td class="num">{{ $rate->rate_per_km ?? '—' }}</td>
                             <td class="admin-nowrap">{{ $rate->effective_from?->format('M j, Y') ?? 'Open' }}<small>until {{ $rate->effective_to?->format('M j, Y') ?? 'open' }}@unless ($rate->is_active) · inactive @endunless</small></td>
                             <td><x-admin.badge :tone="$rate->is_estimate ? 'yellow' : ($rate->verified_at ? 'green' : 'neutral')">{{ $rate->is_estimate ? 'Estimate' : ($rate->verified_at ? 'Verified' : 'Unverified') }}</x-admin.badge></td>
@@ -61,7 +61,7 @@
 
     <section class="admin-card admin-card-flush" aria-labelledby="fares-heading" id="route-fares">
         <div class="admin-card-heading admin-card-heading-pad">
-            <div><h2 id="fares-heading">Published route fares</h2><p class="admin-card-sub">Imported from official fare notices (<code>php artisan transport:import-dotm</code>); read-only.</p></div>
+            <div><h2 id="fares-heading">Published route fares</h2><p class="admin-card-sub">DoTM fares (<code>php artisan transport:import-dotm</code>) and a few researched bus and jeep fares; read-only.</p></div>
         </div>
         <div class="admin-card-toolbar">
             <x-admin.search-bar :action="route('admin.transport-pricing.index').'#route-fares'" :value="$filters['q'] ?? ''" placeholder="Origin or destination" label="Search route fares" :clear="(bool) array_filter($filters)" :clear-url="route('admin.transport-pricing.index').'#route-fares'">
@@ -71,7 +71,7 @@
         </div>
         <div class="admin-table-wrap">
             <table class="admin-table">
-                <thead><tr><th scope="col">Route</th><th scope="col">Mode</th><th scope="col" class="num">Distance</th><th scope="col" class="num">Normal / deluxe</th><th scope="col">Validity</th><th scope="col">Source</th></tr></thead>
+                <thead><tr><th scope="col">Route</th><th scope="col">Mode</th><th scope="col" class="num">Distance</th><th scope="col" class="num">Per person<small>Normal / deluxe</small></th><th scope="col">Validity</th><th scope="col">Source</th></tr></thead>
                 <tbody>
                     @forelse ($fares as $fare)
                         <tr>

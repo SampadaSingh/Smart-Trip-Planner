@@ -240,13 +240,15 @@ final class ItineraryProposalWriter
         $leg = $matrix->leg($event['from'], $event['to'], $date);
         $officialId = $leg['official_route_fare_id'] ?? null;
         $priced = empty($leg['unpriced']);
+        // A listed fare whose date nobody has checked is shown as published, not official.
+        $listed = $officialId !== null && ! empty($leg['is_estimate']);
         $rate = $officialId === null ? ($rates[$leg['rate_id'] ?? ''] ?? null) : [
-            'basis' => 'per_person', 'cost_kind' => 'passenger_fare', 'is_estimate' => false,
-            'source' => $leg['source_url'].' ('.$leg['fare_category'].'; DoTM route #'.$officialId.')',
+            'basis' => 'per_person', 'cost_kind' => 'passenger_fare', 'is_estimate' => $listed,
+            'source' => $leg['source_url'].' ('.$leg['fare_category'].'; route fare #'.$officialId.')',
         ];
         $ruleType = $priced ? ($officialId === null ? 'transport_rate' : 'official_bus_route') : null;
         $ruleId = $officialId ?? $leg['rate_id'];
-        $evidenceType = ! $priced ? null : ($officialId !== null ? 'official' : (($rate['is_estimate'] ?? false) ? 'estimated' : 'published'));
+        $evidenceType = ! $priced ? null : ($officialId !== null ? ($listed ? 'published' : 'official') : (($rate['is_estimate'] ?? false) ? 'estimated' : 'published'));
         $a = $proposal['points'][$event['from']];
         $b = $proposal['points'][$event['to']];
         $category = $a['destination'] !== null && $b['destination'] !== null && $a['destination'] !== $b['destination']
@@ -284,7 +286,7 @@ final class ItineraryProposalWriter
             return $leg['cost_minor'];
         }
         $quantity = $rate['basis'] === 'per_person' ? $input['travelers'] : 1;
-        $kind = $officialId !== null ? 'Official '.$leg['fare_category'].' bus fare: '
+        $kind = $officialId !== null ? ($listed ? 'Listed ' : 'Official ').$leg['fare_category'].' bus fare: '
             : (($rate['cost_kind'] ?? 'passenger_fare') === 'operating' ? 'Operating cost estimate: ' : 'Transport estimate: ');
         $this->estimate($version, $day, $category, $kind.$a['label'].' → '.$b['label'], $quantity, $leg['cost_minor'], $input['currency'], $rate['source'],
             ($rate['is_estimate'] ?? false) || $rate['basis'] === 'per_vehicle',

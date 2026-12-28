@@ -42,7 +42,7 @@ class KathmanduPlanningSeederTest extends TestCase
         $this->assertFalse($rate->fresh()->is_active);
         $this->assertDatabaseCount('attractions', 1);
         $this->assertDatabaseCount('attraction_opening_hours', 7);
-        $this->assertDatabaseCount('transport_rates', 7);
+        $this->assertDatabaseCount('transport_rates', 11);
         $this->assertDatabaseCount('users', 0);
     }
 }

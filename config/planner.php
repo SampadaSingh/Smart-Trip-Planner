@@ -54,7 +54,7 @@ return [
         'pause_every_minutes' => 240,
         'pause_minutes' => 30,
         // Shared transport runs between towns; a village beyond one needs a change to a local jeep, bus or taxi.
-        'shared_modes' => ['public-bus'],
+        'shared_modes' => ['public-bus', 'sumo-jeep'],
         'hub_min_km' => 1.5,
         'hub_max_km' => 40,
         'hub_max_detour' => 1.6,

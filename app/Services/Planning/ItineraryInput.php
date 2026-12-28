@@ -61,14 +61,18 @@ final class ItineraryInput
                 ->where(fn ($query) => $query->whereNull('effective_from')->orWhere('effective_from', '<', $trip->end_date->addDay()->toDateString()))
                 ->where(fn ($query) => $query->whereNull('effective_to')->orWhere('effective_to', '>=', $trip->start_date->toDateString()))
                 ->orderBy('id')->limit(257)->get();
-            $bus = $selectedMode?->mode_code === 'public-bus' ? $selectedMode : null;
+            // Buses and shared jeeps have route fares.
+            $bus = in_array($selectedMode?->mode_code, ['public-bus', 'sumo-jeep'], true) ? $selectedMode : null;
             $names = $trip->destinations->isNotEmpty() ? $trip->destinations->pluck('name') : collect([$trip->primaryDestination?->name])->filter();
-            $keys = $names->map(fn ($name) => DotmFareImporter::key($name))->all();
+            // The start and finish towns count too: most journeys begin outside the chosen destinations.
+            $keys = $names->concat(explode(',', $trip->start_location_text.','.$trip->end_location_text))
+                ->map(fn ($name) => DotmFareImporter::key(trim((string) $name)))->filter()->unique()->values()->all();
             $officialFares = $bus === null ? collect() : TransportRouteFare::where('transport_mode_id', $bus->id)
-                ->where('validity_status', 'confirmed')->where('is_active', true)
-                ->whereIn('origin_key', $keys)->whereIn('destination_key', $keys)
-                ->where('effective_from', '<=', $trip->end_date->toDateString())
-                ->where(fn ($query) => $query->whereNull('effective_to')->orWhere('effective_to', '>=', $trip->start_date->toDateString()))
+                ->where('is_active', true)->whereIn('origin_key', $keys)->whereIn('destination_key', $keys)
+                ->where(fn ($query) => $query->where('validity_status', 'pending')
+                    ->orWhere(fn ($query) => $query->where('validity_status', 'confirmed')
+                        ->where('effective_from', '<=', $trip->end_date->toDateString())
+                        ->where(fn ($query) => $query->whereNull('effective_to')->orWhere('effective_to', '>=', $trip->start_date->toDateString()))))
                 ->orderBy('id')->limit(257)->get();
 
             return [

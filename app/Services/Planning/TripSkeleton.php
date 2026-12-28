@@ -220,7 +220,7 @@ final class TripSkeleton
                 isset($journey['via']) => 0,
                 ! $room => $visits,
                 // An intercity bus runs between town centres, and its fare covers only that journey.
-                ($this->input['mode']['code'] ?? null) === 'public-bus' => 0,
+                in_array($this->input['mode']['code'] ?? null, ['public-bus', 'sumo-jeep'], true) => 0,
                 default => min($visits, (int) config('planner.transfer.max_visits')),
             };
         }

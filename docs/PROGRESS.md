@@ -2,6 +2,29 @@
 
 Last updated: **2026-12-28 (Asia/Kathmandu)**.
 
+## 2026-12-28: More Sumo / jeep fares
+
+- Added listed seat fares (Kathmandu to Pokhara 850, Gorkha 640, Birgunj 1,000, Janakpur 1,150, Dharan 1,900, Jiri 1,200; Hetauda to Bharatpur 350). Sources are booking and travel pages found by web search; none is official and no Balkhu operator price list was found.
+- Admin transport pricing: route fares are headed **Per person**, and a rule's minimum fare shows under its base.
+- Live database updated with `RoadTransportModeSeeder`. Checks: seeder, DoTM and admin tests (83), `npm run build`; admin page not checked in the browser.
+
+## 2026-12-28: Sumo / jeep option and more fares
+
+- New transport mode **Sumo / jeep (shared)**: NPR 8 per estimated km, minimum 100, with listed fares Kathmandu-Hetauda 600 and Salleri 3,500.
+- Researched bus fares for routes DoTM does not list: Hetauda 400, Bharatpur 600 (tourist 1,000). Stored in `transport_route_fares` as `researched`, pending.
+- Kathmandu, Lalitpur and Bhaktapur now count as one city for bus fares (25 to about 40). Taxi minimum 300 (assumption).
+- Live database updated with `RoadTransportModeSeeder`. Still estimates: unlisted routes use a per-km rate, and towns outside the valley and Pokhara have no local bus rate.
+- Removed a test assertion for the profile hint text removed earlier. Checks: full PHP test suite and `npm run build`; not checked in the browser.
+
+## 2026-12-28: Bus estimates use the DoTM fare list
+
+- Trip estimates now use the DoTM route fare (ordinary bus) between the two towns, both directions, shortest listed road. Unchecked rows stay "pending" and are shown as "DoTM listed" estimates. Before, they were never used.
+- Routes not listed: NPR 4.50 per estimated km (was 3), minimum 25. Short, hilly routes such as Kathmandu-Hetauda still come out low (about 250; Sumo seats are reported at 500-750).
+- Local bus, minimum NPR 25 in Kathmandu, Lalitpur, Bhaktapur and Pokhara. Student fare (NPR 20) is not modelled. Replaced a Kathmandu rate edited in admin (20 + 1/km, minimum 20).
+- Live database updated; saved itineraries keep their old figures until regenerated.
+- Prices compared with news, booking and travel pages from web search; tourist/deluxe tickets cost about 1.2-1.5 times the DoTM ordinary fare or more.
+- Checks: transport, itinerary and planning tests passed.
+
 ## 2026-12-28: Explore photos and easier filtering
 
 - Explore showed no photos because place data only read reviewed media and local files. It now also uses the catalog's Wikimedia photo, in the result list and the place details.

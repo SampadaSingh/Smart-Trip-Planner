@@ -38,7 +38,7 @@ class DotmFareImportTest extends TestCase
 
         $this->assertSame(200, $importer->import($rows)['created']);
         $this->assertSame(200, $importer->import($rows)['unchanged']);
-        $this->assertDatabaseCount('transport_route_fares', 200);
+        $this->assertDatabaseCount('transport_route_fares', 211);
         $this->assertDatabaseHas('transport_route_fares', ['source_record_id' => '1', 'origin' => 'City 1',
             'normal_fare' => '500.00', 'previous_fare' => '490.00', 'validity_status' => 'pending', 'effective_from' => null]);
 
@@ -52,7 +52,7 @@ class DotmFareImportTest extends TestCase
         $changed = $importer->import($importer->parse($this->page(510)));
         $this->assertSame(1, $changed['created']);
         $this->assertSame(1, $changed['superseded']);
-        $this->assertDatabaseCount('transport_route_fares', 201);
+        $this->assertDatabaseCount('transport_route_fares', 212);
         $this->assertDatabaseHas('transport_route_fares', ['source_record_id' => '1', 'normal_fare' => '500.00',
             'validity_status' => 'superseded', 'is_active' => 0]);
         $this->assertDatabaseHas('transport_route_fares', ['source_record_id' => '1', 'normal_fare' => '510.00',
@@ -90,7 +90,7 @@ class DotmFareImportTest extends TestCase
 
         try {
             $this->assertSame(1, Artisan::call('transport:import-dotm', ['--file' => $file]));
-            $this->assertDatabaseCount('transport_route_fares', 200);
+            $this->assertDatabaseCount('transport_route_fares', 211);
             Log::shouldHaveReceived('error')->once();
         } finally {
             unlink($file);
@@ -125,10 +125,15 @@ class DotmFareImportTest extends TestCase
         [$matrix] = app(ItineraryRoadFares::class)->matrix($input, $points, ['2026-12-10' => []]);
         $this->assertSame(100000, $matrix->leg('region-1', 'region-2', '2026-12-10')['cost_minor']);
         $this->assertSame(17, $matrix->leg('region-1', 'region-2', '2026-12-10')['official_route_fare_id']);
-        $this->assertSame(60000, $matrix->leg('region-2', 'region-1', '2026-12-10')['cost_minor']);
+        $this->assertSame(90000, $matrix->leg('region-2', 'region-1', '2026-12-10')['cost_minor']);
+        // A listed fare that is not date-checked still prices the journey, both ways, marked as an estimate.
+        $listed = array_replace($input, ['official_bus_fares' => [array_replace($official, ['validity_status' => 'pending', 'effective_from' => null])]]);
+        [$listedMatrix] = app(ItineraryRoadFares::class)->matrix($listed, $points, ['2026-12-10' => []]);
+        $this->assertSame(100000, $listedMatrix->leg('region-2', 'region-1', '2026-12-10')['cost_minor']);
+        $this->assertTrue($listedMatrix->leg('region-2', 'region-1', '2026-12-10')['is_estimate']);
         $input['official_bus_fares'][0]['distance_km'] = '200.00';
         [$fallbackMatrix] = app(ItineraryRoadFares::class)->matrix($input, $points, ['2026-12-10' => []]);
-        $this->assertSame(60000, $fallbackMatrix->leg('region-1', 'region-2', '2026-12-10')['cost_minor']);
+        $this->assertSame(90000, $fallbackMatrix->leg('region-1', 'region-2', '2026-12-10')['cost_minor']);
         $localPoints = ['place-1' => ['latitude' => 27.7, 'longitude' => 85.3, 'destination' => 'region-2'],
             'place-2' => ['latitude' => 27.8, 'longitude' => 85.4, 'destination' => 'region-2']];
         [$localMatrix] = app(ItineraryRoadFares::class)->matrix($input, $localPoints, ['2026-12-10' => []]);

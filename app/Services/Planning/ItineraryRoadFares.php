@@ -8,6 +8,8 @@ use App\Services\Geographic\GeographicException;
 
 final class ItineraryRoadFares
 {
+    private const VALLEY_TOWNS = ['Kathmandu', 'Lalitpur', 'Bhaktapur'];
+
     public function __construct(private PlanningSnapshotFactory $factory, private TransportCostEstimator $costs, private OfficialBusFareMatcher $official) {}
 
     public function matrix(array $input, array $points, array $days): array
@@ -61,21 +63,23 @@ final class ItineraryRoadFares
                         $scope = $candidate;
                     }
                 }
+                // Kathmandu, Lalitpur and Bhaktapur are one city to a bus passenger.
+                $names = array_map(fn ($point) => $input['destinations'][$point['destination'] ?? '']['label'] ?? null, [$origin, $target]);
+                if (($input['mode']['code'] ?? null) === 'public-bus' && $scope === null
+                    && array_diff($names, self::VALLEY_TOWNS) === [] && $leg['meters'] <= 40_000) {
+                    $scope = $origin['destination'];
+                }
                 $intercityBaseLeg = $scope === null && $this->anchor($from, $origin) && $this->anchor($to, $target);
                 $leg['dated_fares'] = [];
                 foreach ($days as $date => $day) {
-                    if (($input['mode']['code'] ?? null) === 'public-bus' && $intercityBaseLeg
-                        && ($road->source['distance_type'] ?? null) === 'road') {
-                        $originName = $input['destinations'][$origin['destination'] ?? '']['label'] ?? null;
-                        $targetName = $input['destinations'][$target['destination'] ?? '']['label'] ?? null;
-                        $official = $originName && $targetName ? $this->official->match(
-                            $input['official_bus_fares'] ?? [], $originName, $targetName, $date, $input['bus_category'] ?? 'normal'
-                        ) : null;
-                        if ($official !== null && abs($leg['meters'] / 1000 - (float) $official['distance_km']) / (float) $official['distance_km'] <= 0.20) {
+                    if (in_array($input['mode']['code'] ?? null, ['public-bus', 'sumo-jeep'], true) && $intercityBaseLeg) {
+                        [$official, $checked] = $this->listedFare($input, $origin, $target, $leg['meters'],
+                            ($road->source['distance_type'] ?? null) === 'road', $date);
+                        if ($official !== null) {
                             $officialEstimate = $this->costs->estimate([
                                 'currency' => 'NPR', 'source' => $official['source_notice_url'] ?? $official['source_url'], 'basis' => 'per_person',
                                 'method' => 'fixed', 'base' => $official['selected_amount'], 'per_km' => null,
-                                'minimum' => null, 'cost_kind' => 'passenger_fare', 'is_estimate' => false,
+                                'minimum' => null, 'cost_kind' => 'passenger_fare', 'is_estimate' => ! $checked,
                             ], $leg['meters'], $input['travelers'], $input['currency']);
                             if ($officialEstimate !== null) {
                                 $leg['dated_fares'][$date] = $officialEstimate + [
@@ -105,6 +109,41 @@ final class ItineraryRoadFares
         }
 
         return [new DirectedTravelMatrix($legs, $road->source), $legs];
+    }
+
+    /**
+     * The DoTM fare between the two towns, and whether its date has been checked. The listed distance must suit
+     * the leg, so that a namesake town elsewhere in the country does not borrow the fare.
+     *
+     * @return array{0: ?array, 1: bool}
+     */
+    private function listedFare(array $input, array $origin, array $target, float $meters, bool $roadDistance, string $date): array
+    {
+        // The start and finish are addresses, so any part of their name may be the town.
+        $names = fn (array $point) => isset($input['destinations'][$point['destination'] ?? ''])
+            ? [$input['destinations'][$point['destination']]['label']]
+            : array_map('trim', explode(',', $point['label'] ?? ''));
+        $fares = $input['official_bus_fares'] ?? [];
+        $category = $input['bus_category'] ?? 'normal';
+        $km = $meters / 1000;
+        foreach ([true, false] as $checked) {
+            foreach ($names($origin) as $from) {
+                foreach ($names($target) as $to) {
+                    $fare = $checked ? $this->official->match($fares, $from, $to, $date, $category)
+                        : $this->official->published($fares, $from, $to, $category);
+                    if ($fare === null || $km <= 0) {
+                        continue;
+                    }
+                    $ratio = (float) $fare['distance_km'] / $km;
+                    // A routed distance should agree closely; a straight-line estimate falls well short of hill roads.
+                    if ($roadDistance ? abs(1 - $km / (float) $fare['distance_km']) <= 0.20 : $ratio >= 0.7 && $ratio <= 3.5) {
+                        return [$fare, $checked];
+                    }
+                }
+            }
+        }
+
+        return [null, false];
     }
 
     /** Where the map lacks a mountain road, the router goes around by the next country instead of saying so. */

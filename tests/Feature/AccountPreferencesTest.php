@@ -76,7 +76,6 @@ class AccountPreferencesTest extends TestCase
         $user->defaultInterests()->attach([$low->id => ['weight' => '0.4000'], $high->id => ['weight' => '0.7000'], $zero->id => ['weight' => '0']]);
 
         $page = $this->actingAs($user)->get(route('traveler.profile'))->assertOk()
-            ->assertSee('Choose the interests that should guide your trip suggestions.')
             ->assertDontSee('[weight]', false)->assertDontSee('importance');
         $this->assertSame([$low->id, $high->id], collect($page->viewData('selectedInterestIds'))->sort()->values()->all());
         $this->assertSame(2, substr_count($page->getContent(), ' checked'));

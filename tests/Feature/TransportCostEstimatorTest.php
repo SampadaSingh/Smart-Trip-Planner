@@ -38,9 +38,9 @@ class TransportCostEstimatorTest extends TestCase
         $this->assertNull($costs->estimate($this->rate('motorcycle-scooter'), 10000, 3, 'NPR'));
         $this->assertSame(16000, $costs->estimate($this->rate('private-car'), 10000, 4, 'NPR')['cost_minor']);
         $this->assertNull($costs->estimate($this->rate('private-car'), 10000, 5, 'NPR'));
-        $this->assertSame(15000, $costs->estimate($this->rate('public-bus'), 5000, 3, 'NPR')['cost_minor']);
-        $this->assertSame(18000, $costs->estimate($this->rate('public-bus'), 20000, 3, 'NPR')['cost_minor']);
-        $this->assertSame(17800, $costs->estimate($this->rate('kathmandu-day-taxi'), 2000, 4, 'NPR')['cost_minor']);
+        $this->assertSame(7500, $costs->estimate($this->rate('public-bus'), 5000, 3, 'NPR')['cost_minor']);
+        $this->assertSame(27000, $costs->estimate($this->rate('public-bus'), 20000, 3, 'NPR')['cost_minor']);
+        $this->assertSame(30000, $costs->estimate($this->rate('kathmandu-day-taxi'), 2000, 4, 'NPR')['cost_minor']);
         $kathmandu = Destination::where('name', 'Kathmandu')->firstOrFail();
         $local = TransportMode::where('mode_code', 'public-bus')->firstOrFail()->rates()->where('destination_id', $kathmandu->id)->sole();
         $localRate = $this->rate('public-bus');
@@ -48,7 +48,8 @@ class TransportCostEstimatorTest extends TestCase
         $localRate['base'] = $local->base_fare;
         $localRate['per_km'] = $local->rate_per_km;
         $localRate['minimum'] = $local->minimum_fare;
-        $this->assertSame(4600, $costs->estimate($localRate, 10000, 2, 'NPR')['cost_minor']);
+        $this->assertSame(6600, $costs->estimate($localRate, 10000, 2, 'NPR')['cost_minor']);
+        $this->assertSame(5000, $costs->estimate($localRate, 2000, 2, 'NPR')['cost_minor']);
         $taxi = $this->rate('kathmandu-day-taxi');
         $taxi['minimum'] = '200.00';
         $this->assertSame(20000, $costs->estimate($taxi, 1000, 4, 'NPR')['cost_minor']);

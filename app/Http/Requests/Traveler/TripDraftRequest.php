@@ -75,7 +75,7 @@ class TripDraftRequest extends FormRequest
     public function rules(): array
     {
         $guided = $this->guided() && ! $this->savingDraft();
-        $guidedCodes = ['public-bus', 'kathmandu-day-taxi', 'private-car', 'motorcycle-scooter', 'bicycle', 'walking'];
+        $guidedCodes = ['public-bus', 'sumo-jeep', 'kathmandu-day-taxi', 'private-car', 'motorcycle-scooter', 'bicycle', 'walking'];
         $rules = [
             'user_id' => ['prohibited'], 'status' => ['prohibited'], 'trip_id' => ['prohibited'],
             'input_revision' => $this->route('trip') ? ['required', 'integer', 'min:1'] : ['prohibited'],

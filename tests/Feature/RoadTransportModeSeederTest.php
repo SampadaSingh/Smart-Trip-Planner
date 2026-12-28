@@ -52,8 +52,8 @@ class RoadTransportModeSeederTest extends TestCase
 
         $this->assertSame('Administrator reviewed description', $car->fresh()->description);
         $this->assertFalse($rate->fresh()->is_active);
-        $this->assertDatabaseCount('transport_modes', 7);
-        $this->assertDatabaseCount('transport_rates', 6);
+        $this->assertDatabaseCount('transport_modes', 8);
+        $this->assertDatabaseCount('transport_rates', 7);
     }
 
     public function test_a_new_road_mode_can_be_saved_on_a_trip_draft(): void

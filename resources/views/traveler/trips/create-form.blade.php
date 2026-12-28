@@ -2,7 +2,7 @@
     $selectedDestinations = array_values((array) old('destination_ids', [$prefill['destination_id'] ?? null])) ?: [null];
     $selectedTagIds = old('interest_tag_ids', array_keys($selectedInterests));
     $selectedModeIds = array_map('strval', old('transport_mode_ids', $selectedModes));
-    $transportLabels = ['public-bus' => 'Bus', 'kathmandu-day-taxi' => 'Taxi', 'private-car' => 'Private car', 'motorcycle-scooter' => 'Bike / scooter', 'bicycle' => 'Bicycle', 'walking' => 'Walking'];
+    $transportLabels = ['public-bus' => 'Bus', 'sumo-jeep' => 'Sumo / jeep', 'kathmandu-day-taxi' => 'Taxi', 'private-car' => 'Private car', 'motorcycle-scooter' => 'Bike / scooter', 'bicycle' => 'Bicycle', 'walking' => 'Walking'];
 @endphp
 <div class="mx-auto max-w-6xl" data-guided-trip>
     <div class="mb-8 border-b border-line pb-7 sm:mb-10">
