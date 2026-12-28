@@ -287,3 +287,21 @@
 .planner-shell .planner-place-copy select { min-height: 36px; padding: 4px 8px; font-size: 13px; border: 1px solid #dfe7e2; border-radius: 6px; }
 .planner-shell .planner-trip-actions a, .planner-trip-summary a { display: inline-flex; align-items: center; min-height: 36px; }
 .planner-shell #nearby-radius { min-height: 36px; }
+/* Explore: filters that apply on tap, and photo thumbnails in the results. */
+.planner-where { margin-top: 10px; }
+.planner-search-form .planner-category-chips { margin: 12px 0 8px; }
+.planner-search-form .planner-category-chips button, .planner-quick-toggles span { display: inline-flex; align-items: center; min-height: 32px; padding: 6px 12px; border: 1px solid #d5e2da; border-radius: 999px; background: #fff; color: #3f5d4d; font-size: 12px; cursor: pointer; }
+.planner-search-form .planner-category-chips button[aria-pressed="true"] { border-color: #167c68; background: #167c68; color: #fff; }
+.planner-quick-toggles { display: flex; flex-wrap: wrap; gap: 6px; }
+.planner-quick-toggles label { position: relative; }
+.planner-quick-toggles input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.planner-quick-toggles span { border-style: dashed; }
+.planner-quick-toggles input:checked + span { border: 1px solid #167c68; background: #e3f2ea; color: #0f5546; font-weight: 600; }
+.planner-quick-toggles input:checked + span::before { content: "✓"; margin-right: 5px; }
+.planner-quick-toggles input:focus-visible + span { outline: 2px solid #167c68; outline-offset: 2px; }
+.planner-clear-filters { font-size: 12px; min-height: 30px; }
+.planner-clear-filters[hidden] { display: none; }
+.planner-place-list .place-list-item { grid-template-columns: 76px minmax(0,1fr); cursor: pointer; }
+.planner-place-thumb { width: 76px; height: 76px; object-fit: cover; border-radius: 9px; background: #eff5f0; }
+.planner-place-list .planner-place-symbol { width: 76px; height: 76px; }
+.planner-place-copy p.field-hint { font-size: 10px; }

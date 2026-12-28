@@ -197,14 +197,7 @@ class GeographicCatalogService
     {
         $primaryMedia = $place->primaryMedia();
 
-        $imageUrl = null;
-        $imageAttribution = null;
-        if ($primaryMedia) {
-            $imageUrl = $primaryMedia->displayUrl();
-            $imageAttribution = $primaryMedia->formattedAttribution();
-        } elseif ($place->image_path) {
-            $imageUrl = asset($place->image_path);
-        }
+        $imageAttribution = $primaryMedia?->formattedAttribution();
 
         $factSummary = ! filled($place->description) ? $this->descriptions->composeAttractionSummary($place) : null;
 
@@ -227,7 +220,7 @@ class GeographicCatalogService
             'description' => $place->description,
             'short_description' => $place->short_description,
             'fact_summary' => $factSummary,
-            'image_url' => $imageUrl,
+            'image_url' => $place->photoUrl(),
             'image_attribution' => $imageAttribution,
             'media_license' => $primaryMedia?->license,
             'media_source_url' => $primaryMedia?->source_url,

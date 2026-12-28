@@ -2,6 +2,14 @@
 
 Last updated: **2026-12-28 (Asia/Kathmandu)**.
 
+## 2026-12-28: Explore photos and easier filtering
+
+- Explore showed no photos because place data only read reviewed media and local files. It now also uses the catalog's Wikimedia photo, in the result list and the place details.
+- Filters: Where, category chips (all of them, plus All), Free entry / Open now / Family-friendly toggles, Clear filters, and the rest under **More filters**. Choices apply as soon as they change.
+- Result cards have a thumbnail and open on a click anywhere. The "Saved choices" tab on Explore is now **My route**.
+- Renamed the "Demo Administrator" account to "Administrator" (live database and the seed default).
+- Checks: related PHP tests (283) and JavaScript tests passed, `npm run build` passed, checked in the browser as a visitor.
+
 ## 2026-12-28: "Free" for zero entry fees on Explore
 
 - Place details on the Explore map printed a zero fee as "0 NPR per person"; it now says **Free**. The place page already did.

@@ -25,16 +25,12 @@
     @forelse($places as $place)
         @php
             $available = $place->is_active && $place->destination?->is_active;
-            $commons = $place->commons_image_url;
-            $image = $place->primaryMedia()?->displayUrl() ?? ($place->image_path ? asset($place->image_path) : null)
-                // Wikimedia serves a resized copy on request; the originals are several megabytes each.
-                ?? ($commons && str_contains($commons, '/wiki/Special:FilePath/') && ! str_contains($commons, '?') ? $commons.'?width=640' : $commons);
             $about = $place->description ?: app(\App\Services\Geographic\FactBackedDescriptionService::class)->composeAttractionSummary($place);
             $fee = $place->displayFee(auth()->user()->nationality);
             $minutes = $place->estimated_visit_minutes;
         @endphp
         <li>
-            <x-trip-card :title="$place->name" :href="$available ? route('geographic.places.show', $place) : null" :place="$place->destination?->name" :image="$image ?: null"
+            <x-trip-card :title="$place->name" :href="$available ? route('geographic.places.show', $place) : null" :place="$place->destination?->name" :image="$place->photoUrl()"
                 :chips="[['label' => $place->category?->name ?? 'Uncategorized', 'tone' => 'kind']]" :excerpt="$about ? \Illuminate\Support\Str::limit($about, 160) : null"
                 :price-lead="$fee === null ? null : 'Entry'" :price="$fee === null ? null : ((float) $fee > 0 ? $place->fee_currency.' '.number_format((float) $fee) : 'Free')"
                 :price-note="! $available ? 'Currently unavailable' : ($fee === null ? 'Entry fee not recorded' : null)"

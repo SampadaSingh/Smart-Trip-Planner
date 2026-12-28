@@ -2,7 +2,7 @@
 
 return [
     'admin' => [
-        'name' => 'Demo Administrator',
+        'name' => 'Administrator',
         'email' => env('SEED_ADMIN_EMAIL', 'admin@smarttrip.test'),
         'password' => env('SEED_ADMIN_PASSWORD'),
     ],

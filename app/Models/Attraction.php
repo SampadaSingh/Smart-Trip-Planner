@@ -285,6 +285,19 @@ class Attraction extends Model
     }
 
     /** The ticket this visitor pays. A Nepali ticket that is not recorded falls back to the standard one. */
+    /** The best photo we hold: reviewed media, a local file, then the Wikimedia Commons image. */
+    public function photoUrl(): ?string
+    {
+        $url = $this->primaryMedia()?->displayUrl() ?? ($this->image_path ? asset($this->image_path) : null);
+        if ($url !== null || blank($this->commons_image_url)) {
+            return $url;
+        }
+        // Wikimedia serves a resized copy on request; the originals are several megabytes each.
+        $resize = str_contains($this->commons_image_url, '/wiki/Special:FilePath/') && ! str_contains($this->commons_image_url, '?');
+
+        return $resize ? $this->commons_image_url.'?width=640' : $this->commons_image_url;
+    }
+
     public function feeFor(?string $nationality): ?string
     {
         return $nationality === 'nepali' ? $this->nepali_entrance_fee ?? $this->entrance_fee : $this->entrance_fee;

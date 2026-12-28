@@ -249,7 +249,9 @@ export function initializeDiscovery(root, manager) {
         for (const place of rows) {
             const article = textElement('article', '', 'place-list-item'); article.dataset.placeCard = placeKey(place);
             const copy = textElement('div', '', 'planner-place-copy');
-            const symbol = textElement('span', '⌖', 'planner-place-symbol'); symbol.setAttribute('aria-hidden', 'true');
+            const symbol = place.image_url ? document.createElement('img') : textElement('span', '⌖', 'planner-place-symbol');
+            if (place.image_url) { symbol.src = place.image_url; symbol.alt = ''; symbol.loading = 'lazy'; symbol.className = 'planner-place-thumb'; }
+            else symbol.setAttribute('aria-hidden', 'true');
             copy.append(textElement('span', place.category || 'Place', 'eyebrow'));
             const heading = textElement('h2', ''); const buttonName = textElement('button', place.name, 'place-name-button'); buttonName.type = 'button'; buttonName.dataset.selectPlace = placeKey(place); heading.append(buttonName); copy.append(heading);
             copy.append(textElement('p', `${place.destination || ''}`));
@@ -258,13 +260,7 @@ export function initializeDiscovery(root, manager) {
             } else if (place.fact_summary) {
                 copy.append(textElement('p', place.fact_summary.slice(0, 180), 'field-hint'));
             }
-            if (place.image_url) {
-                const figure = document.createElement('figure');
-                const image = document.createElement('img'); image.src = place.image_url; image.alt = place.name; image.loading = 'lazy'; image.className = 'itinerary-photo';
-                figure.append(image);
-                if (place.image_attribution) figure.append(textElement('figcaption', place.image_attribution, 'field-hint'));
-                copy.append(figure);
-            }
+            if (place.image_url && place.image_attribution) copy.append(textElement('p', place.image_attribution, 'field-hint'));
             if (place.distance_meters !== null && place.distance_meters !== undefined) copy.append(textElement('p', `${(place.distance_meters / 1000).toFixed(2)} km straight-line distance`, 'field-hint'));
             const button = textElement('button', 'Show on map ↗', 'text-link'); button.type = 'button'; button.dataset.selectPlace = placeKey(place); copy.append(button); article.append(symbol, copy); list.append(article);
             if (place.record_type === 'attraction' && manager.config.itineraryAdd) {
@@ -555,6 +551,12 @@ export function initializeDiscovery(root, manager) {
         const button = event.target.closest('[data-select-place]');
         if (button && places.has(button.dataset.selectPlace)) {
             select(places.get(button.dataset.selectPlace), true, true);
+            return;
+        }
+        // The whole card opens the place, apart from its own links and controls.
+        const card = event.target.closest('[data-place-card]');
+        if (card && places.has(card.dataset.placeCard) && !event.target.closest('a, button, input, select, label, form')) {
+            select(places.get(card.dataset.placeCard), true, true);
         }
     });
     on(root, 'map:select', (event) => select(event.detail.place, false, event.detail.focus));
