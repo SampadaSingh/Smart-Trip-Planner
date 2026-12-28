@@ -19,18 +19,9 @@ class UpdateProfileRequest extends FormRequest
             $this->merge(['preferred_currency' => strtoupper($this->input('preferred_currency'))]);
         }
 
-        if ($this->boolean('interests_present') && ! $this->exists('interests')) {
-            $this->merge(['interests' => []]);
-        }
-
-        // Blank weights in the full HTML form mean an unselected interest.
-        // Keep malformed rows so validation rejects them instead of hiding them.
-        if (is_array($this->input('interests'))) {
-            $this->merge(['interests' => array_values(array_filter(
-                $this->input('interests'),
-                fn ($row) => ! (is_array($row) && array_key_exists('weight', $row)
-                    && in_array($row['weight'], ['', null], true)),
-            ))]);
+        // With every tag unticked the browser sends no list, which clears the selection.
+        if ($this->boolean('interests_present') && ! $this->exists('interest_tag_ids')) {
+            $this->merge(['interest_tag_ids' => []]);
         }
     }
 
@@ -51,11 +42,9 @@ class UpdateProfileRequest extends FormRequest
             'default_transport_mode_id' => ['sometimes', 'nullable', 'integer', Rule::exists('transport_modes', 'id')->where(fn ($query) => $query->where('is_active', true)
                 ->where(fn ($query) => $query->whereIn('routing_profile', config('geographic.osrm.profiles', []))
                     ->orWhere(fn ($query) => $query->whereNull('routing_profile')->whereBetween('estimated_speed_kph', [1, 120])->whereBetween('distance_factor', [1, 3]))))],
-            'interests' => ['sometimes', 'array', 'max:50'],
+            'interest_tag_ids' => ['sometimes', 'array', 'max:50'],
             'interests_present' => ['sometimes', 'boolean'],
-            'interests.*' => ['array:tag_id,weight'],
-            'interests.*.tag_id' => ['required', 'integer', 'distinct', Rule::exists('interest_tags', 'id')->where('is_active', true)],
-            'interests.*.weight' => ['required', 'numeric', 'between:0,1', 'decimal:0,4'],
+            'interest_tag_ids.*' => ['required', 'integer', 'distinct', Rule::exists('interest_tags', 'id')->where('is_active', true)],
         ];
     }
 }

@@ -119,7 +119,7 @@ final class PackageRecommendationService
             $next = $user->trips()->with(['destinations:id,name', 'primaryDestination:id,name', 'interests'])
                 ->inState(...TripLifecycle::EDITABLE)->whereDate('end_date', '>=', today())->latest('id')->first();
             $latest = $next ?? $user->trips()->whereNull('archived_at')->latest('id')->first();
-            $weights = fn ($tags, string $pivot) => $tags->where('is_active', true)->mapWithKeys(fn ($tag) => [$tag->id => (float) $tag->pivot->{$pivot}])->filter(fn ($weight) => $weight > 0)->all();
+            $weights = fn ($tags, string $pivot) => $tags->where('is_active', true)->filter(fn ($tag) => $tag->pivot->{$pivot} > 0)->mapWithKeys(fn ($tag) => [$tag->id => 1.0])->all();
             $profile['interests'] = $profile['interests'] ?: $weights($user->defaultInterests()->get(), 'weight')
                 ?: ($next ? $weights($next->interests, 'importance_weight') : []);
             $profile['destinations'] = $next ? ($next->destinations->pluck('name')->all() ?: array_filter([$next->primaryDestination?->name])) : [];

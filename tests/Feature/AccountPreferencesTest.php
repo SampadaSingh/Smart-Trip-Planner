@@ -14,7 +14,7 @@ class AccountPreferencesTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_profile_saves_weighted_interests_active_transport_and_supported_currency(): void
+    public function test_profile_saves_selected_interests_active_transport_and_supported_currency(): void
     {
         $user = User::factory()->create();
         $tag = InterestTag::create(['name' => 'Heritage', 'slug' => 'heritage']);
@@ -23,12 +23,12 @@ class AccountPreferencesTest extends TestCase
         $this->actingAs($user)->put(route('traveler.profile.update'), $this->payload($user, [
             'preferred_currency' => 'usd',
             'default_transport_mode_id' => $mode->id,
-            'interests' => [['tag_id' => $tag->id, 'weight' => '0.7500']],
+            'interest_tag_ids' => [(string) $tag->id],
         ]))->assertRedirect(route('traveler.profile'))->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('users', ['id' => $user->id, 'preferred_currency' => 'USD']);
         $this->assertDatabaseHas('user_preferences', ['user_id' => $user->id, 'default_currency' => 'USD', 'default_transport_mode_id' => $mode->id]);
-        $this->assertDatabaseHas('user_interest_preferences', ['user_id' => $user->id, 'tag_id' => $tag->id, 'weight' => '0.7500']);
+        $this->assertDatabaseHas('user_interest_preferences', ['user_id' => $user->id, 'tag_id' => $tag->id, 'weight' => 1]);
     }
 
     public function test_preferred_trek_difficulty_is_saved_kept_when_omitted_and_validated(): void
@@ -57,10 +57,10 @@ class AccountPreferencesTest extends TestCase
         $user->defaultInterests()->attach($first->id, ['weight' => '1.0000']);
 
         $this->actingAs($user)->put(route('traveler.profile.update'), $this->payload($user, [
-            'interests' => [['tag_id' => $second->id, 'weight' => '0']],
+            'interests_present' => '1', 'interest_tag_ids' => [$second->id],
         ]))->assertSessionHasNoErrors();
         $this->assertDatabaseMissing('user_interest_preferences', ['user_id' => $user->id, 'tag_id' => $first->id]);
-        $this->assertDatabaseHas('user_interest_preferences', ['user_id' => $user->id, 'tag_id' => $second->id, 'weight' => 0]);
+        $this->assertDatabaseHas('user_interest_preferences', ['user_id' => $user->id, 'tag_id' => $second->id, 'weight' => 1]);
 
         $this->put(route('traveler.profile.update'), $this->payload($user))->assertSessionHasNoErrors();
         $this->assertSame(1, $user->defaultInterests()->count());
@@ -69,17 +69,17 @@ class AccountPreferencesTest extends TestCase
         $this->assertSame(0, $user->defaultInterests()->count());
     }
 
-    public function test_blank_html_interest_weights_are_unselected_and_do_not_replace_with_zero(): void
+    public function test_old_numeric_weights_show_as_equal_selections_without_weight_inputs(): void
     {
         $user = User::factory()->create();
-        $tag = InterestTag::create(['name' => 'Heritage', 'slug' => 'heritage']);
-        $user->defaultInterests()->attach($tag->id, ['weight' => '1.0000']);
+        [$low, $high, $zero] = array_map(fn ($name) => InterestTag::create(['name' => $name, 'slug' => strtolower($name)]), ['Culture', 'Nature', 'Food']);
+        $user->defaultInterests()->attach([$low->id => ['weight' => '0.4000'], $high->id => ['weight' => '0.7000'], $zero->id => ['weight' => '0']]);
 
-        $this->actingAs($user)->put(route('traveler.profile.update'), $this->payload($user, [
-            'interests' => [$tag->id => ['tag_id' => (string) $tag->id, 'weight' => '']],
-        ]))->assertSessionHasNoErrors();
-
-        $this->assertSame(0, $user->defaultInterests()->count());
+        $page = $this->actingAs($user)->get(route('traveler.profile'))->assertOk()
+            ->assertSee('Choose the interests that should guide your trip suggestions.')
+            ->assertDontSee('[weight]', false)->assertDontSee('importance');
+        $this->assertSame([$low->id, $high->id], collect($page->viewData('selectedInterestIds'))->sort()->values()->all());
+        $this->assertSame(2, substr_count($page->getContent(), ' checked'));
     }
 
     #[DataProvider('invalidPreferences')]
@@ -99,12 +99,9 @@ class AccountPreferencesTest extends TestCase
         return [
             'unsupported three-letter currency' => [['preferred_currency' => 'ZZZ'], 'preferred_currency'],
             'missing transport' => [['default_transport_mode_id' => 999999], 'default_transport_mode_id'],
-            'negative weight' => [['interests' => [['tag_id' => 999999, 'weight' => '-0.01']]], 'interests.0.weight'],
-            'weight greater than one' => [['interests' => [['tag_id' => 999999, 'weight' => '1.01']]], 'interests.0.weight'],
-            'excess weight precision' => [['interests' => [['tag_id' => 999999, 'weight' => '0.12345']]], 'interests.0.weight'],
-            'unknown interest' => [['interests' => [['tag_id' => 999999, 'weight' => '0.5']]], 'interests.0.tag_id'],
-            'unexpected nested field' => [['interests' => [['tag_id' => 999999, 'weight' => '0.5', 'user_id' => 99]]], 'interests.0'],
-            'malformed interest row' => [['interests' => ['malformed']], 'interests.0'],
+            'unknown interest' => [['interest_tag_ids' => [999999]], 'interest_tag_ids.0'],
+            'malformed interest' => [['interest_tag_ids' => ['malformed']], 'interest_tag_ids.0'],
+            'interests not a list' => [['interest_tag_ids' => 'culture'], 'interest_tag_ids'],
         ];
     }
 
@@ -116,8 +113,8 @@ class AccountPreferencesTest extends TestCase
 
         $this->actingAs($user)->put(route('traveler.profile.update'), $this->payload($user, [
             'default_transport_mode_id' => $mode->id,
-            'interests' => [['tag_id' => $tag->id, 'weight' => '0.5'], ['tag_id' => $tag->id, 'weight' => '1']],
-        ]))->assertSessionHasErrors(['default_transport_mode_id', 'interests.0.tag_id']);
+            'interest_tag_ids' => [$tag->id, $tag->id],
+        ]))->assertSessionHasErrors(['default_transport_mode_id', 'interest_tag_ids.0']);
 
         $this->assertDatabaseCount('user_interest_preferences', 0);
     }
@@ -186,14 +183,14 @@ class AccountPreferencesTest extends TestCase
             ->assertSee('Driving')->assertDontSee('Inactive interest');
     }
 
-    public function test_duplicate_active_interests_are_rejected_instead_of_overwriting_weights(): void
+    public function test_duplicate_active_interests_are_rejected(): void
     {
         $user = User::factory()->create();
         $tag = InterestTag::create(['name' => 'Culture', 'slug' => 'culture']);
 
         $this->actingAs($user)->put(route('traveler.profile.update'), $this->payload($user, [
-            'interests' => [['tag_id' => $tag->id, 'weight' => '0.5'], ['tag_id' => $tag->id, 'weight' => '1']],
-        ]))->assertSessionHasErrors('interests.0.tag_id');
+            'interest_tag_ids' => [$tag->id, $tag->id],
+        ]))->assertSessionHasErrors('interest_tag_ids.0');
 
         $this->assertDatabaseCount('user_interest_preferences', 0);
         $this->assertDatabaseCount('user_preferences', 0);

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\InterestTag;
 use App\Models\GenerationRun;
 use App\Models\TransportMode;
 use App\Models\Trip;
@@ -206,7 +207,7 @@ class TripDraftWorkflowTest extends TestCase
         $trip = $this->draft($user);
         $this->assertSame('USD', $trip->budget_currency);
         $this->assertSame('relaxed', $trip->travel_pace);
-        $this->assertSame('0.625', rtrim((string) $trip->interests->first()->pivot->importance_weight, '0'));
+        $this->assertEquals(1.0, $trip->interests->first()->pivot->importance_weight);
         $this->assertSame([$data['mode']->id], $trip->transportModes->modelKeys());
         $this->assertDatabaseHas('trip_preferences', ['trip_id' => $trip->id, 'indoor_outdoor_preference' => 'outdoor']);
         $user->update(['preferred_currency' => 'NPR']);
@@ -217,6 +218,28 @@ class TripDraftWorkflowTest extends TestCase
         $this->assertSame(1, $trip->fresh()->input_revision);
         $this->assertSame(1, $trip->fresh()->interests()->count());
         $this->assertSame(1, $trip->fresh()->transportModes()->count());
+    }
+
+    public function test_old_weights_reach_new_and_edited_trips_as_equal_selected_interests(): void
+    {
+        $data = PlanningCatalogFixture::dataset();
+        $user = User::factory()->create();
+        $first = $data['places'][0]->tags->first();
+        $second = InterestTag::create(['name' => 'Second', 'slug' => 'second', 'is_active' => true]);
+        $zero = InterestTag::create(['name' => 'Zero', 'slug' => 'zero', 'is_active' => true]);
+        $user->defaultInterests()->attach([$first->id => ['weight' => '0.4000'], $second->id => ['weight' => '0.7000'], $zero->id => ['weight' => '0']]);
+        $weights = fn ($trip) => $trip->interests()->orderBy('interest_tags.id')->get()->mapWithKeys(fn ($tag) => [$tag->id => (float) $tag->pivot->importance_weight])->all();
+
+        $trip = $this->draft($user);
+        $this->assertSame([$first->id => 1.0, $second->id => 1.0], $weights($trip));
+        $this->get(route('traveler.trips.edit', $trip))->assertOk()->assertSee('name="interest_tag_ids[]"', false)->assertDontSee('[weight]', false);
+
+        $this->put(route('traveler.trips.update', $trip), $this->payload(['input_revision' => 1, 'interests_present' => '1', 'interest_tag_ids' => [(string) $second->id]]))
+            ->assertSessionHasNoErrors();
+        $this->assertSame([$second->id => 1.0], $weights($trip));
+
+        $this->put(route('traveler.trips.update', $trip), $this->payload(['input_revision' => 2, 'interests_present' => '1']))->assertSessionHasNoErrors();
+        $this->assertSame([], $weights($trip));
     }
 
     public function test_settings_destinations_windows_endpoints_and_weighted_choices_round_trip(): void

@@ -38,7 +38,7 @@ class TripDraftService
                 'trip_id' => $trip->id, 'indoor_outdoor_preference' => $defaults?->indoor_outdoor_preference ?? 'mixed',
                 'created_at' => now(), 'updated_at' => now(),
             ]);
-            $trip->interests()->sync($user->defaultInterests()->where('is_active', true)->get()->mapWithKeys(fn ($tag) => [$tag->id => ['importance_weight' => $tag->pivot->weight]])->all());
+            $trip->interests()->sync($user->defaultInterests()->where('is_active', true)->wherePivot('weight', '>', 0)->pluck('interest_tags.id')->mapWithKeys(fn ($id) => [$id => ['importance_weight' => 1.0]])->all());
             if ($defaults?->defaultTransportMode?->isSupported()) {
                 $trip->transportModes()->attach($defaults->default_transport_mode_id);
             }

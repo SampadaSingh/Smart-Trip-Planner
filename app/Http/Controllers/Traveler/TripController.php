@@ -60,7 +60,7 @@ class TripController extends Controller
         return view('traveler.trips.edit', $this->formData($trip) + [
             'prefill' => $this->prefill($request),
             'preference' => $defaults?->indoor_outdoor_preference ?? 'mixed',
-            'selectedInterests' => $request->user()->defaultInterests->mapWithKeys(fn ($tag) => [$tag->id => $tag->pivot->weight])->all(),
+            'selectedInterests' => $request->user()->defaultInterests->filter(fn ($tag) => $tag->pivot->weight > 0)->mapWithKeys(fn ($tag) => [$tag->id => true])->all(),
             'selectedModes' => $defaults?->defaultTransportMode?->isSupported() ? [$defaults->default_transport_mode_id] : [],
         ]);
     }
@@ -141,7 +141,7 @@ class TripController extends Controller
 
         return view('traveler.trips.edit', $this->formData($trip) + [
             'preference' => DB::table('trip_preferences')->where('trip_id', $trip->id)->value('indoor_outdoor_preference') ?? 'mixed',
-            'selectedInterests' => $trip->interests->mapWithKeys(fn ($tag) => [$tag->id => $tag->pivot->importance_weight])->all(),
+            'selectedInterests' => $trip->interests->filter(fn ($tag) => $tag->pivot->importance_weight > 0)->mapWithKeys(fn ($tag) => [$tag->id => true])->all(),
             'selectedModes' => $trip->transportModes->modelKeys(),
         ]);
     }

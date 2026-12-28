@@ -52,12 +52,9 @@ class ProfileService
 
             $user->preferences()->updateOrCreate([], $preferences);
 
-            if (array_key_exists('interests', $data)) {
-                $interests = [];
-                foreach ($data['interests'] as $interest) {
-                    $interests[$interest['tag_id']] = ['weight' => $interest['weight']];
-                }
-                $user->defaultInterests()->sync($interests);
+            // The weight column is kept for scoring; every selected interest is stored as equal.
+            if (array_key_exists('interest_tag_ids', $data)) {
+                $user->defaultInterests()->sync(array_fill_keys($data['interest_tag_ids'], ['weight' => 1.0]));
             }
         });
     }

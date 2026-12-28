@@ -2,6 +2,11 @@
 
 Last updated: **2026-12-28 (Asia/Kathmandu)**.
 
+## 2026-12-28: Travel interests are simple tags
+
+- Profile and trip editing show selectable tags instead of 0 to 1 weight boxes. Selected interests are saved with weight 1.0.
+- Older weights need no migration: any positive weight counts as selected, and new trips and recommendations treat selections equally. Existing trips keep their weights until their form is saved.
+
 ## 2026-12-28: Saved packages listed with saved places
 
 - Saved Places now lists saved packages too, newest first, with a remove button. Before, they appeared only behind the "Saved packages" link on Treks & packages.

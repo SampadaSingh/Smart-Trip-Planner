@@ -51,10 +51,10 @@ class MySqlAccountPreferencesTest extends TestCase
             'name' => $user->name, 'email' => $user->email, 'preferred_currency' => 'NPR',
             'default_travel_pace' => 'relaxed', 'indoor_outdoor_preference' => 'mixed',
             'default_transport_mode_id' => $mode->id,
-            'interests' => [['tag_id' => $tag->id, 'weight' => '0.6250']],
+            'interest_tag_ids' => [$tag->id],
         ])->assertRedirect(route('traveler.profile'))->assertSessionHasNoErrors();
 
-        $this->assertSame('0.6250', $user->fresh()->defaultInterests->first()->pivot->weight);
+        $this->assertSame('1.0000', $user->fresh()->defaultInterests->first()->pivot->weight);
         $this->assertSame($mode->id, $user->fresh()->preferences->defaultTransportMode->id);
         $this->assertRejected(['user_id' => $user->id, 'tag_id' => $tag->id, 'weight' => '0.5'], 1062);
         $this->assertRejected(['user_id' => $user->id, 'tag_id' => $second->id, 'weight' => '1.01'], 3819);

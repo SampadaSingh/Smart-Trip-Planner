@@ -52,6 +52,10 @@ class TripDraftRequest extends FormRequest
                 ], $restDays) : [],
             ]);
         }
+        // The edit form sends ticked tags only; they are weighted equally.
+        if ($this->route('trip') && is_array($this->input('interest_tag_ids'))) {
+            $this->merge(['interests' => array_map(fn ($id) => ['tag_id' => $id, 'weight' => '1.0000'], array_values($this->input('interest_tag_ids')))]);
+        }
         if ($this->input('route_type') === 'return_to_start') {
             $this->merge(['end_location_text' => null, 'end_latitude' => null, 'end_longitude' => null]);
         }

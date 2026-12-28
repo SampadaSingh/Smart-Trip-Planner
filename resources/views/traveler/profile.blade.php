@@ -154,29 +154,9 @@
 
         <section class="profile-form-section" aria-labelledby="interest-heading">
             <h2 id="interest-heading">Default travel interests</h2>
-            <p class="field-hint" id="interest-help">Set importance from 0 to 1. Leave a weight blank to leave that interest unselected. Trip-specific choices can override these defaults later.</p>
-            <input type="hidden" name="interests_present" value="1">
-            @php
-                $oldInterests = old('interests', []);
-                $submittedInterests = collect(is_array($oldInterests) ? $oldInterests : [])->filter(fn ($row) => is_array($row) && isset($row['tag_id']) && is_scalar($row['tag_id']))->keyBy('tag_id');
-            @endphp
-            <div class="profile-form-grid">
-                @forelse ($interestTags as $tag)
-                    @php
-                        $weight = session()->hasOldInput('interests')
-                            ? data_get($submittedInterests->get($tag->id), 'weight', '')
-                            : $interestWeights->get($tag->id, '');
-                    @endphp
-                    <div class="form-field">
-                        <label for="interest-{{ $tag->id }}">{{ $tag->name }}</label>
-                        <input type="hidden" name="interests[{{ $tag->id }}][tag_id]" value="{{ $tag->id }}">
-                        <input id="interest-{{ $tag->id }}" type="number" name="interests[{{ $tag->id }}][weight]" value="{{ is_scalar($weight) ? $weight : '' }}" min="0" max="1" step="0.0001" placeholder="Not selected" aria-describedby="interest-help">
-                    </div>
-                @empty
-                    <p class="field-hint">No interests are available yet. Choices will appear when curated interests are added.</p>
-                @endforelse
-            </div>
-            @foreach ($errors->get('interests*') as $messages)
+            <p class="field-hint" id="interest-help">Choose the interests that should guide your trip suggestions.</p>
+            <x-interest-chips :tags="$interestTags" :selected="session()->hasOldInput() ? old('interest_tag_ids', []) : $selectedInterestIds" class="mt-4" role="group" aria-labelledby="interest-heading" aria-describedby="interest-help" />
+            @foreach ($errors->get('interest_tag_ids*') as $messages)
                 @foreach ($messages as $message)
                     <p class="field-error">{{ $message }}</p>
                 @endforeach
@@ -185,5 +165,4 @@
 
         <button class="button button-primary" type="submit">Save profile and preferences</button>
     </form>
-    <p class="auth-note"><a href="{{ route('account.password.edit') }}">Change your password</a></p>
 @endsection
