@@ -2,6 +2,12 @@
 
 Last updated: **2026-12-28 (Asia/Kathmandu)**.
 
+## 2026-12-28: Simpler profile page
+
+- The profile is one narrow page with three sections (About you, How you like to travel, What you enjoy) and one Save button, instead of three tabs across the full width.
+- Current password appears only when the email address is changed. Fields, validation and saving are unchanged.
+- Checks: profile and preference tests and JavaScript tests passed, `npm run build` passed; checked in the browser at desktop and 375px from sample data.
+
 ## 2026-12-28: Expenses redesigned as a shared ledger
 
 - `/app/expenses` shows active trips, total shared expenses and outstanding money, then one table row per trip (tripmates, spent, outstanding, your own balance, status).

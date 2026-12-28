@@ -1,5 +1,17 @@
 export function initializeWorkspaceForms(root = document) {
-    root.querySelectorAll('.workspace-page form[data-trip-editor]:not([data-guided-form]), .workspace-page form.profile-form').forEach(form => {
+    // The current password is only needed when the email address changes.
+    root.querySelectorAll('[data-email-password]').forEach(field => {
+        const email = field.closest('form').querySelector('[data-original-email]');
+        const update = () => {
+            const changed = email.value.trim().toLowerCase() !== email.dataset.originalEmail.toLowerCase();
+            field.hidden = !changed && !field.hasAttribute('data-keep-open');
+            if (field.hidden) field.querySelector('input').value = '';
+        };
+        email.addEventListener('input', update);
+        update();
+    });
+
+    root.querySelectorAll('.workspace-page form[data-trip-editor]:not([data-guided-form]), .workspace-page form.profile-form:not(.profile-simple)').forEach(form => {
         const sections = [...form.children].filter(child => child.matches('section'));
         if (sections.length < 2) return;
         form.classList.add('workspace-tabbed-form');

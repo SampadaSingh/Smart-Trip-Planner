@@ -111,3 +111,16 @@
 
 /* Recommended trip ideas on the traveller dashboard: full width, cards from trip-cards.css. */
 .workspace-dashboard > #recommendations { grid-column: 1 / -1; }
+
+/* Traveller profile: one narrow page with every section in view. */
+.profile-page { width: 100%; max-width: 720px; margin-inline: auto; }
+.profile-head { margin-bottom: 14px; }
+.profile-head h1 { font-size: clamp(22px, 2vw, 28px); font-weight: 750; color: #105b4d; }
+.profile-head p { margin-top: 4px; font-size: 13px; color: #68766f; }
+.workspace-page .profile-form.profile-simple { gap: 12px; }
+.workspace-page .profile-simple .profile-form-section { padding: 18px 20px; gap: 12px; border-radius: 12px; }
+.workspace-page .profile-simple h2 { font-size: 15px; font-weight: 700; color: #167c68; }
+.workspace-page .profile-simple .form-field { align-content: start; }
+.profile-simple .field-hint { font-size: 12px; line-height: 1.5; }
+.profile-simple .profile-wide { grid-column: 1 / -1; }
+.profile-simple .profile-wide[hidden] { display: none; }

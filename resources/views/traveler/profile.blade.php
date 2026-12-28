@@ -3,13 +3,10 @@
 @section('title', 'Profile and preferences')
 
 @section('content')
-    <section class="workspace-welcome">
-        <div>
-            <p class="eyebrow">Your account</p>
-            <h1>Profile and preferences</h1>
-            <p>Save a few defaults to make future trip planning easier.</p>
-        </div>
-    </section>
+    <div class="profile-page">
+    <header class="profile-head">
+        <h1>Your profile</h1>
+    </header>
 
     @if (session('status'))
         <div class="notice notice-success" role="status">{{ session('status') }}</div>
@@ -18,12 +15,12 @@
         <div class="notice notice-error" role="alert">Please review the highlighted fields.</div>
     @endif
 
-    <form method="POST" action="{{ route('traveler.profile.update') }}" class="profile-form">
+    <form method="POST" action="{{ route('traveler.profile.update') }}" class="profile-form profile-simple">
         @csrf
         @method('PUT')
 
         <section class="profile-form-section">
-            <p class="eyebrow">Account details</p>
+            <h2>About you</h2>
             <div class="profile-form-grid">
                 <div class="form-field">
                     <label for="name">Full name</label>
@@ -34,8 +31,19 @@
                 </div>
                 <div class="form-field">
                     <label for="email">Email address</label>
-                    <input id="email" name="email" type="email" value="{{ old('email', $user->email) }}" autocomplete="email" maxlength="190" required>
+                    <input id="email" name="email" type="email" value="{{ old('email', $user->email) }}" data-original-email="{{ $user->email }}" autocomplete="email" maxlength="190" required>
                     @error('email')
+                        <p class="field-error">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div class="form-field profile-wide" data-email-password @error('current_password') data-keep-open @enderror>
+                    <label for="current_password">Current password</label>
+                    <div class="password-field">
+                        <input id="current_password" name="current_password" type="password" autocomplete="current-password" aria-describedby="email-security-help">
+                        <button class="password-toggle" type="button" data-password-toggle="current_password" aria-controls="current_password" aria-label="Show current password" aria-pressed="false">Show</button>
+                    </div>
+                    <p class="field-hint" id="email-security-help">Needed to change your email address.</p>
+                    @error('current_password')
                         <p class="field-error">{{ $message }}</p>
                     @enderror
                 </div>
@@ -65,20 +73,7 @@
                         @foreach ($currencies as $code => $label)
                             <option value="{{ $code }}" @selected(is_string(old('preferred_currency', $user->preferred_currency)) && strtoupper(old('preferred_currency', $user->preferred_currency)) === $code)>{{ $code }} — {{ $label }}</option>
                         @endforeach
-                    </select>
-                    <p class="field-hint" id="currency-help">Your default denomination. Currency conversion is not provided.</p>
-                    @error('preferred_currency')
-                        <p class="field-error">{{ $message }}</p>
-                    @enderror
-                </div>
-                <div class="form-field">
-                    <label for="current_password">Current password <span class="optional-label">Required for email changes</span></label>
-                    <div class="password-field">
-                        <input id="current_password" name="current_password" type="password" autocomplete="current-password" aria-describedby="email-security-help">
-                        <button class="password-toggle" type="button" data-password-toggle="current_password" aria-controls="current_password" aria-label="Show current password" aria-pressed="false">Show</button>
-                    </div>
-                    <p class="field-hint" id="email-security-help">Leave blank unless you are changing your email address.</p>
-                    @error('current_password')
+                    </select>                    @error('preferred_currency')
                         <p class="field-error">{{ $message }}</p>
                     @enderror
                 </div>
@@ -86,7 +81,7 @@
         </section>
 
         <section class="profile-form-section">
-            <p class="eyebrow">Default travel preferences</p>
+            <h2>How you like to travel</h2>
             <div class="profile-form-grid">
                 <div class="form-field">
                     <label for="default_travel_pace">Travel pace</label>
@@ -103,7 +98,7 @@
                     @enderror
                 </div>
                 <div class="form-field">
-                    <label for="indoor_outdoor_preference">Indoor or outdoor preference</label>
+                    <label for="indoor_outdoor_preference">Indoors or outdoors</label>
                     @php
                         $indoorOutdoor = old('indoor_outdoor_preference', $preferences?->indoor_outdoor_preference ?? 'mixed');
                     @endphp
@@ -117,7 +112,7 @@
                     @enderror
                 </div>
                 <div class="form-field">
-                    <label for="preferred_trek_difficulty">Trek difficulty you are comfortable with</label>
+                    <label for="preferred_trek_difficulty">Trek difficulty</label>
                     @php
                         $trekDifficulty = old('preferred_trek_difficulty', $preferences?->preferred_trek_difficulty ?? '');
                     @endphp
@@ -127,7 +122,7 @@
                         <option value="moderate" @selected($trekDifficulty === 'moderate')>Moderate: 5–6 hour days</option>
                         <option value="hard" @selected($trekDifficulty === 'hard')>Hard: long days and high altitude</option>
                     </select>
-                    <p class="field-hint">Used for trek recommendations. A trek graded hard is not planned when you choose easy.</p>
+                    <p class="field-hint">Easy leaves hard treks out of your plans.</p>
                     @error('preferred_trek_difficulty')
                         <p class="field-error">{{ $message }}</p>
                     @enderror
@@ -153,9 +148,7 @@
         </section>
 
         <section class="profile-form-section" aria-labelledby="interest-heading">
-            <h2 id="interest-heading">Default travel interests</h2>
-            <p class="field-hint" id="interest-help">Choose the interests that should guide your trip suggestions.</p>
-            <x-interest-chips :tags="$interestTags" :selected="session()->hasOldInput() ? old('interest_tag_ids', []) : $selectedInterestIds" class="mt-4" role="group" aria-labelledby="interest-heading" aria-describedby="interest-help" />
+            <h2 id="interest-heading">What you enjoy</h2>            <x-interest-chips :tags="$interestTags" :selected="session()->hasOldInput() ? old('interest_tag_ids', []) : $selectedInterestIds" role="group" aria-labelledby="interest-heading" aria-describedby="interest-help" />
             @foreach ($errors->get('interest_tag_ids*') as $messages)
                 @foreach ($messages as $message)
                     <p class="field-error">{{ $message }}</p>
@@ -163,6 +156,7 @@
             @endforeach
         </section>
 
-        <button class="button button-primary" type="submit">Save profile and preferences</button>
+        <button class="button button-primary" type="submit">Save changes</button>
     </form>
+    </div>
 @endsection
