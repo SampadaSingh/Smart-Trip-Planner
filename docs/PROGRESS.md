@@ -1,6 +1,11 @@
 # Development progress and next steps
 
-Last updated: **2026-12-24 (Asia/Kathmandu)**.
+Last updated: **2026-12-28 (Asia/Kathmandu)**.
+
+## 2026-12-28: Cleaner treks & packages cards
+
+- Package cards no longer show the match reason, the source and updated line, or the photo credit. Ranking is unchanged.
+- The source and photo credit still appear on the package page.
 
 ## 2026-12-24: Compact itinerary page with day route lines
 

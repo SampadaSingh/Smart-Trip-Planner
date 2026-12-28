@@ -69,7 +69,6 @@ class TravelPackageController extends Controller
             'price' => fn (TravelPackage $package) => $this->price($package, $visitor, $currency),
             'routePrice' => fn (TrekkingRoute $route) => $visitor === 'foreigner' ? $this->treks->reference($route) : null,
             'total' => $matching->count() + $routes->count(),
-            'reasons' => $reasons,
             'personalized' => $recommended['personalized'] ?? false,
             'filters' => array_filter($filters),
             'regions' => TravelPackage::visible()->whereNotNull('region')->distinct()->pluck('region')

@@ -36,7 +36,8 @@ class PackageRecommendationTest extends TestCase
             'trekking-and-hiking' => ['High Ridge Trek', 'Matches: Trekking &amp; Hiking']] as $slug => [$name, $reason]) {
             $user = $this->traveler([$slug]);
             $this->assertSame($name, $this->names($user)[0], $slug);
-            $this->actingAs($user)->get(route('packages.index'))->assertOk()->assertSee('Recommended for you')->assertSee($reason, false);
+            $this->actingAs($user)->get(route('packages.index'))->assertOk()->assertSee('Recommended for you')->assertDontSee($reason, false);
+            $this->assertStringStartsWith(html_entity_decode($reason), app(PackageRecommendationService::class)->recommend($user)['items'][0]['reason']);
         }
     }
 
@@ -117,7 +118,7 @@ class PackageRecommendationTest extends TestCase
         $this->get(route('packages.index', ['pace' => 'packed']))->assertSee('High Ridge Trek')->assertDontSee('Lakeside Days');
         $this->get(route('packages.index', ['pace' => 'relaxed']))->assertSee('Lakeside Days')->assertDontSee('High Ridge Trek');
         $this->get(route('packages.index', ['interests' => [$this->tags['wildlife-and-safari']->id]]))->assertSee('Jungle Safari')
-            ->assertSee('Matches: Wildlife &amp; Safari', false)->assertDontSee('Valley Heritage Walk');
+            ->assertDontSee('Matches:')->assertDontSee('Valley Heritage Walk');
         $this->get(route('packages.index', ['budget' => 'cheap']))->assertSessionHasErrors('budget');
     }
 
@@ -134,7 +135,7 @@ class PackageRecommendationTest extends TestCase
         $result = app(PackageRecommendationService::class)->recommend(null);
         $this->assertSame([$packages['High Ridge Trek']->id, 'Popular with other travellers'], [$result['items'][0]['id'], $result['items'][0]['reason']]);
         $this->get(route('packages.index'))->assertSee('Good places to start')->assertDontSee('Recommended for you');
-        $this->actingAs($this->traveler())->get(route('packages.index'))->assertOk()->assertSee('No close match to your preferences yet')->assertSee('Popular with other travellers');
+        $this->actingAs($this->traveler())->get(route('packages.index'))->assertOk()->assertSee('No close match to your preferences yet')->assertDontSee('Popular with other travellers');
     }
 
     public function test_a_short_varied_list_comes_first_and_view_all_reaches_every_package(): void

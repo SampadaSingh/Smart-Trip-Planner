@@ -71,12 +71,9 @@
             <li>
                 <x-trip-card :kind="in_array($package->package_type, ['trek', 'expedition'], true) ? 'trek' : 'sightseeing'" :title="$package->name" :href="route('packages.show', $package)" heading-level="2"
                     :place="$package->region" :days="$package->duration_days" :chips="$chips" :excerpt="$package->description"
-                    :image="$image?->thumbnail_url ?? $image?->image_url" :image-alt="$image?->alt_text ?? $image?->caption" :image-credit="$image?->creditText()"
+                    :image="$image?->thumbnail_url ?? $image?->image_url" :image-alt="$image?->alt_text ?? $image?->caption"
                     :price-lead="$shown['lead'] ?? 'Price'" :price="$shown['text'] ?? null" :price-note="$shown ? ($package->price_basis ?? 'per person') : ($visitor === 'nepali' ? 'local rate not available' : ($visitor ? 'not listed' : 'depends on your nationality'))"
-                    :action="['label' => 'View package', 'method' => 'get', 'url' => route('packages.show', $package)]">
-                    @isset($reasons[$package->id])<p class="package-reason">{{ $reasons[$package->id] }}</p>@endisset
-                    @if($package->sourceText())<p class="package-source">{{ $package->sourceText() }}</p>@endif
-                </x-trip-card>
+                    :action="['label' => 'View package', 'method' => 'get', 'url' => route('packages.show', $package)]" />
             </li>
         @empty
             <li class="empty-state"><div>

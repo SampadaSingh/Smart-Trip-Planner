@@ -141,7 +141,7 @@ class TravelPackagePagesTest extends TestCase
         $public = $this->publish($this->package());
 
         $this->get(route('packages.index'))->assertOk()->assertSee('Fixture Ridge')->assertDontSee('Draft Package')->assertDontSee('Unreviewed Package')
-            ->assertSee('Asha Fixture')->assertSee('Source: Fixture Operator · Updated '.now()->format('j M Y'))->assertDontSee('https://operator.test/treks', false);
+            ->assertDontSee('Asha Fixture')->assertDontSee('Source: Fixture Operator')->assertDontSee('https://operator.test/treks', false);
         $this->get(route('packages.index', ['type' => 'tour']))->assertOk()->assertDontSee('Fixture Ridge');
         foreach ([$draft, $unreviewed] as $hidden) {
             $this->get(route('packages.show', $hidden))->assertNotFound();
