@@ -3,54 +3,32 @@
 namespace App\Services\Geographic;
 
 use App\Models\Attraction;
-use App\Services\TravelPackages\VisitorType;
 
 class FactBackedDescriptionService
 {
+    private const KINDS = ['Heritage' => 'Heritage site', 'Parks and gardens' => 'Park or garden'];
+
     /**
-     * Compose a factual summary strictly from stored verified attributes.
-     * Never invents entrance fees, opening hours, accessibility, or safety claims.
+     * A short neutral introduction for a place without a description of its own, from its stored type and
+     * area. Fees, opening hours and how a value was checked are shown elsewhere and never repeated here.
      */
     public function composeAttractionSummary(Attraction $place): ?string
     {
         $place->loadMissing(['destination', 'category']);
 
-        $parts = [];
-        $category = $place->category?->name ?? ($place->subcategory ? str_replace('_', ' ', $place->subcategory) : null);
+        $kind = $place->category?->name ?? ($place->subcategory ? ucfirst(str_replace('_', ' ', $place->subcategory)) : null);
+        $kind = self::KINDS[$kind] ?? $kind;
         $destination = $place->destination?->name;
 
-        if ($category && $destination) {
-            $parts[] = "{$place->name} is a {$category} located in {$destination}.";
-        } elseif ($destination) {
-            $parts[] = "{$place->name} is located in {$destination}.";
+        $parts = [];
+        if ($kind || $destination) {
+            $parts[] = trim(($kind ?? 'Place').($destination ? ' in '.$destination : '')).'.';
         }
-
-        if (in_array($place->indoor_outdoor, ['indoor', 'outdoor', 'mixed'], true)) {
-            $parts[] = match ($place->indoor_outdoor) {
-                'indoor' => 'Setting: indoor venue.',
-                'outdoor' => 'Setting: outdoor site.',
-                'mixed' => 'Setting: combined indoor and outdoor site.',
-            };
+        if ((int) $place->estimated_visit_minutes > 0) {
+            $parts[] = "Allow about {$place->estimated_visit_minutes} minutes for a visit.";
         }
-
-        if ((int) $place->estimated_visit_minutes > 0 && filled($place->duration_source_notes)) {
-            $parts[] = "Typical reviewed visit duration: {$place->estimated_visit_minutes} minutes.";
-        }
-
-        $fee = $place->displayFee(VisitorType::current());
-        if ($fee !== null && filled($place->fee_currency) && filled($place->fee_basis) && filled($place->fee_source_notes)) {
-            $feeText = (float) $fee === 0.0
-                ? 'Confirmed free admission'
-                : "Recorded entry fee: {$fee} {$place->fee_currency} (".str_replace('_', ' ', $place->fee_basis).')';
-            $parts[] = $feeText.'.';
-        }
-
-        if ($place->hours_status === 'reviewed' && $place->hours_verified_at !== null) {
-            $parts[] = 'Opening schedule verified as of '.$place->hours_verified_at->format('Y-m-d').'.';
-        }
-
-        if (filled($place->accessibility_notes)) {
-            $parts[] = 'Accessibility note: '.rtrim($place->accessibility_notes, '.').'.';
+        if ($accessibility = $place->visitorAccessibility()) {
+            $parts[] = 'Accessibility: '.rtrim($accessibility, '.').'.';
         }
 
         return $parts !== [] ? implode(' ', $parts) : null;

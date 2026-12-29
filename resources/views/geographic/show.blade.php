@@ -34,9 +34,10 @@
             @endif
 
             <dl class="place-facts">
-                @foreach(['address' => 'Address', 'opening_hours' => 'Opening hours', 'phone' => 'Contact phone', 'email' => 'Contact email', 'accessibility_notes' => 'Accessibility'] as $field => $label)
+                @foreach(['address' => 'Address', 'opening_hours' => 'Opening hours', 'phone' => 'Contact phone', 'email' => 'Contact email'] as $field => $label)
                     @if(filled($place->$field))<div><dt>{{ $label }}</dt><dd>{{ $place->$field }}</dd></div>@endif
                 @endforeach
+                @if($accessibility = $place->visitorAccessibility())<div><dt>Accessibility</dt><dd>{{ $accessibility }}</dd></div>@endif
                 @if($place->estimated_visit_minutes)<div><dt>Suggested visit</dt><dd>About {{ $place->estimated_visit_minutes }} minutes</dd></div>@endif
                 @if(filled($place->indoor_outdoor) && $place->indoor_outdoor !== 'unknown')<div><dt>Indoor / outdoor</dt><dd>{{ ucfirst(str_replace('_', ' ', $place->indoor_outdoor)) }}</dd></div>@endif
                 @php

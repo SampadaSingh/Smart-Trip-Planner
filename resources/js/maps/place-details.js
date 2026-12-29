@@ -100,7 +100,7 @@ export function fullNodes(place, others = []) {
         ])),
         section('Close by', list(neighbours(place, others).map(({ other, distance }) => `${other.name} · ${Math.round(distance / 10) * 10} m`))),
         section('Contact', facts([['Phone', place.phone]]), website),
-        section('Source', textElement('p', place.record_type === 'source_place' ? '© OpenStreetMap contributors' : `Trip Planner attraction list${place.verification_status === 'verified' ? ', verified' : ''}`),
+        section('Source', textElement('p', place.record_type === 'source_place' ? '© OpenStreetMap contributors' : 'Trip Planner attraction list'),
             place.image_attribution && textElement('p', `Photo: ${place.image_attribution}`)),
     ].filter(Boolean);
 }

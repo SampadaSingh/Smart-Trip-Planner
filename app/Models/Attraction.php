@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use App\Services\Geographic\PlaceNameNormalizer;
+use App\Support\VisitorText;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -201,6 +203,27 @@ class Attraction extends Model
                 };
             }
         });
+    }
+
+    protected function description(): Attribute
+    {
+        return Attribute::get(fn (?string $value, array $attributes) => VisitorText::clean($value, $attributes['name'] ?? null));
+    }
+
+    protected function shortDescription(): Attribute
+    {
+        return Attribute::get(fn (?string $value, array $attributes) => VisitorText::clean($value, $attributes['name'] ?? null));
+    }
+
+    protected function visitorNotes(): Attribute
+    {
+        return Attribute::get(fn (?string $value) => VisitorText::clean($value));
+    }
+
+    /** What visitors read. Administrators and the planning checks use the full `accessibility_notes`. */
+    public function visitorAccessibility(): ?string
+    {
+        return VisitorText::clean($this->accessibility_notes);
     }
 
     public function sourcePlace(): ?Place

@@ -2,6 +2,18 @@
 
 Last updated: **2026-12-29 (Asia/Kathmandu)**.
 
+## 2026-12-29: Fuller descriptions for catalog attractions
+
+- All 114 attractions have a written visitor description of two or three sentences (what it is, what is there, why it matters), in `database/data/attraction_descriptions.php`. Facts were drawn from Wikipedia introductions where one exists and general knowledge otherwise; places with little public information have shorter, general text and should be checked by someone who knows them. Map-only places are unchanged.
+- Another machine gets the same text with `php artisan catalog:describe-attractions --replace`.
+- Previous values: `storage/app/backups/attraction-descriptions-before-2026-12-29.json`.
+
+## 2026-12-29: Descriptions show only information about the place
+
+- The generated introduction is now short and neutral, for example "Lake in Pokhara. Allow about 90 minutes for a visit." It no longer mentions check dates, fee confirmation, review status or the "demo assumption" notes, and the map panel no longer adds ", verified" to the source line.
+- `App\Support\VisitorText` removes record notes from descriptions, visitor notes and accessibility text when they are read, so later imports are covered too. Stored text is unchanged and the planning checks still use it. 33 map descriptions were affected (phone numbers, "start", "class A", editor remarks).
+- The Garden of Dreams text was edited in the database; its old values are in `storage/app/backups/descriptions-2026-12-29.json`.
+
 ## 2026-12-29: Places reviewed, unreadable names fixed
 
 - On the owner's request, the 37 attractions awaiting review are marked verified in one pass (all 114 are now). Only name and location were checked; opening hours, fees and visit length for these are still unknown, so itineraries keep showing them as estimates. "Maru, Kathmandu" became "Maru", and one temple description was corrected.

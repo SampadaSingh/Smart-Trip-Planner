@@ -2,12 +2,19 @@
 
 namespace App\Models;
 
+use App\Support\VisitorText;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Place extends Model
 {
     protected $guarded = ['id'];
+
+    protected function description(): Attribute
+    {
+        return Attribute::get(fn (?string $value, array $attributes) => VisitorText::clean($value, $attributes['name'] ?? null));
+    }
 
     public function displayName(?string $locale = 'en'): string
     {
