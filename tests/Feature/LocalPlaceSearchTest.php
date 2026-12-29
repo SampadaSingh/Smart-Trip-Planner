@@ -28,6 +28,21 @@ class LocalPlaceSearchTest extends TestCase
         $this->getJson('/api/osm/places/nearby?latitude=28.211&longitude=83.991&radius=1&category=cafes')->assertOk()->assertJsonCount(0, 'data');
     }
 
+    public function test_unnamed_places_stay_on_the_map_but_are_not_search_results(): void
+    {
+        $this->catalog();
+        Place::where('osm_id', 102)->update(['name' => 'OSM way 102', 'name_en' => null, 'names' => null, 'subcategory' => 'water']);
+        $place = Place::where('osm_id', 102)->firstOrFail();
+        $area = http_build_query(['south' => $place->latitude - 0.01, 'north' => $place->latitude + 0.01, 'west' => $place->longitude - 0.01, 'east' => $place->longitude + 0.01]);
+
+        $marker = collect($this->getJson('/api/osm/places/bounds?'.$area)->assertOk()->json('data'))->firstWhere('id', $place->id);
+        $this->assertSame('Unnamed water', $marker['label']);
+        $this->assertTrue($marker['unnamed']);
+        $this->assertFalse($marker['selectable']);
+        $this->getJson('/api/osm/places?q=OSM')->assertOk()->assertJsonCount(0, 'data');
+        $this->assertNotContains($place->id, collect($this->getJson('/api/osm/places')->json('data'))->pluck('id'));
+    }
+
     public function test_details_include_geometry_and_original_tags_with_attribution(): void
     {
         $this->catalog();

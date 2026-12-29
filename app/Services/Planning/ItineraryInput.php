@@ -458,7 +458,9 @@ final class ItineraryInput
         DateTimeImmutable $from, DateTimeImmutable $until, array $missing): array
     {
         $codes = array_column($missing, 'code');
-        $warnings = ['Provisional: this attraction has not been reviewed by an administrator.'];
+        $warnings = [in_array('review', $codes, true)
+            ? 'Provisional: this attraction has not been reviewed by an administrator.'
+            : 'Provisional: some visit details for this attraction are estimates.'];
 
         $minutes = (int) $place->estimated_visit_minutes;
         if ($minutes <= 0) {

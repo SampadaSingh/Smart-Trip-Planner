@@ -153,7 +153,7 @@ final class ItineraryGenerator
             'The generator searches within fixed limits. A different set of places, dates, or route endpoints may produce a better plan.',
         ];
         if (collect($input['attractions'])->contains(fn ($place) => ! $place['issues'] && ! empty($place['provisional']))) {
-            $assumptions[] = 'Some attractions are provisional: they are not yet reviewed, so visit length, opening hours or entry fees may be typical estimates. Each affected stop says what was assumed.';
+            $assumptions[] = 'Some attractions are provisional: some of their details are not confirmed, so visit length, opening hours or entry fees may be typical estimates. Each affected stop says what was assumed.';
         }
         if (array_filter($input['package_evidence']['places'] ?? [])) {
             $assumptions[] = 'Published itineraries slightly raised the ranking of places they often include. Your interests, dates, hours, budget and travel times decided the plan.';

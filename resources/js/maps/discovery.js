@@ -246,7 +246,9 @@ export function initializeDiscovery(root, manager) {
         const rows = (data || []).map(displayPlace);
         places = new Map(rows.map((place) => [placeKey(place), place]));
         list.replaceChildren();
-        for (const place of rows) {
+        // Unnamed places are drawn on the map but not listed.
+        const listed = rows.filter((place) => !place.unnamed);
+        for (const place of listed) {
             const article = textElement('article', '', 'place-list-item'); article.dataset.placeCard = placeKey(place);
             const copy = textElement('div', '', 'planner-place-copy');
             const symbol = place.image_url ? document.createElement('img') : textElement('span', '⌖', 'planner-place-symbol');
@@ -273,7 +275,7 @@ export function initializeDiscovery(root, manager) {
                 const add = textElement('button', 'Add to date', 'button button-outline button-small'); add.type = 'submit'; form.append(label, select, add); copy.append(form);
             }
         }
-        if (!rows.length) list.append(textElement('p', 'No matching places. Try a smaller area, another destination or category.', 'empty-state'));
+        if (!listed.length) list.append(textElement('p', 'No matching places. Try a smaller area, another destination or category.', 'empty-state'));
         manager.setPlaces(markerPlacesWithSelection(rows, selected, manager.config.markerLimit || 250));
         pagination.replaceChildren();
         if (meta && (meta.last_page > 1 || meta.current_page > 1 || meta.has_more)) {
@@ -285,7 +287,7 @@ export function initializeDiscovery(root, manager) {
         }
         status.textContent = message;
         const resultCount = root.querySelector('[data-result-count]');
-        if (resultCount) resultCount.textContent = meta?.total ?? rows.length;
+        if (resultCount) resultCount.textContent = meta?.total ?? listed.length;
         if (selected) select(places.get(placeKey(selected)) || selected, false);
     }
 

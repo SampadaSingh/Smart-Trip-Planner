@@ -66,9 +66,16 @@ class PlaceSearchService
         return $query;
     }
 
+    /** Leaves out places without a name: they are drawn on the map but never listed as results. */
+    public function named(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $query) => $query->where('name', 'not like', 'OSM node %')
+            ->where('name', 'not like', 'OSM way %')->where('name', 'not like', 'OSM relation %'));
+    }
+
     public function search(array $filters, bool $autocomplete = false): array
     {
-        $query = $this->query($filters, $autocomplete)->orderBy('name')->orderBy('id');
+        $query = $this->named($this->query($filters, $autocomplete))->orderBy('name')->orderBy('id');
         $places = $query->simplePaginate($autocomplete ? min(20, $filters['per_page'] ?? 10) : ($filters['per_page'] ?? 25));
 
         return ['data' => $places->getCollection()->map(fn ($place) => $this->serialize($place, $filters['locale'] ?? null)), 'meta' => ['current_page' => $places->currentPage(), 'has_more' => $places->hasMorePages(), 'per_page' => $places->perPage()], 'attribution' => '© OpenStreetMap contributors, ODbL'];
@@ -118,6 +125,11 @@ class PlaceSearchService
     {
         $data = $place->only(self::SUMMARY);
         $data['label'] = $place->displayName($locale ?? 'en');
+        // The importer stores a place without a name as "OSM <type> <id>".
+        $data['unnamed'] = (bool) preg_match('/^OSM (node|way|relation) \d+$/', (string) $data['label']);
+        if ($data['unnamed']) {
+            $data['label'] = $data['name'] = 'Unnamed '.str_replace('_', ' ', in_array($place->subcategory, [null, '', 'yes'], true) ? 'place' : $place->subcategory);
+        }
         $data['record_type'] = 'source_place';
         $data['selection_key'] = 'source_place:'.$place->id;
         $data['verification_status'] = 'unreviewed';
@@ -130,7 +142,7 @@ class PlaceSearchService
         $data['phone'] = $place->phone ?: ($place->osm_tags['contact:phone'] ?? null);
         $data['website'] = preg_match('#^https?://#i', (string) $place->website) ? $place->website : null;
         $data['features'] = $summary->features($place);
-        $data['selectable'] = isset(SourcePlacePromotionService::SELECTABLE[$place->category?->slug]);
+        $data['selectable'] = ! $data['unnamed'] && isset(SourcePlacePromotionService::SELECTABLE[$place->category?->slug]);
         $data['source_url'] = 'https://www.openstreetmap.org/'.$place->osm_type.'/'.$place->osm_id;
         $data['distance_meters'] = isset($place->distance_meters) ? (float) $place->distance_meters : null;
         if ($detail) {
@@ -154,8 +166,6 @@ class PlaceSearchService
         $scale = max(0.1, cos(deg2rad($lat)));
         $dLat = self::AROUND_KM / 111;
         $this->bounds($query, $lat - $dLat, $lng - $dLat / $scale, $lat + $dLat, $lng + $dLat / $scale);
-        $query->whereNotNull('name')->where('name', 'not like', 'OSM node %')->where('name', 'not like', 'OSM way %')
-            ->where('name', 'not like', 'OSM relation %');
         // Sights come before places to eat and stay, which would otherwise fill the first page of a trekking village.
         $services = PlaceCategory::whereIn('slug', self::SERVICES)->pluck('id')->map(fn ($id) => (int) $id)->implode(',') ?: '0';
         $query->orderByRaw('CASE WHEN place_category_id IN ('.$services.') THEN 1 ELSE 0 END')

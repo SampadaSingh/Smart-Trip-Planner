@@ -1,6 +1,14 @@
 # Development progress and next steps
 
-Last updated: **2026-12-28 (Asia/Kathmandu)**.
+Last updated: **2026-12-29 (Asia/Kathmandu)**.
+
+## 2026-12-29: Places reviewed, unreadable names fixed
+
+- On the owner's request, the 37 attractions awaiting review are marked verified in one pass (all 114 are now). Only name and location were checked; opening hours, fees and visit length for these are still unknown, so itineraries keep showing them as estimates. "Maru, Kathmandu" became "Maru", and one temple description was corrected.
+- Map places: 36 were renamed (mostly height-only peaks and passes, e.g. "Peak 6142 m") and 26 meaningless names ("#", "..", "R", bare numbers) became unnamed. A later OSM sync can bring the old names back.
+- Places without a name ("OSM node 123") stay on the map, labelled by type ("Unnamed water"), but are not listed in search results. Nothing was deleted.
+- The 33 height-only peaks and passes were checked against OpenStreetMap and Wikidata by position and height, and the most prominent by web search. Two are second copies of named peaks and were merged into them (3637 m is Muldai, 5405 m is Himnadi Chuli). No name could be confirmed for the other 31, so they keep the height label.
+- Old values: `storage/app/backups/places-review-2026-12-29-145057.json`.
 
 ## 2026-12-28: Simpler generation popup
 

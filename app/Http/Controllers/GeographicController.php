@@ -80,7 +80,7 @@ class GeographicController extends Controller
             $request->merge(['catalog' => 'sources']);
         }
         $places = ($sourceCatalog
-            ? $sources->query($filters)->orderBy('name')->orderBy('id')->simplePaginate(config('geographic.page_size', 25))
+            ? $sources->named($sources->query($filters))->orderBy('name')->orderBy('id')->simplePaginate(config('geographic.page_size', 25))
             : $catalog->searchPaginated($filters, config('geographic.page_size', 25)))
             ->withQueryString();
 
