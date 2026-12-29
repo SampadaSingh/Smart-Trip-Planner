@@ -2,6 +2,14 @@
 
 Last updated: **2026-12-29 (Asia/Kathmandu)**.
 
+## 2026-12-29: Opening hours only where there is a source
+
+- No hours are guessed. Demo schedules and "open at any time" based on the type of place were removed; 14 attractions have sourced hours and the other 100 are "unknown" (itineraries assume 09:00–17:00 with a warning).
+- Venue's own page: Garden of Dreams, Narayanhiti Palace (09:30–14:30, closed Tuesday and Wednesday), Gupteshwor Cave. Shown with "check before you go": Tansen Durbar, Davis Falls, Natural History Museum, Patan Museum, Bat Cave, Shashwat Dham.
+- Still unknown because sources conflict or are missing: Hanuman Dhoka and Mahendra Museum, Pujarimath, Nepal Olympic, Panauti and Old Gurung museums. Boudhanath, Swayambhunath, Basantapur (Kathmandu) Durbar Square, Phewa and Begnas are shown as open 24 hours (check before you go): restored on request from `NepalVerifiedCatalogSeeder`, whose cited pages did not load.
+- Fewer attractions are fully planning-ready and match the "open now / open on" filters.
+- Data: `database/data/attraction_hours.php`; apply elsewhere with `php artisan catalog:set-opening-hours`. Previous values: `storage/app/backups/opening-hours-before-2026-12-29.json`.
+
 ## 2026-12-29: Fuller descriptions for catalog attractions
 
 - All 114 attractions have a written visitor description of two or three sentences (what it is, what is there, why it matters), in `database/data/attraction_descriptions.php`. Facts were drawn from Wikipedia introductions where one exists and general knowledge otherwise; places with little public information have shorter, general text and should be checked by someone who knows them. Map-only places are unchanged.
