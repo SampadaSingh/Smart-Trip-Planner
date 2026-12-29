@@ -17,6 +17,8 @@
         <div class="notice notice-success" role="status">{{ session('status') }}</div>
     @endif
 
+    @include('traveler.partials.trip-invitations')
+
     <section class="dashboard-summary" aria-label="Trip summary">
         <div class="summary-item">
             <span class="summary-number">{{ $tripCount }}</span>

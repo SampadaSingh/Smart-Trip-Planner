@@ -9,7 +9,6 @@ use App\Models\User;
 use App\Services\Expenses\TripExpenses;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -83,21 +82,25 @@ class TripExpensesTest extends TestCase
         $this->assertDatabaseCount('expense_records', 0);
     }
 
-    public function test_email_invitation_requires_a_valid_link_and_the_matching_account_and_can_be_revoked(): void
+    public function test_an_invitation_appears_in_the_invited_account_only_and_can_be_revoked(): void
     {
         $owner = User::factory()->create();
         $guest = User::factory()->create();
+        $stranger = User::factory()->create();
         $trip = $this->trip($owner);
         $this->actingAs($owner)->post(route('traveler.expenses.members.store', $trip), ['name' => 'Travel mate', 'email' => strtoupper($guest->email)])->assertRedirect();
         $member = $trip->expenseMembers()->where('email', $guest->email)->sole();
-        $this->actingAs($guest)->get(route('traveler.expenses.show', $trip))->assertForbidden();
+        $this->assertSame($guest->id, $member->user_id);
+        $this->actingAs($stranger)->get(route('traveler.dashboard'))->assertDontSee('Trip invitations');
         $this->post(route('traveler.expenses.accept', $member))->assertForbidden();
-        $invite = URL::temporarySignedRoute('traveler.expenses.invitation', now()->addHour(), ['member' => $member->id]);
-        $accept = URL::temporarySignedRoute('traveler.expenses.accept', now()->addHour(), ['member' => $member->id]);
-        $this->actingAs($owner)->get($invite)->assertForbidden();
-        $this->post($accept)->assertForbidden();
-        $this->actingAs($guest)->get($invite)->assertOk()->assertSee('Accept invitation');
-        $this->post($accept)->assertRedirect();
+        $this->post(route('traveler.expenses.decline', $member))->assertForbidden();
+        $this->actingAs($guest)->get(route('traveler.expenses.show', $trip))->assertForbidden();
+        foreach (['traveler.dashboard', 'traveler.profile', 'traveler.expenses.index'] as $page) {
+            $this->get(route($page))->assertOk()->assertSee('Trip invitations')->assertSee($trip->title)->assertSee('trip invitations waiting');
+        }
+        $this->post(route('traveler.expenses.accept', $member))->assertRedirect(route('traveler.expenses.show', $trip));
+        $this->post(route('traveler.expenses.accept', $member))->assertRedirect();
+        $this->get(route('traveler.dashboard'))->assertDontSee('Trip invitations');
         $this->get(route('traveler.expenses.index'))->assertOk()->assertSee($trip->title);
         $this->get(route('traveler.expenses.show', $trip))->assertOk();
         $this->putJson(route('traveler.expenses.budget', $trip), ['currency' => 'USD', 'amount' => '100'])->assertForbidden();
@@ -105,7 +108,28 @@ class TripExpensesTest extends TestCase
         $this->get(route('traveler.trips.show', $trip))->assertForbidden();
         $this->actingAs($owner)->delete(route('traveler.expenses.members.destroy', [$trip, $member]))->assertRedirect();
         $this->actingAs($guest)->get(route('traveler.expenses.show', $trip))->assertForbidden();
-        $this->post($accept)->assertForbidden();
+        $this->post(route('traveler.expenses.accept', $member))->assertForbidden();
+    }
+
+    public function test_an_invitation_sent_before_signing_up_is_shown_and_can_be_declined_and_sent_again(): void
+    {
+        $owner = User::factory()->create();
+        $trip = $this->trip($owner);
+        $this->actingAs($owner)->post(route('traveler.expenses.members.store', $trip), ['email' => 'later@example.com'])->assertSessionHasNoErrors();
+        $member = $trip->expenseMembers()->where('email', 'later@example.com')->sole();
+        $this->assertNull($member->user_id);
+        $this->assertSame('later', $member->name);
+
+        $guest = User::factory()->create(['email' => 'later@example.com']);
+        $this->actingAs($guest)->get(route('traveler.dashboard'))->assertSee('Trip invitations');
+        $this->post(route('traveler.expenses.decline', $member))->assertRedirect();
+        $this->assertSame('declined', $member->refresh()->status);
+        $this->get(route('traveler.dashboard'))->assertDontSee('Trip invitations');
+        $this->get(route('traveler.expenses.show', $trip))->assertForbidden();
+        $this->post(route('traveler.expenses.accept', $member))->assertForbidden();
+
+        $this->actingAs($owner)->post(route('traveler.expenses.members.store', $trip), ['email' => 'later@example.com'])->assertSessionHasNoErrors();
+        $this->assertSame('pending', $member->refresh()->status);
     }
 
     public function test_expense_edits_are_authorized_revision_checked_and_removals_can_be_undone(): void

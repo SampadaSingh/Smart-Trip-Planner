@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Traveler\ExpenseRequest;
 use App\Models\ExpenseRecord;
 use App\Models\Trip;
+use App\Models\TripExpenseMember;
 use App\Services\Expenses\ExpenseMoney;
 use App\Services\Expenses\TripExpenses;
 use App\Services\TripLifecycle;
@@ -42,7 +43,7 @@ class ExpenseController extends Controller
             $mine = $ledger['members']->firstWhere('user_id', $request->user()->id)?->id;
             $rows[$trip->id] = [
                 'state' => $state,
-                'tripmates' => $ledger['members']->where('status', '!=', 'revoked')->count(),
+                'tripmates' => $ledger['members']->whereNotIn('status', TripExpenseMember::GONE)->count(),
                 'totals' => $ledger['totals'],
                 'outstanding' => $owed,
                 'own' => array_filter(array_map(fn ($amounts) => $amounts[$mine] ?? 0, $ledger['balances'])),

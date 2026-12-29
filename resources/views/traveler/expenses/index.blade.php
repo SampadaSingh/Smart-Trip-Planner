@@ -9,6 +9,7 @@
     <a class="button button-outline" href="{{ route('traveler.trips.create') }}">Plan a trip</a>
 </header>
 @if(session('status'))<p class="notice notice-success" role="status">{{ session('status') }}</p>@endif
+@include('traveler.partials.trip-invitations')
 
 <dl class="xp-summary">
     <div><dt>Active trips</dt><dd>{{ $activeTrips }}</dd></div>
@@ -17,7 +18,7 @@
 </dl>
 
 @if($trips->isEmpty())
-    <div class="empty-state"><div><h2>No trips to track yet</h2><p>Create a trip, or accept an invitation to a shared one.</p></div></div>
+    <div class="empty-state"><div><h2>No trips to track yet</h2><p>Create a trip, or wait for a tripmate to invite you.</p></div></div>
 @else
     <section class="xp-panel">
         <table class="xp-table xp-trips">

@@ -53,8 +53,8 @@ Route::middleware(['auth', 'auth.session', 'role:traveler'])
     ->name('traveler.')
     ->group(function () {
         Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
-        Route::get('/expenses/invitations/{member}', [ExpenseMemberController::class, 'invitation'])->middleware('signed')->name('expenses.invitation');
-        Route::post('/expenses/invitations/{member}', [ExpenseMemberController::class, 'accept'])->middleware(['signed', 'throttle:12,1'])->name('expenses.accept');
+        Route::post('/expenses/invitations/{member}/decline', [ExpenseMemberController::class, 'decline'])->middleware('throttle:12,1')->name('expenses.decline');
+        Route::post('/expenses/invitations/{member}', [ExpenseMemberController::class, 'accept'])->middleware('throttle:12,1')->name('expenses.accept');
         Route::get('/trips/{trip}/expenses', [ExpenseController::class, 'show'])->name('expenses.show');
         Route::get('/trips/{trip}/expenses/export', [ExpenseController::class, 'export'])->name('expenses.export');
         Route::post('/trips/{trip}/expenses', [ExpenseController::class, 'store'])->middleware('throttle:30,1')->name('expenses.store');

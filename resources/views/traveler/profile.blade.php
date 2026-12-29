@@ -15,6 +15,8 @@
         <div class="notice notice-error" role="alert">Please review the highlighted fields.</div>
     @endif
 
+    @include('traveler.partials.trip-invitations')
+
     <form method="POST" action="{{ route('traveler.profile.update') }}" class="profile-form profile-simple">
         @csrf
         @method('PUT')

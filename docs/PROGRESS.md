@@ -2,6 +2,13 @@
 
 Last updated: **2026-12-29 (Asia/Kathmandu)**.
 
+## 2026-12-29: Expense invitations inside the invited account
+
+- No invitation links. Adding a tripmate by email shows the invitation in that person's account (Dashboard, Profile and Expenses, with a count beside "Expenses"), with Accept and Decline.
+- If the email has no account yet, the invitation appears once they register with it. The name is optional, and earlier tripmates are suggested while typing the email.
+- Open limitation: registration does not verify email addresses, so whoever registers an invited address first sees that invitation. Turn on email verification before real users share expenses.
+- No database migration. Invitation links sent earlier no longer work; those invitations show in the account instead.
+
 ## 2026-12-29: Opening hours only where there is a source
 
 - No hours are guessed. Demo schedules and "open at any time" based on the type of place were removed; 14 attractions have sourced hours and the other 100 are "unknown" (itineraries assume 09:00–17:00 with a warning).

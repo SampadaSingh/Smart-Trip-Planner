@@ -2,7 +2,7 @@
     $money = fn ($amount, $currency) => \App\Services\Expenses\ExpenseMoney::display($amount, $currency);
     $minor = fn ($value, $currency) => \App\Services\Expenses\ExpenseMoney::minor($value, $currency);
     $memberName = fn ($id) => $members->get($id)?->name ?? 'Former tripmate';
-    $currentMembers = $members->where('status', '!=', 'revoked');
+    $currentMembers = $members->whereNotIn('status', \App\Models\TripExpenseMember::GONE);
     $timezone = $trip->timezone ?: 'Asia/Kathmandu';
     $date = fn ($value) => \Carbon\CarbonImmutable::parse($value)->format('M j, Y');
     // Plain letters, digits and simple punctuation only: the title is placed inside a CSS string.

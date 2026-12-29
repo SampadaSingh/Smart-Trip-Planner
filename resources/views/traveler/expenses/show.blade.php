@@ -7,7 +7,7 @@
     $minor = fn ($value, $currency) => \App\Services\Expenses\ExpenseMoney::minor($value, $currency);
     $today = now($trip->timezone ?: 'Asia/Kathmandu')->format('Y-m-d');
     $activeMembers = $members->whereIn('status', ['pending', 'accepted']);
-    $currentMembers = $members->where('status', '!=', 'revoked');
+    $currentMembers = $members->whereNotIn('status', \App\Models\TripExpenseMember::GONE);
     $memberName = fn ($id) => $members->get($id)?->name ?? 'Former tripmate';
     $initial = fn ($name) => mb_strtoupper(mb_substr(trim($name), 0, 1));
     $outstanding = app(\App\Services\Expenses\TripExpenses::class)->outstanding($balances);
@@ -108,10 +108,7 @@
                     <td class="xp-break" data-label="Email">{{ $member->email }}</td>
                     <td data-label="Status"><span class="xp-badge">{{ $member->user_id === $trip->user_id ? 'Owner' : ($member->status === 'revoked' ? 'Removed' : ucfirst($member->status)) }}</span></td>
                     <td class="xp-action">
-                        @if($isOwner && $member->status === 'pending')
-                            <details><summary class="text-link">Invitation link</summary><input class="xp-invite" type="text" readonly aria-label="Invitation link for {{ $member->name }}" value="{{ Illuminate\Support\Facades\URL::temporarySignedRoute('traveler.expenses.invitation', now()->addDays(7), ['member' => $member->id]) }}"><small>Copy and send it yourself. Valid 7 days.</small></details>
-                        @endif
-                        @if($isOwner && $member->user_id !== $trip->user_id && $member->status !== 'revoked')
+                        @if($isOwner && $member->user_id !== $trip->user_id && ! in_array($member->status, \App\Models\TripExpenseMember::GONE, true))
                             <form method="POST" action="{{ route('traveler.expenses.members.destroy', [$trip, $member]) }}">@csrf @method('DELETE')<button type="submit" class="text-link xp-danger">Remove access</button></form>
                         @endif
                     </td>
@@ -121,9 +118,9 @@
         </table>
         @if($isOwner)
             <form method="POST" action="{{ route('traveler.expenses.members.store', $trip) }}" class="xp-row-form">@csrf
-                <div class="form-field"><label for="member-name">Name</label><input id="member-name" name="name" maxlength="120" value="{{ old('name') }}" required></div>
-                <div class="form-field"><label for="member-email">Email</label><input id="member-email" name="email" type="email" maxlength="190" value="{{ old('email') }}" required></div>
-                <button type="submit" class="button button-primary">Add tripmate</button>
+                <div class="form-field"><label for="member-name">Name (optional)</label><input id="member-name" name="name" maxlength="120" value="{{ old('name') }}"></div>
+                <div class="form-field"><label for="member-email">Email</label><input id="member-email" name="email" type="email" maxlength="190" value="{{ old('email') }}" list="past-tripmates" required><datalist id="past-tripmates">@foreach(\App\Http\Controllers\Traveler\ExpenseMemberController::pastTripmates(auth()->user()) as $email => $name)<option value="{{ $email }}">{{ $name }}</option>@endforeach</datalist></div>
+                <button type="submit" class="button button-primary">Send invitation</button>
             </form>
         @endif
     </details>
