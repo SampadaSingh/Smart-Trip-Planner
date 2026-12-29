@@ -73,6 +73,7 @@
 
         <div class="itinerary-sidebar trip-plan-content">
             <section id="trip-overview" class="trip-plan-overview">
+                @include('partials.festival-notice')
                 <p class="trip-plan-status">{{ ucfirst($trip->state()) }}</p>
                 <h2>{{ $trip->start_date->format('M j, Y') }} – {{ $trip->end_date->format('M j, Y') }}</h2>
                 <p>{{ $trip->traveler_count }} {{ Str::plural('traveler', $trip->traveler_count) }} · {{ $trip->timezone }}</p>

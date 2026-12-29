@@ -2,6 +2,19 @@
 
 Last updated: **2026-12-29 (Asia/Kathmandu)**.
 
+## 2026-12-29: Best months to visit on the place page
+
+- The full details page shows one line such as "Best months to visit: Oct–May", from 2021–2025 Open-Meteo history at the place's location, and warns when the chosen visit month (today by default) is not suitable.
+- Explore's place panel shows the same: the best-months line and a "Not suitable in <month>" label for the visit month.
+- The advice depends on the kind of place: temples, museums and heritage sites are "any time of year"; waterfalls Jun–Oct; lakes, caves, viewpoints and parks follow the local weather. The advice is a green label; a warning is added only when the visit month is unsuitable.
+- It is typical weather only: it does not change itineraries. The 7-day forecast panel is unchanged.
+
+## 2026-12-29: Festival and holiday calendar
+
+- Trip and itinerary pages warn when the dates include a festival or holiday at one of the trip's destinations, marked "Closures likely" or "Crowds likely". A Festivals page lists upcoming dates by month.
+- Data: `database/data/festivals.php`, Dec 2026 to Dec 2027. These are expected dates from travel calendars (the 2027 government notice was not out). Update it each year.
+- Warnings only: the planner does not move visits or change opening hours for festivals.
+
 ## 2026-12-29: Expense invitations inside the invited account
 
 - No invitation links. Adding a tripmate by email shows the invitation in that person's account (Dashboard, Profile and Expenses, with a count beside "Expenses"), with Accept and Decline.

@@ -41,6 +41,7 @@ return [
     // Free for non-commercial use, no key. Used only to show whether the weather suits a visit.
     'open_meteo' => [
         'url' => env('OPEN_METEO_URL', 'https://api.open-meteo.com/v1/forecast'),
+        'archive_url' => env('OPEN_METEO_ARCHIVE_URL', 'https://archive-api.open-meteo.com/v1/archive'),
         'enabled' => env('WEATHER_ENABLED', true),
     ],
 

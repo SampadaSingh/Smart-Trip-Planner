@@ -1,7 +1,7 @@
 import { LatestRequest, queryUrl, textElement } from './location-search.js';
 import { placeKey, displayPlace, routePoint } from './place-record.js';
 import { setPickerValue } from '../destination-picker.js';
-import { summaryNodes, fullNodes } from './place-details.js';
+import { summaryNodes, fullNodes, seasonNodes } from './place-details.js';
 
 export function markerPlacesWithSelection(rows, selected, limit = 250) {
     const bounded = rows.slice(0, Math.max(1, limit));
@@ -77,6 +77,7 @@ export function initializeDiscovery(root, manager) {
     }
     let expanded = false;
     let visitDate = null;
+    const seasons = new Map();
     const chosenFromMap = new Map();
     const savedIds = new Set();
     let boundsTimer;
@@ -187,6 +188,22 @@ export function initializeDiscovery(root, manager) {
         return config ? 'Saved' : previewed ? 'Stop added' : '';
     }
 
+    // Fills the given box once the history for this spot arrives; nothing is shown if it cannot be read.
+    function addSeason(place, box) {
+        if (!manager.config.seasonUrl || place.latitude === null || place.longitude === null) return;
+        const url = `${manager.config.seasonUrl}?${new URLSearchParams({
+            latitude: place.latitude, longitude: place.longitude, indoor: place.indoor_outdoor === 'indoor' ? 1 : 0,
+            name: place.name, category: place.category || '', town: place.destination || '',
+        })}`;
+        const month = Number((visitDate || activeDate || '').slice(5, 7)) || new Date().getMonth() + 1;
+        const show = (data) => box.append(...seasonNodes(data, month));
+        if (seasons.has(url)) { show(seasons.get(url)); return; }
+        fetch(url, { headers: { Accept: 'application/json' } })
+            .then((response) => (response.ok ? response.json() : null))
+            .then((result) => { if (result?.data?.best !== undefined) { seasons.set(url, result.data); show(result.data); } })
+            .catch(() => {});
+    }
+
     function renderDetails() {
         const place = selected;
         details.replaceChildren(textElement('p', place.category || 'Place', 'eyebrow'), textElement('h2', place.name));
@@ -196,7 +213,10 @@ export function initializeDiscovery(root, manager) {
         if (place.image_url) {
             const image = document.createElement('img'); image.src = place.image_url; image.alt = place.name; image.loading = 'lazy'; image.className = 'planner-detail-photo'; details.append(image);
         }
-        details.append(...(expanded ? fullNodes(place, [...places.values()]) : summaryNodes(place)));
+        const season = textElement('div', '', 'planner-detail-season');
+        // In the full view the best months sit with the other visiting facts.
+        details.append(...(expanded ? fullNodes(place, [...places.values()], season) : [...summaryNodes(place), season]));
+        addSeason(place, season);
         // Signed-in travellers keep the place (trip stop or saved place); visitors only add it to the route preview.
         const choosable = place.latitude !== null && place.longitude !== null && (place.record_type !== 'source_place'
             ? !!(manager.config.routeUrl || manager.config.selection)

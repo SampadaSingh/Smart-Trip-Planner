@@ -256,3 +256,17 @@
 .trip-invitations li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; }
 .trip-invitations p { font-size: 13px; color: #56655e; }
 .trip-invitation-actions { display: flex; gap: 8px; }
+
+/* Festival and holiday warnings */
+.festival-notice { margin: 12px 0; padding: 14px 18px; border: 1px solid #eed9a8; border-radius: 13px; background: #fffaef; }
+.festival-notice h2, .festival-month h2 { font-size: 15px; font-weight: 700; }
+.festival-notice li, .festival-month li { padding-top: 10px; font-size: 14px; }
+.festival-notice li p, .festival-month li p { font-size: 13px; color: #56655e; }
+.festival-small { margin-top: 10px; font-size: 12px; color: #68766f; }
+.festival-month { margin-bottom: 16px; padding: 14px 18px; border: 1px solid #dfe8e0; border-radius: 13px; background: #fff; }
+.festival-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 5px; font-size: 11px; font-weight: 600; }
+.festival-tag-closures { background: #fbe7e1; color: #9a3412; }
+.festival-tag-crowds { background: #fdf0cc; color: #7c5a0a; }
+
+.season-best { display: inline-block; margin: 8px 0 0; padding: 4px 10px; border-radius: 6px; background: #e3f3ea; color: #1d6b47; font-size: 13px; font-weight: 600; }
+.season-warning { margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: #fbe7e1; color: #9a3412; font-size: 13px; font-weight: 600; }

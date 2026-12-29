@@ -65,7 +65,7 @@ function neighbours(place, others) {
         .sort((a, b) => a.distance - b.distance).slice(0, 4);
 }
 
-export function fullNodes(place, others = []) {
+export function fullNodes(place, others = [], season = null) {
     const text = description(place);
     const list = (items) => {
         if (!items.length) return null;
@@ -90,7 +90,7 @@ export function fullNodes(place, others = []) {
             ['Visit time', place.estimated_visit_minutes ? `${place.estimated_visit_minutes} min${place.duration_is_estimated ? ' (estimated)' : ''}` : ''],
             ['Setting', known(place.indoor_outdoor) ? words(place.indoor_outdoor) : ''],
             ...suitability,
-        ])),
+        ]), season),
         section('Facilities', list(place.features || [])),
         section('Location', facts([
             ['Area', place.destination],
@@ -103,4 +103,16 @@ export function fullNodes(place, others = []) {
         section('Source', textElement('p', place.record_type === 'source_place' ? '© OpenStreetMap contributors' : 'Trip Planner attraction list'),
             place.image_attribution && textElement('p', `Photo: ${place.image_attribution}`)),
     ].filter(Boolean);
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// When the place is at its best, with a warning if the month of the visit is unsuitable.
+export function seasonNodes(season, visitMonth) {
+    if (!season?.best && !season?.poor) return [];
+    const reason = season.poor?.[visitMonth];
+    const nodes = reason ? [textElement('p', `Not suitable in ${MONTHS[visitMonth - 1]}: ${reason.toLowerCase()}.`, 'season-warning')] : [];
+    if (season.best === 'All year') nodes.push(textElement('p', 'Good to visit any time of year', 'season-best'));
+    else if (season.best) nodes.push(textElement('p', `Best months to visit: ${season.best}, ${season.note}`, 'season-best'));
+    return nodes;
 }

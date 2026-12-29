@@ -58,6 +58,19 @@
                 $forecast = $place->latitude !== null ? array_slice($weather->forecast((float) $place->latitude, (float) $place->longitude), 0, 7, true) : [];
                 $indoor = $place->indoor_outdoor === 'indoor' || (in_array($place->indoor_outdoor, [null, '', 'unknown'], true) && $place->category?->name === 'Museum');
             @endphp
+            @php
+                $season = $place->latitude !== null ? app(\App\Services\Weather\SeasonGuide::class)->summary((float) $place->latitude, (float) $place->longitude,
+                    $place->name, (string) $place->category?->name, $place->indoor_outdoor === 'indoor', (string) $place->destination?->name) : [];
+                $visitMonth = (int) substr($availabilityDate, 5, 2);
+                $monthName = \Carbon\CarbonImmutable::create(2000, $visitMonth, 1)->format('F');
+            @endphp
+            @if($season)
+                @if(isset($season['poor'][$visitMonth]))
+                    <p class="season-warning" role="note">Not suitable in {{ $monthName }}: {{ lcfirst($season['poor'][$visitMonth]) }}.</p>
+                @endif
+                @if($season['best'] === 'All year')<p class="season-best"><strong>Good to visit any time of year</strong></p>
+                @elseif($season['best'])<p class="season-best"><strong>Best months to visit:</strong> {{ $season['best'] }}, {{ $season['note'] }}</p>@endif
+            @endif
             @if($forecast)
                 <section class="weather-panel" aria-labelledby="weather-heading">
                     <h2 id="weather-heading">Weather for a visit</h2>

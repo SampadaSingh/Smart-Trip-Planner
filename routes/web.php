@@ -22,11 +22,27 @@ use App\Http\Controllers\Traveler\ProfileController as TravelerProfileController
 use App\Http\Controllers\Traveler\RecommendationController;
 use App\Http\Controllers\Traveler\TripController;
 use App\Http\Controllers\TravelPackageController;
+use App\Services\Weather\SeasonGuide;
+use App\Support\FestivalCalendar;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', LandingController::class)->name('landing');
 Route::view('/privacy', 'pages.privacy')->name('privacy');
+Route::get('/api/season', function (Request $request, SeasonGuide $guide) {
+    $data = $request->validate(['latitude' => ['required', 'numeric', 'between:26,31'], 'longitude' => ['required', 'numeric', 'between:80,89'], 'indoor' => ['nullable', 'boolean'],
+        'name' => ['nullable', 'string', 'max:255'], 'category' => ['nullable', 'string', 'max:100'], 'town' => ['nullable', 'string', 'max:100']]);
+
+    return response()->json(['data' => $guide->summary(
+        (float) $data['latitude'], (float) $data['longitude'], $data['name'] ?? '', $data['category'] ?? '', (bool) ($data['indoor'] ?? false), $data['town'] ?? '',
+    )]);
+})->middleware('throttle:60,1')->name('api.season');
+Route::get('/festivals', function () {
+    $months = FestivalCalendar::events()->filter(fn (array $event) => $event['to']->endOfDay()->isFuture())
+        ->sortBy('from')->groupBy(fn (array $event) => $event['from']->format('F Y'));
+
+    return view('pages.festivals', compact('months'));
+})->name('festivals');
 Route::get('/packages', [TravelPackageController::class, 'index'])->name('packages.index');
 Route::get('/packages/{package}', [TravelPackageController::class, 'show'])->name('packages.show');
 

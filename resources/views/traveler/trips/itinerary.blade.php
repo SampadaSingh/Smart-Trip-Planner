@@ -100,6 +100,7 @@
             @endcan
         </section>
     @endif
+    @include('partials.festival-notice')
     @if($version && ($coverageNotes = array_values(array_diff($presentation['coverage']['notes'] ?? [], [App\Services\Planning\ItineraryGenerator::SUGGESTION_NOTE]))))
         <section class="notice" id="plan-coverage" role="note">
             @foreach($coverageNotes as $note)<p @class(['mt-1' => ! $loop->first])>{{ $note }}</p>@endforeach

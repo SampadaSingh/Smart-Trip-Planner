@@ -9,6 +9,7 @@
         'boundsUrl' => route($sourceCatalog ? 'api.osm.places.bounds' : 'api.places.bounds'), 'searchUrl' => route($sourceCatalog ? 'api.osm.places.search' : 'api.places.search'), 'nearbyUrl' => route($sourceCatalog ? 'api.osm.places.nearby' : 'api.places.nearby'),
         'geocodeUrl' => $canRoute ? route('api.geocode.search') : null, 'reverseUrl' => $canRoute ? route('api.geocode.reverse') : null,
         'routeUrl' => $canRoute ? route('api.routes.calculate') : null,
+        'seasonUrl' => route('api.season'),
         'routeSegmentsUrl' => $canRoute ? route('api.routes.segments') : null,
         'routeOptimizeUrl' => $canRoute ? route('api.routes.optimize') : null,
         'selection' => $traveler ? ['mapPlaceUrl' => route('traveler.map-places.select', '__ID__'), 'saveUrl' => route('traveler.saved-places.store', '__ID__')] : null,
