@@ -50,7 +50,7 @@
             <div><dt>Estimated total</dt><dd>{{ $version->currency }} {{ number_format((float) $version->total_estimated_cost, 2) }}</dd></div>
             <div><dt>Planning days</dt><dd>{{ $days->count() }}</dd></div>
             <div><dt>Scheduled visits</dt><dd>{{ $days->sum(fn ($day) => collect($stops->get($day->id, []))->where('stop_type', 'attraction')->count()) }}</dd></div>
-            <div><dt>Travel time</dt><dd>{{ $version->total_travel_minutes }} min</dd></div>
+            <div><dt>Travel time</dt><dd>{{ \App\Support\Duration::text($version->total_travel_minutes) }}</dd></div>
             @if(($presentation['kind'] ?? null) !== 'trek' && $routes->isNotEmpty())<div><dt>Distance</dt><dd>{{ $distance($routes->flatten(1)) }}</dd></div>@endif
         </dl>
     @endif
@@ -121,7 +121,7 @@
         <section class="dashboard-section itinerary-estimate" id="itinerary-estimate">
             @if(($presentation['kind'] ?? null) === 'trek')
             <h2>Trek summary</h2>
-            <p class="mt-2">{{ $presentation['route']['name'] ?? 'Route' }} · {{ round($version->total_travel_minutes / 60, 1) }} h of walking and transfers · {{ $version->total_distance_km > 0 ? $version->total_distance_km.' km along mapped paths' : 'no mapped path distance' }}@if(!empty($presentation['route']['max_altitude_m'])) · max {{ number_format($presentation['route']['max_altitude_m']) }} m @endif</p>
+            <p class="mt-2">{{ $presentation['route']['name'] ?? 'Route' }} · {{ \App\Support\Duration::text($version->total_travel_minutes) }} of walking and transfers · {{ $version->total_distance_km > 0 ? $version->total_distance_km.' km along mapped paths' : 'no mapped path distance' }}@if(!empty($presentation['route']['max_altitude_m'])) · max {{ number_format($presentation['route']['max_altitude_m']) }} m @endif</p>
             @if(!empty($presentation['route']['permits']))<p class="mt-2"><strong>Permits:</strong> {{ $presentation['route']['permits'] }}</p>@endif
             @include('traveler.trips.trek-package', ['package' => $trip->user?->nationality === 'foreigner' ? ($presentation['package'] ?? null) : null, 'travelers' => $presentation['travelers'] ?? $trip->traveler_count])
             <dl class="itinerary-cost-split mt-3">
@@ -133,7 +133,7 @@
             <h2>Trip estimate</h2>
             <p class="mt-2 text-lg font-semibold">{{ $version->currency }} {{ number_format((float) $version->total_estimated_cost, 2) }}</p>
             @if($unpriced = $routes->flatten(1)->whereNull('estimated_cost')->count())<p class="field-hint mt-1">{{ $unpriced }} {{ $unpriced === 1 ? 'journey is' : 'journeys are' }} not priced and not in this total.</p>@endif
-            <p class="mt-2">{{ $distance($routes->flatten(1)) }} · {{ $version->total_travel_minutes }} min travel</p>
+            <p class="mt-2">{{ $distance($routes->flatten(1)) }} · {{ \App\Support\Duration::text($version->total_travel_minutes) }} travel</p>
             <p class="field-hint mt-2">Estimated admissions and transport only; lodging and meals are not included. Your actual spending is kept separately: <a class="text-link" href="{{ route('traveler.expenses.show', $trip) }}">record and review expenses</a>.</p>
             @if($totals->isNotEmpty())
                 <details><summary class="text-link">Estimate breakdown</summary>
@@ -169,7 +169,7 @@
                         <strong>{{ App\Services\Planning\ItineraryReplanning::TYPES[$report->disruption_type] ?? $report->disruption_type }}</strong>
                         · {{ Carbon\CarbonImmutable::parse($report->reported_at, 'UTC')->setTimezone($timezone ?? $trip->timezone)->format('M j, H:i') }}
                         @if($report->place) · {{ $report->place }}@endif
-                        @if($report->delay_minutes) · {{ $report->delay_minutes }} min @endif
+                        @if($report->delay_minutes) · {{ \App\Support\Duration::text($report->delay_minutes, false) }} @endif
                         @if($report->reported_location_text) · from {{ $report->reported_location_text }}@endif
                         @if($report->description)<span class="field-hint block">{{ $report->description }}</span>@endif
                     </li>

@@ -13,7 +13,7 @@
                         <span class="day-number">Day {{ $day }}</span>
                         <span class="day-title">{{ $title }}</span>
                         <span class="day-meta">
-                            @if($walk)<span><x-planner-icon name="clock" />~{{ intdiv($walk, 60) }}h{{ $walk % 60 ? sprintf('%02d', $walk % 60) : '' }}</span>@endif
+                            @if($walk)<span><x-planner-icon name="clock" />~{{ \App\Support\Duration::text($walk) }}</span>@endif
                             @if($last->overnight_altitude_m)<span><x-planner-icon name="altitude" />{{ number_format($last->overnight_altitude_m) }} m</span>@endif
                         </span>
                     </span>

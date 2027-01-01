@@ -4,6 +4,7 @@ namespace App\Services\Planning;
 
 use App\Algorithms\ScheduleOptimizer;
 use App\Data\DirectedTravelMatrix;
+use App\Support\Duration;
 use DateTimeImmutable;
 use DateTimeZone;
 
@@ -388,8 +389,6 @@ final class TripSkeleton
 
     private function hours(int $seconds): string
     {
-        $minutes = (int) round($seconds / 60);
-
-        return intdiv($minutes, 60).' h'.($minutes % 60 ? ' '.($minutes % 60).' min' : '');
+        return Duration::text($seconds / 60);
     }
 }

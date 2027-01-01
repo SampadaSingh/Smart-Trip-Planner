@@ -73,7 +73,7 @@
                         <td>@if ($stage->title)<strong>{{ $stage->title }}</strong><br>@endif{{ $stage->from_name ?? '—' }} → {{ $stage->to_name ?? '—' }}<small>{{ $stage->activity ?? ucfirst($stage->travel_mode ?? 'walk') }}@if ($stage->max_altitude_m) · max {{ number_format($stage->max_altitude_m) }} m @endif @if ($stage->overnight_altitude_m) · sleeps {{ number_format($stage->overnight_altitude_m) }} m @endif</small>
                             @if ($stage->description)<small class="admin-muted">{{ \Illuminate\Support\Str::limit($stage->description, 160) }}</small>@endif</td>
                         <td class="num">{{ $stage->distance_km !== null ? number_format((float) $stage->distance_km, 1).' km' : '—' }}</td>
-                        <td class="num">{{ $stage->walking_duration_minutes ? intdiv($stage->walking_duration_minutes, 60).'h '.($stage->walking_duration_minutes % 60).'m' : '—' }}</td>
+                        <td class="num">{{ $stage->walking_duration_minutes ? \App\Support\Duration::text($stage->walking_duration_minutes, false) : '—' }}</td>
                         @if ($reference)<td>{{ $stage->accommodation ?? '—' }}<small>{{ $stage->meals ?? 'Meals not recorded' }}</small></td>@endif
                         <td>@if (! $placed)<x-admin.badge tone="red">Stop not placed</x-admin.badge> @endif<x-admin.badge :tone="$stage->has_geometry ? 'green' : 'yellow'">{{ $stage->has_geometry ? 'Trail stored' : 'No trail line' }}</x-admin.badge></td>
                     </tr>

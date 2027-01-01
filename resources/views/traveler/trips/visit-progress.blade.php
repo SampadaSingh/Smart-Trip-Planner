@@ -29,7 +29,7 @@
             <input type="hidden" name="date" value="{{ substr($day->itinerary_date, 0, 10) }}">
             <input type="hidden" name="stop" value="place-{{ $stop->attraction_id }}">
             <span class="field-hint">Replan the rest of today, with more time:</span>
-            @foreach([15, 30, 60] as $more)<button class="quiet-button" type="submit" name="minutes" value="{{ $more }}">+{{ $more }} min</button>@endforeach
+            @foreach([15, 30, 60] as $more)<button class="quiet-button" type="submit" name="minutes" value="{{ $more }}">+{{ \App\Support\Duration::text($more) }}</button>@endforeach
             <button class="quiet-button" type="submit" name="minutes" value="0">Leaving now</button>
         </form>
     </details>

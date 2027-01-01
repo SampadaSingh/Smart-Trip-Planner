@@ -99,7 +99,7 @@
         <div><dt>Duration</dt><dd>{{ $dayCount }} {{ $dayCount === 1 ? 'day' : 'days' }}</dd></div>
         <div><dt>Travellers</dt><dd>{{ $trip->traveler_count }}{{ $trip->traveler_type ? ' · '.ucfirst($trip->traveler_type) : '' }}</dd></div>
         <div><dt>Trip budget</dt><dd>{{ $trip->budget_amount !== null ? $trip->budget_currency.' '.number_format((float) $trip->budget_amount, 2).' ('.$trip->budget_flexibility.')' : 'Not set' }}</dd></div>
-        <div><dt>{{ $isTrek ? 'Walking and transfers' : 'Travel' }}</dt><dd>{{ $isTrek ? round($version->total_travel_minutes / 60, 1).' h' : $version->total_travel_minutes.' min' }}@if((float) $version->total_distance_km > 0) · {{ number_format((float) $version->total_distance_km, 1) }} km @endif</dd></div>
+        <div><dt>{{ $isTrek ? 'Walking and transfers' : 'Travel' }}</dt><dd>{{ \App\Support\Duration::text($version->total_travel_minutes) }}@if((float) $version->total_distance_km > 0) · {{ number_format((float) $version->total_distance_km, 1) }} km @endif</dd></div>
         @if($isTrek)
             <div><dt>Difficulty</dt><dd>{{ ucfirst($route['difficulty'] ?? 'not graded') }}</dd></div>
             <div><dt>Highest point</dt><dd>{{ !empty($route['max_altitude_m']) ? number_format($route['max_altitude_m']).' m' : '—' }}</dd></div>
@@ -152,7 +152,7 @@
             @if($isTrek)
                 <ul class="facts">
                     <li>{{ $day->day_type === 'trek_stage' ? 'Trek day' : 'Rest day' }}</li>
-                    @if($dayRoutes->isNotEmpty())<li>About {{ round($dayRoutes->sum('duration_minutes') / 60, 1) }} h walking and transfers</li>@endif
+                    @if($dayRoutes->isNotEmpty())<li>About {{ \App\Support\Duration::text($dayRoutes->sum('duration_minutes')) }} walking and transfers</li>@endif
                     @if($dayRoutes->sum('distance_km') > 0)<li>{{ round($dayRoutes->sum('distance_km'), 1) }} km mapped</li>@endif
                     @if(!empty($plan['max_altitude_m']))<li>Highest about {{ number_format($plan['max_altitude_m']) }} m</li>@endif
                     @if(!empty($plan['overnight']))<li>Overnight {{ $plan['overnight'] }}@if(!empty($plan['overnight_altitude_m'])) ({{ number_format($plan['overnight_altitude_m']) }} m)@endif</li>@endif
@@ -171,7 +171,7 @@
                                 <td>{{ $stop->stop_order }}</td>
                                 <td>{{ $short($incoming->origin) }} → {{ $short($incoming->target) }}</td>
                                 <td>{{ $incoming->segment_type === 'trek_stage' ? 'Walk' : ucfirst($incoming->routing_profile === 'driving' ? 'jeep/bus' : (string) $incoming->routing_profile) }}</td>
-                                <td class="num">{{ $time($stop->planned_departure, $day->itinerary_date) }} · {{ intdiv((int) $incoming->duration_minutes, 60) }}h{{ sprintf('%02d', (int) $incoming->duration_minutes % 60) }}</td>
+                                <td class="num">{{ $time($stop->planned_departure, $day->itinerary_date) }} · {{ \App\Support\Duration::text($incoming->duration_minutes) }}</td>
                                 <td class="num">{{ $incoming->distance_km ? round($incoming->distance_km, 1).' km' : 'not mapped' }}</td>
                                 <td>{{ $short($stop->notes) }}</td>
                             </tr>
@@ -182,8 +182,8 @@
             @else
                 <ul class="facts">
                     <li>Available {{ substr($day->start_time ?? '', 0, 5) }}–{{ substr($day->end_time ?? '', 0, 5) }}</li>
-                    <li>{{ $distance($dayRoutes) }} · {{ round($dayRoutes->sum('duration_minutes')) }} min travel by {{ $run?->input_snapshot['mode']['label'] ?? 'saved transport mode' }}</li>
-                    <li>{{ $dayStops->where('stop_type', 'attraction')->sum('visit_duration_minutes') }} min visiting</li>
+                    <li>{{ $distance($dayRoutes) }} · {{ \App\Support\Duration::text($dayRoutes->sum('duration_minutes')) }} travel by {{ $run?->input_snapshot['mode']['label'] ?? 'saved transport mode' }}</li>
+                    <li>{{ \App\Support\Duration::text($dayStops->where('stop_type', 'attraction')->sum('visit_duration_minutes')) }} visiting</li>
                     @if($day->notes)<li>{{ $day->notes }}</li>@endif
                     @if($day->day_type !== 'rest' && ! $loop->last)<li>Overnight base: {{ $day->title }} (lodging and meals arranged by you)</li>@endif
                 </ul>
@@ -203,8 +203,8 @@
                             </td>
                             <td>{{ $time($stop->planned_arrival, $day->itinerary_date) }}</td>
                             <td>{{ $time($stop->planned_departure, $day->itinerary_date) }}</td>
-                            <td class="num">{{ $stop->stop_type === 'attraction' ? $stop->visit_duration_minutes.' min' : '' }}</td>
-                            <td>@if($incoming){{ $distance(collect([$incoming])) }} · {{ round((float) $incoming->duration_minutes) }} min · {{ $incoming->routing_profile === 'local-transfer' ? 'Local jeep, bus or taxi' : ($run?->input_snapshot['mode']['label'] ?? 'Transport') }} · {{ $incoming->estimated_cost === null ? 'Not priced' : (str_contains((string) $incoming->notes, 'first part of this journey') ? 'in fare above' : (str_contains((string) $incoming->notes, 'first day of this journey') && (float) $incoming->estimated_cost === 0.0 ? 'in the fare of the first day' : $money($incoming->estimated_cost))) }}@endif</td>
+                            <td class="num">{{ $stop->stop_type === 'attraction' ? \App\Support\Duration::text($stop->visit_duration_minutes) : '' }}</td>
+                            <td>@if($incoming){{ $distance(collect([$incoming])) }} · {{ \App\Support\Duration::text($incoming->duration_minutes) }} · {{ $incoming->routing_profile === 'local-transfer' ? 'Local jeep, bus or taxi' : ($run?->input_snapshot['mode']['label'] ?? 'Transport') }} · {{ $incoming->estimated_cost === null ? 'Not priced' : (str_contains((string) $incoming->notes, 'first part of this journey') ? 'in fare above' : (str_contains((string) $incoming->notes, 'first day of this journey') && (float) $incoming->estimated_cost === 0.0 ? 'in the fare of the first day' : $money($incoming->estimated_cost))) }}@endif</td>
                             <td class="num">{{ $stop->stop_type === 'attraction' ? ($stop->estimated_cost === null ? 'Unknown' : $money($stop->estimated_cost)) : '' }}</td>
                         </tr>
                     @endforeach

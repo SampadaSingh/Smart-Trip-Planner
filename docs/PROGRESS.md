@@ -1,6 +1,12 @@
 # Development progress and next steps
 
-Last updated: **2027-01-01 (Asia/Kathmandu)**.
+Last updated: **2027-01-02 (Asia/Kathmandu)**.
+
+## 2027-01-02: Times shown in hours and minutes
+
+- Durations read "45 min", "2 hr" or "6 hr 15 min" instead of only minutes, on traveler pages, the PDF, maps, treks and admin details. From one hour up they are rounded to 5 minutes.
+- Exact minutes are kept in the before/after comparison of a better order, reported delays and admin details. Saved data and planning still use minutes.
+- Code: `app/Support/Duration.php` and `resources/js/duration.js` (same rules); tests: `DurationTest`, `duration.test.js`. Notes saved inside older itineraries keep their old wording.
 
 ## 2027-01-01: Place photos load again
 

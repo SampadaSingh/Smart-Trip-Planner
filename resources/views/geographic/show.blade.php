@@ -32,7 +32,7 @@
                     @if(filled($place->$field))<div><dt>{{ $label }}</dt><dd>{{ $place->$field }}</dd></div>@endif
                 @endforeach
                 @if($accessibility = $place->visitorAccessibility())<div><dt>Accessibility</dt><dd>{{ $accessibility }}</dd></div>@endif
-                @if($place->estimated_visit_minutes)<div><dt>Suggested visit</dt><dd>About {{ $place->estimated_visit_minutes }} minutes</dd></div>@endif
+                @if($place->estimated_visit_minutes)<div><dt>Suggested visit</dt><dd>About {{ \App\Support\Duration::text($place->estimated_visit_minutes) }}</dd></div>@endif
                 @if(filled($place->indoor_outdoor) && $place->indoor_outdoor !== 'unknown')<div><dt>Indoor / outdoor</dt><dd>{{ ucfirst(str_replace('_', ' ', $place->indoor_outdoor)) }}</dd></div>@endif
                 @php
                     $suitability = collect(['Children' => $place->child_suitability, 'Elderly' => $place->elderly_suitability, 'Mobility' => $place->mobility_suitability])

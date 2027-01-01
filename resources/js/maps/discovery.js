@@ -1,3 +1,4 @@
+import { durationText } from '../duration.js';
 import { LatestRequest, queryUrl, textElement } from './location-search.js';
 import { placeKey, displayPlace, routePoint } from './place-record.js';
 import { setPickerValue } from '../destination-picker.js';
@@ -100,7 +101,7 @@ export function initializeDiscovery(root, manager) {
         routeLegs.replaceChildren();
         segments.forEach((segment, index) => {
             const from = routePoints[index]; const to = routePoints[index + 1];
-            const item = textElement('li', `${pointLabel(from, index)} → ${pointLabel(to, index + 1)} · ${(segment.distance_meters / 1000).toFixed(2)} km · ${Math.max(1, Math.round(segment.duration_seconds / 60))} min`, 'route-leg-item');
+            const item = textElement('li', `${pointLabel(from, index)} → ${pointLabel(to, index + 1)} · ${(segment.distance_meters / 1000).toFixed(2)} km · ${durationText(Math.max(1, segment.duration_seconds / 60))}`, 'route-leg-item');
             routeLegs.append(item);
         });
     }
@@ -127,7 +128,7 @@ export function initializeDiscovery(root, manager) {
                 manager.route.show(result.data.geometry, previewPoints, result.data.waypoints);
             }
             const travelLabel = new FormData(form).get('profile') === 'walking' ? 'walking' : 'driving';
-            routeStatus.textContent = `${prefix}: ${(result.data.distance_meters / 1000).toFixed(2)} km ${travelLabel} · approximately ${Math.round(result.data.duration_seconds / 60)} minutes. Each leg is connected and listed below.`;
+            routeStatus.textContent = `${prefix}: ${(result.data.distance_meters / 1000).toFixed(2)} km ${travelLabel} · approximately ${durationText(result.data.duration_seconds / 60)}. Each leg is connected and listed below.`;
             return true;
         } catch (exception) { error(routeStatus, exception); return false; }
     }
@@ -652,7 +653,7 @@ export function initializeDiscovery(root, manager) {
                 renderRouteStops();
             }
             await showConnectedRoute(form, before == null ? 'The earlier order had no complete route. New order'
-                : `Better order found: ${Math.round(before / 60)} → ${Math.round(after / 60)} minutes, ${(beforeMeters / 1000).toFixed(2)} → ${(afterMeters / 1000).toFixed(2)} km. New order`);
+                : `Better order found: ${durationText(before / 60, false)} → ${durationText(after / 60, false)}, ${(beforeMeters / 1000).toFixed(2)} → ${(afterMeters / 1000).toFixed(2)} km. New order`);
         } catch (exception) { error(routeStatus, exception); }
     });
 

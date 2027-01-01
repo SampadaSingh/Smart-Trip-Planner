@@ -9,6 +9,7 @@ use App\Models\TransportRate;
 use App\Models\TransportRouteFare;
 use App\Models\Trip;
 use App\Services\TravelHistory;
+use App\Support\Duration;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Database\Eloquent\Builder;
@@ -465,7 +466,7 @@ final class ItineraryInput
         $minutes = (int) $place->estimated_visit_minutes;
         if ($minutes <= 0) {
             $minutes = $this->defaultVisitMinutes($place);
-            $warnings[] = "Visit length of {$minutes} minutes is a typical estimate for this kind of place.";
+            $warnings[] = 'Visit length of '.Duration::text($minutes).' is a typical estimate for this kind of place.';
         }
 
         $cost = null;

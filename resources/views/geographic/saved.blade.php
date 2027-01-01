@@ -37,7 +37,7 @@
                 :price-lead="$fee === null ? null : 'Entry'" :price="$fee === null ? null : ((float) $fee > 0 ? $place->fee_currency.' '.number_format((float) $fee) : 'Free')"
                 :price-note="! $available ? 'Currently unavailable' : ($fee === null ? 'Entry fee not recorded' : null)"
                 :action="$available ? ['label' => 'View place', 'method' => 'get', 'url' => route('geographic.places.show', $place)] : null">
-                @if($minutes)<p class="trip-card__note">About {{ $minutes }} min to visit</p>@endif
+                @if($minutes)<p class="trip-card__note">About {{ \App\Support\Duration::text($minutes) }} to visit</p>@endif
                 <form method="POST" action="{{ route('traveler.saved-places.destroy', $place) }}">@csrf @method('DELETE')<button type="submit" class="text-link">Remove saved place</button></form>
             </x-trip-card>
         </li>

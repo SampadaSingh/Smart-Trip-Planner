@@ -1,3 +1,4 @@
+import { durationText } from '../duration.js';
 import { textElement } from './location-search.js';
 import { placeKey } from './place-record.js';
 
@@ -87,7 +88,7 @@ export function fullNodes(place, others = [], season = null) {
         section('Visiting', facts([
             ['Opening hours', hours(place)],
             ['Entry fee', fee(place)],
-            ['Visit time', place.estimated_visit_minutes ? `${place.estimated_visit_minutes} min${place.duration_is_estimated ? ' (estimated)' : ''}` : ''],
+            ['Visit time', place.estimated_visit_minutes ? `${durationText(place.estimated_visit_minutes)}${place.duration_is_estimated ? ' (estimated)' : ''}` : ''],
             ['Setting', known(place.indoor_outdoor) ? words(place.indoor_outdoor) : ''],
             ...suitability,
         ]), season),

@@ -3,6 +3,7 @@
 namespace App\Services\Geographic;
 
 use App\Models\Attraction;
+use App\Support\Duration;
 
 class FactBackedDescriptionService
 {
@@ -25,7 +26,7 @@ class FactBackedDescriptionService
             $parts[] = trim(($kind ?? 'Place').($destination ? ' in '.$destination : '')).'.';
         }
         if ((int) $place->estimated_visit_minutes > 0) {
-            $parts[] = "Allow about {$place->estimated_visit_minutes} minutes for a visit.";
+            $parts[] = 'Allow about '.Duration::text($place->estimated_visit_minutes).' for a visit.';
         }
         if ($accessibility = $place->visitorAccessibility()) {
             $parts[] = 'Accessibility: '.rtrim($accessibility, '.').'.';

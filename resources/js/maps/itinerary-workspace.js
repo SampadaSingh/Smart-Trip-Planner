@@ -1,3 +1,4 @@
+import { durationText } from '../duration.js';
 import { routeCoordinates } from './route-renderer.js';
 import { createItineraryRoadLoader } from './itinerary-roads.js';
 import { initializeItineraryEditor } from './itinerary-editor.js';
@@ -138,7 +139,7 @@ export function initializeItineraryWorkspace(L, manager) {
                     L.polyline(routeCoordinates(result.geometry), { color, weight: 4, opacity: 0.85, dashArray: '8 9', className: 'itinerary-preview-line' }).addTo(layer);
                     if (straight.has(route)) { layer.removeLayer?.(straight.get(route)); straight.delete(route); }
                     available++;
-                    if (status) status.textContent = `Current road preview: ${(result.distance_meters / 1000).toFixed(1)} km · ${Math.round(result.duration_seconds / 60)} min. Saved schedule and estimates are unchanged.`;
+                    if (status) status.textContent = `Current road preview: ${(result.distance_meters / 1000).toFixed(1)} km · ${durationText(result.duration_seconds / 60)}. Saved schedule and estimates are unchanged.`;
                 } catch (error) {
                     unavailable++;
                     if (currentRender === render && status && !owner.signal.aborted) status.textContent = `No route line: ${error.message}`;

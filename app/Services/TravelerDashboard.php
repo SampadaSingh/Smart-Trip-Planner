@@ -11,6 +11,7 @@ use App\Services\Expenses\ExpenseMoney;
 use App\Services\Expenses\TripExpenses;
 use App\Services\Planning\TripItineraries;
 use App\Services\Weather\WeatherSuitability;
+use App\Support\Duration;
 use App\Support\ShortAddress;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -143,8 +144,7 @@ final class TravelerDashboard
         $lines = [];
         foreach ($stops->take(self::SHOWN_STOPS) as $stop) {
             if ($stop->stop_type === 'trek_stage' && (float) $stop->travel_from_previous_minutes > 0) {
-                $hours = round($stop->travel_from_previous_minutes / 60, 1);
-                $lines[] = ['time' => null, 'leg' => true, 'text' => "Walk about {$hours} h · ".round((float) $stop->travel_distance_from_previous_km, 1).' km'];
+                $lines[] = ['time' => null, 'leg' => true, 'text' => 'Walk about '.Duration::text($stop->travel_from_previous_minutes).' · '.round((float) $stop->travel_distance_from_previous_km, 1).' km'];
             }
             $lines[] = ['leg' => false, 'text' => (string) ShortAddress::within($stop->title_override, $addresses),
                 'time' => $stop->planned_arrival === null ? null : CarbonImmutable::parse($stop->planned_arrival, 'UTC')->setTimezone($trip->timezone)->format('H:i')];
