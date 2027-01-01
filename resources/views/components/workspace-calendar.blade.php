@@ -1,5 +1,5 @@
 <details class="workspace-calendar" data-workspace-calendar>
-    <summary><x-planner-icon name="calendar" /><span>{{ $calendar['label'] }}</span><span class="calendar-toggle-label">Calendar</span></summary>
+    <summary><x-planner-icon name="calendar" /><span class="sr-only">Calendar, {{ $calendar['label'] }}</span></summary>
     <div class="calendar-popover">
         <div class="calendar-heading"><button type="button" data-calendar-prev aria-label="Previous month">←</button><h2 data-calendar-month></h2><button type="button" data-calendar-next aria-label="Next month">→</button></div>
         <div class="calendar-weekdays" aria-hidden="true">@foreach(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] as $day)<span>{{ $day }}</span>@endforeach</div>

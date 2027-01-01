@@ -32,6 +32,13 @@ export function initializeTripEditors() {
                 if (event.target.value === 'excluded') selection.value = '0';
                 if (event.target.value === 'must_visit') selection.value = '1';
             }
+            const tag = event.target.closest('[data-editor-row]')?.querySelector('[data-stop-tag]');
+            if (tag) {
+                const priority = tag.closest('[data-editor-row]').querySelector('[name$="[preference_type]"]');
+                const selected = tag.closest('[data-editor-row]').querySelector('[name$="[is_selected]"]').value === '1';
+                tag.textContent = selected || priority.value === 'excluded' ? priority.selectedOptions[0].textContent : 'Preference only';
+                tag.classList.toggle('is-on', selected && priority.value === 'must_visit');
+            }
         });
         reindex();
     });

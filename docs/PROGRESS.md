@@ -1,6 +1,24 @@
 # Development progress and next steps
 
-Last updated: **2026-12-30 (Asia/Kathmandu)**.
+Last updated: **2027-01-01 (Asia/Kathmandu)**.
+
+## 2027-01-01: Place photos load again
+
+- Place photos used Wikimedia's redirect links, which became very slow or returned errors. Pages now use the image server's direct address, built from the stored link (`app/Support/CommonsPhoto.php`). The stored links did not change.
+- A refused photo is asked for again up to three times; until it loads, the plain placeholder shows instead of a broken icon (`resources/js/photos.js`).
+- Photos still come from Wikimedia, so they need an internet connection. No copies are stored in the project.
+
+## 2027-01-01: New logo and lighter design on the traveler pages
+
+- New "Route to marker" logo (header, footer, browser tab icon). White cards on a light page; green only for the main button, logo, current menu item and map.
+- Shared look: `resources/css/theme.css`, loaded last and limited to `body.ui`. Older page styles sit in the `pages` layer below it.
+- Dashboard: today's or the next trip first, **Coming up**, and **Worth checking** (clashing trip dates, unsettled shared expenses). Code: `app/Services/TravelerDashboard.php`.
+- Explore: one place per row, all filters in one panel. My Trips: four equal cards per row.
+- Trip and itinerary: key numbers in one strip, sections as tabs, one-line stops that open on click. On the trip page, places kept as a preference only are listed last.
+- Create trip: description and a different ending location are under **More options**. Festivals: month buttons. Saved places: packages and places side by side.
+- Phones and tablets: fixed bottom menu (Home, Explore, Trips, Expenses, More); map first on trip pages with the main action fixed at the bottom. The itinerary's Plan/Map switch is gone.
+- Landing, login and register got the logo and colours only, not a new layout. The admin area keeps its own sidebar, compass icon and green; only its browser tab icon and a few shades changed.
+- Tests: `TravelerDashboardTest`, `tests/JavaScript/sections.test.js`; two tests that checked the removed Plan/Map switch were updated. No migration.
 
 ## 2026-12-31: Scoring weights documented as implemented
 

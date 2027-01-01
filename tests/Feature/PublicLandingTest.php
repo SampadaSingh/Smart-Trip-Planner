@@ -69,7 +69,7 @@ class PublicLandingTest extends TestCase
         $place->forceFill(['slug' => 'nyatapola-temple', 'commons_image_url' => 'https://commons.wikimedia.org/wiki/Special:FilePath/Nyatapol.JPG'])->save();
 
         $this->get(route('landing'))->assertOk()
-            ->assertSee('https://commons.wikimedia.org/wiki/Special:FilePath/Nyatapol.JPG?width=960', false)
+            ->assertSee('/Nyatapol.JPG/960px-Nyatapol.JPG', false)
             ->assertSee(route('geographic.places.show', $place), false)
             ->assertDontSee('Photo:');
     }

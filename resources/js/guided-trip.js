@@ -22,15 +22,15 @@ export function initializeGuidedTrip(root = document) {
         steps.forEach((step, i) => { step.hidden = i !== index; });
         links.forEach((link, i) => {
             link.setAttribute('aria-current', i === index ? 'step' : 'false');
-            link.classList.toggle('bg-brand', i === index);
-            link.classList.toggle('text-white', i === index);
-            link.classList.toggle('text-muted', i !== index);
         });
         back.hidden = index === 0;
         next.hidden = index === steps.length - 1;
         submit.hidden = index !== steps.length - 1;
     };
+    // A field inside closed options must be visible before the browser can point at it.
+    const reveal = field => { const options = field.closest?.('details'); if (options) options.open = true; };
     const invalid = (field, message) => {
+        reveal(field);
         field.setCustomValidity(message);
         field.reportValidity();
         field.addEventListener('input', () => field.setCustomValidity(''), { once: true });
@@ -41,7 +41,7 @@ export function initializeGuidedTrip(root = document) {
         const step = steps[index];
         for (const field of step.querySelectorAll('input:not([type="hidden"]), select')) {
             if (field.disabled || field.closest('[hidden]')) continue;
-            if (!field.checkValidity()) { field.reportValidity(); return false; }
+            if (!field.checkValidity()) { reveal(field); field.reportValidity(); return false; }
         }
         if (index === 0) {
             if (!destinationIds().length) return invalid(form.querySelector('[name="title"]'), 'Add at least one destination.');

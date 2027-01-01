@@ -3,8 +3,9 @@
 @section('content')
 <header class="workspace-welcome"><div><p class="eyebrow">Keep ideas close</p><h1>Saved places &amp; packages</h1><p>Places you may want to explore, and treks and packages you have saved.</p></div><a href="{{ route('geographic.explore') }}" class="button button-primary">Explore places</a></header>
 @if(session('status'))<p class="notice notice-success" role="status">{{ session('status') }}</p>@endif
-<section aria-labelledby="saved-packages-heading" class="mb-8">
-    <h2 id="saved-packages-heading" class="mb-3">Packages</h2>
+<div class="saved-columns">
+<section aria-labelledby="saved-packages-heading">
+    <h2 id="saved-packages-heading">Packages</h2>
     <ul class="trip-card-grid">
         @forelse($packages as $package)
             @php $available = $package->is_published && $package->isReviewed(); @endphp
@@ -20,7 +21,8 @@
         @endforelse
     </ul>
 </section>
-<h2 class="mb-3">Places</h2>
+<section aria-labelledby="saved-places-heading">
+<h2 id="saved-places-heading">Places</h2>
 <ul class="trip-card-grid">
     @forelse($places as $place)
         @php
@@ -44,4 +46,6 @@
     @endforelse
 </ul>
 {{ $places->links() }}
+</section>
+</div>
 @endsection

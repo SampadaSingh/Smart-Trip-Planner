@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Attraction;
 use App\Models\Destination;
 use App\Models\TrekkingRoute;
+use App\Support\CommonsPhoto;
 use Illuminate\View\View;
 
 /** Public home page. Every photo comes from the catalog (`attractions.commons_image_url`). */
@@ -34,35 +35,25 @@ class LandingController extends Controller
             ->whereIn('slug', $slugs)->orderByDesc('id')->get()->keyBy('slug');
         $destinations = Destination::where('is_active', true)->whereIn('name', array_column(self::REGIONS, 'destination'))
             ->orderByDesc('id')->pluck('id', 'name');
-        $photo = fn (string $slug, int $width): ?string => self::photo($attractions->get($slug)?->commons_image_url, $width);
+        $photo = fn (string $slug, int $width): ?string => CommonsPhoto::url($attractions->get($slug)?->commons_image_url, $width);
 
         return view('pages.landing', [
-            'heroImage' => $photo(self::HERO, 1920) ?? asset('images/destinations/pokhara-phewa-lake.jpg'),
-            'trekImage' => $photo(self::TREK_PHOTO, 1280),
+            'heroImage' => $photo(self::HERO, CommonsPhoto::FULL) ?? asset('images/destinations/pokhara-phewa-lake.jpg'),
+            'trekImage' => $photo(self::TREK_PHOTO, CommonsPhoto::WIDE),
             'regions' => collect(self::REGIONS)->map(fn (array $region) => [
                 'name' => $region['name'],
                 'text' => $region['text'],
-                'image' => $photo($region['photo'], 1280) ?? ($region['fallback'] ? asset($region['fallback']) : null),
+                'image' => $photo($region['photo'], CommonsPhoto::WIDE) ?? ($region['fallback'] ? asset($region['fallback']) : null),
                 'url' => route('geographic.explore', array_filter(['destination_id' => $destinations->get($region['destination'])])),
             ])->whereNotNull('image')->values(),
             'places' => collect(self::PLACES)->map(fn (string $slug) => $attractions->get($slug))->filter()->map(fn (Attraction $place) => [
                 'name' => $place->name,
                 'city' => $place->destination?->name,
-                'image' => self::photo($place->commons_image_url, 960),
+                'image' => CommonsPhoto::url($place->commons_image_url, CommonsPhoto::LARGE),
                 'url' => route('geographic.places.show', $place),
             ])->values(),
             'treks' => TrekkingRoute::where('is_active', true)->whereIn('slug', self::TREKS)->get()
                 ->sortBy(fn (TrekkingRoute $route) => array_search($route->slug, self::TREKS, true))->values(),
         ]);
-    }
-
-    /** Ask Wikimedia for a resized copy; the originals are several megabytes each. */
-    private static function photo(?string $url, int $width): ?string
-    {
-        if (blank($url)) {
-            return null;
-        }
-
-        return str_contains($url, '/wiki/Special:FilePath/') && ! str_contains($url, '?') ? $url.'?width='.$width : $url;
     }
 }

@@ -27,7 +27,7 @@ export function initializeDiscovery(root, manager) {
     let selected = null;
     const trip = manager.config.trip;
     const dates = trip?.dates || [];
-    const palette = ['#167c68', '#b54756', '#6354b5', '#a86a16', '#2377a4', '#a34985', '#557829'];
+    const palette = ['#267520', '#b54756', '#6354b5', '#a86a16', '#2377a4', '#a34985', '#557829'];
     let activeDate = dates[0] || null;
     const dayColor = () => {
         const index = Math.max(0, dates.indexOf(activeDate));
@@ -284,7 +284,7 @@ export function initializeDiscovery(root, manager) {
             }
             if (place.image_url && place.image_attribution) copy.append(textElement('p', place.image_attribution, 'field-hint'));
             if (place.distance_meters !== null && place.distance_meters !== undefined) copy.append(textElement('p', `${(place.distance_meters / 1000).toFixed(2)} km straight-line distance`, 'field-hint'));
-            const button = textElement('button', 'Show on map ↗', 'text-link'); button.type = 'button'; button.dataset.selectPlace = placeKey(place); copy.append(button); article.append(symbol, copy); list.append(article);
+            const button = textElement('button', 'Show on map', 'text-link'); button.type = 'button'; button.dataset.selectPlace = placeKey(place); copy.append(button); article.append(symbol, copy); list.append(article);
             if (place.record_type === 'attraction' && manager.config.itineraryAdd) {
                 const form = document.createElement('form'); form.method = 'POST'; form.action = manager.config.itineraryAdd.url; form.dataset.addToDate = ''; form.className = 'mt-2 flex flex-wrap items-center gap-2';
                 for (const [name, value] of Object.entries({ _token: document.querySelector('meta[name="csrf-token"]').content, input_revision: manager.config.itineraryAdd.revision, generation_head: manager.config.itineraryAdd.head || '', attraction_id: place.id })) {

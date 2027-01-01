@@ -1,5 +1,5 @@
 @php
-    $palette = ['#167c68', '#8054b3', '#287bb5', '#b66b22', '#bd4771'];
+    $palette = ['#267520', '#8054b3', '#287bb5', '#b66b22', '#bd4771'];
     $mapDays = [];
     foreach ($days as $index => $day) {
         $color = $palette[$index % count($palette)];
@@ -41,29 +41,21 @@
     $isTrek = ($presentation['kind'] ?? null) === 'trek';
     $editorEnabled = ! $isTrek && auth()->user()?->can('update', $trip) && in_array($version->status, ['active', 'draft'], true) && !$stale;
 @endphp
-<section class="itinerary-workspace" data-itinerary-workspace data-mobile-panel="day" @if($editorEnabled) data-edit-url="{{ route('traveler.itineraries.edit', [$trip, $version->id]) }}" data-edit-revision="{{ $trip->input_revision }}" data-edit-head="{{ $latest }}" @endif>
-    <nav class="itinerary-mobile-controls" aria-label="Itinerary panels">
-        <button type="button" data-itinerary-panel="day" aria-pressed="true">Plan</button>
-        <button type="button" data-itinerary-panel="map" aria-pressed="false">Map</button>
-    </nav>
-    <nav class="itinerary-rail" aria-label="Trip sections">
-        <a class="itinerary-rail-overview" href="{{ route('traveler.trips.show', $trip) }}">Overview</a>
-        <span class="itinerary-rail-heading">Itinerary</span>
+<section class="itinerary-workspace" data-itinerary-workspace @if($editorEnabled) data-edit-url="{{ route('traveler.itineraries.edit', [$trip, $version->id]) }}" data-edit-revision="{{ $trip->input_revision }}" data-edit-head="{{ $latest }}" @endif>
+    <nav class="itinerary-rail" aria-label="Itinerary days">
         @foreach($days as $index => $day)
-            <button type="button" data-itinerary-context="{{ $day->id }}" aria-pressed="{{ $day->id === $openDay ? 'true' : 'false' }}" style="--day-color: {{ $palette[$index % count($palette)] }}"><span class="itinerary-rail-dot" aria-hidden="true"></span><span>Day {{ $day->day_number }}<small>{{ Carbon\CarbonImmutable::parse($day->itinerary_date)->format('D, M j') }}</small></span></button>
+            <button type="button" data-itinerary-context="{{ $day->id }}" aria-pressed="{{ $day->id === $openDay ? 'true' : 'false' }}" style="--day-color: {{ $palette[$index % count($palette)] }}"><span>Day {{ $day->day_number }}<small>{{ Carbon\CarbonImmutable::parse($day->itinerary_date)->format('D, M j') }}</small></span></button>
         @endforeach
-        <button type="button" data-itinerary-context="explore" aria-pressed="false"><span class="itinerary-rail-dot" aria-hidden="true"></span><span>Explore places</span></button>
-        <a href="#itinerary-estimate" class="itinerary-rail-budget">Budget details</a>
+        <button type="button" data-itinerary-context="explore" aria-pressed="false"><span>Explore places</span></button>
     </nav>
     <div class="itinerary-sidebar">
-        <header class="itinerary-sidebar-header"><div><h2>Daily plan</h2><p class="trip-plan-kind">{{ $version->status === 'active' ? 'Active itinerary' : ($version->status === 'draft' ? 'Generated proposal' : 'Previous itinerary') }} · saved schedule</p><p>{{ $trip->start_date?->format('M j') }} – {{ $trip->end_date?->format('M j, Y') }} · {{ $timezone }}</p></div><span>{{ $days->count() }} {{ $days->count() === 1 ? 'day' : 'days' }}</span></header>
         @if($editorEnabled)<div class="itinerary-editor-bar"><div><h3>Edit this itinerary</h3><p>Drag or remove visits, then save.</p></div><button class="button button-primary button-small" type="button" data-save-itinerary>Save as proposal</button><p class="field-hint" role="status" data-edit-status>No changes saved yet.</p></div>@endif
         @foreach($days as $index => $day)
             @php($displayStops = collect($mapDays[$index]['stops'])->keyBy('id'))
             @php($dayRoutes = collect($routes->get($day->id, [])))
             @php($dayStops = collect($stops->get($day->id, [])))
             <section data-itinerary-day="{{ $day->id }}" data-itinerary-date="{{ $day->itinerary_date }}" @if($day->id !== $openDay) hidden @endif style="--day-color: {{ $palette[$index % count($palette)] }}">
-                <div class="itinerary-day-heading"><div><span class="itinerary-day-kicker">Day {{ $day->day_number }}</span><h2 class="itinerary-day-title">{{ Carbon\CarbonImmutable::parse($day->itinerary_date)->format('l, F j') }}</h2><p>{{ $day->title }}</p></div>@unless($isTrek)<strong>{{ $version->currency }} {{ number_format((float) $day->estimated_cost, 2) }}</strong>@endunless</div>
+                <div class="itinerary-day-heading"><div><span class="itinerary-day-kicker">Day {{ $day->day_number }} of {{ $days->count() }} · {{ $version->status === 'active' ? 'saved schedule' : ($version->status === 'draft' ? 'proposal, saved schedule' : 'previous saved schedule') }}</span><h2 class="itinerary-day-title">{{ Carbon\CarbonImmutable::parse($day->itinerary_date)->format('l, F j') }}</h2><p>{{ $day->title }}</p></div>@unless($isTrek)<strong>{{ $version->currency }} {{ number_format((float) $day->estimated_cost, 2) }}</strong>@endunless</div>
                 @if($isTrek)
                 @php($plan = $presentation['days'][$day->itinerary_date] ?? [])
                 <div class="itinerary-day-facts" data-trek-day-facts><span>{{ $day->day_type === 'trek_stage' ? 'Trek day' : 'Rest day' }}</span>@if($dayRoutes->isNotEmpty())<span>about {{ round($dayRoutes->sum('duration_minutes') / 60, 1) }} h on the move</span>@if($dayRoutes->sum('distance_km') > 0)<span>{{ round($dayRoutes->sum('distance_km'), 1) }} km mapped</span>@endif @endif
@@ -77,8 +69,10 @@
                 </div>
                 @else
                 <div class="itinerary-day-facts"><span>Available {{ substr($day->start_time ?? '', 0, 5) }}–{{ substr($day->end_time ?? '', 0, 5) }}</span><span>{{ $distance($dayRoutes) }}</span><span>{{ round($dayRoutes->sum('duration_minutes')) }} min travel</span><span>{{ $dayStops->where('stop_type', 'attraction')->sum('visit_duration_minutes') }} min visiting</span></div>
+                <details class="day-notes"><summary>Transport, lodging and day notes</summary>
                 <p class="field-hint itinerary-day-mode">Travel by {{ $run?->input_snapshot['mode']['label'] ?? 'saved transport mode' }} · Planned end {{ $time($dayStops->last()?->planned_departure, $day->itinerary_date) }} · Transport estimate {{ $version->currency }} {{ number_format($dayRoutes->sum('estimated_cost'), 2) }}@if($dayRoutes->contains(fn ($leg) => $leg->estimated_cost === null)) plus journeys not priced @endif @if($day->day_type !== 'rest' && ! $loop->last) · Overnight base: {{ $day->title }} (lodging arranged by you, not in the estimate)@endif</p>
                 @if($day->notes)<p class="itinerary-day-note" role="note">{{ $day->notes }}</p>@endif
+                </details>
                 @endif
                 @if($outlook = $dayWeather[$day->id] ?? null)
                     <div class="weather-day" role="note">
@@ -109,13 +103,16 @@
                         @php($incoming = $isTrek ? $dayRoutes->firstWhere('to_stop_id', $stop->id) : ($arrivals[$stop->id] ?? null))
                         @php($isBreak = in_array($stop->stop_type, ['rest', 'meal', 'overnight'], true))
                         <li class="itinerary-card {{ $stop->status === 'completed' ? 'is-visited' : '' }} {{ $isBreak ? 'itinerary-break' : '' }}" @if(! $isBreak) data-itinerary-card="stop-{{ $stop->id }}" @endif @if($editorEnabled && $stop->stop_type === 'attraction') data-visit-id="place-{{ $stop->attraction_id }}" draggable="true" @endif>
-                            @if($incoming)<div class="itinerary-transfer"><span aria-hidden="true">↳</span>@if($isTrek)<span>{{ $incoming->segment_type === 'trek_stage' ? 'Walk' : ucfirst($incoming->routing_profile === 'driving' ? 'jeep/bus' : $incoming->routing_profile) }} · about {{ intdiv((int) $incoming->duration_minutes, 60) }}h{{ (int) $incoming->duration_minutes % 60 ? sprintf('%02d', (int) $incoming->duration_minutes % 60) : '' }}{{ $incoming->distance_km ? ' · '.round($incoming->distance_km, 1).' km mapped' : ' · path not mapped' }}</span>@else<span>{{ $distance(collect([$incoming])) }} · {{ round((float) $incoming->duration_minutes) }} min · {{ $incoming->routing_profile === 'local-transfer' ? 'Local jeep, bus or taxi' : ($run?->input_snapshot['mode']['label'] ?? 'Transport') }}</span><small>{{ $incoming->estimated_cost === null ? 'Not priced' : (str_contains((string) $incoming->notes, 'first part of this journey') ? 'Included in the fare above' : (str_contains((string) $incoming->notes, 'first day of this journey') && (float) $incoming->estimated_cost === 0.0 ? 'Included in the fare of the first day' : $version->currency.' '.number_format((float) $incoming->estimated_cost, 2).' estimate')) }}</small>@endif</div>@endif
+                            @php($from = $time($stop->planned_arrival, $day->itinerary_date))
+                            <div class="itinerary-card-head" data-row-head>
+                            <time @class(['is-long' => strlen($from) > 5])>{{ $stop->stop_type === 'overnight' ? '' : $from }}</time>
                             @if($isBreak)<p>{{ $short($stop->title_override) ?? 'Rest' }}</p>@else
-                            <div class="itinerary-card-head">
-                            <button type="button" class="itinerary-card-select" data-itinerary-select="stop-{{ $stop->id }}" aria-pressed="false"><span class="itinerary-number">{{ $displayStops['stop-'.$stop->id]['number'] }}</span><span class="itinerary-card-title">{{ $short($stop->title_override) ?? ucfirst($stop->stop_type) }}</span></button>
+                            <button type="button" class="itinerary-card-select" data-itinerary-select="stop-{{ $stop->id }}" aria-pressed="false"><span class="itinerary-number">{{ $displayStops['stop-'.$stop->id]['number'] }}</span><span class="itinerary-card-title">{{ $short($stop->title_override) ?? ucfirst($stop->stop_type) }}</span>@if($stop->status === 'completed')<span class="status-tag is-on">Visited</span>@endif</button>
                             @if($editorEnabled && $stop->stop_type === 'attraction')<div class="itinerary-edit-actions"><button type="button" class="itinerary-drag-handle" draggable="true" title="Drag to reorder" aria-label="Reorder {{ $stop->title_override }}: drag, or use the arrow keys"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></button>@if($stop->is_optional)<button type="button" data-remove-visit title="Remove" aria-label="Remove {{ $stop->title_override }}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>@endif</div>@endif
-                            </div>
                             @endif
+                            </div>
+                            <details class="itinerary-card-more" data-row-details><summary aria-label="Details for {{ $short($stop->title_override) ?? 'this stop' }}"><x-planner-icon name="chevron" /></summary><div class="itinerary-card-more__body">
+                            @if($incoming)<div class="itinerary-transfer"><span aria-hidden="true">↳</span>@if($isTrek)<span>{{ $incoming->segment_type === 'trek_stage' ? 'Walk' : ucfirst($incoming->routing_profile === 'driving' ? 'jeep/bus' : $incoming->routing_profile) }} · about {{ intdiv((int) $incoming->duration_minutes, 60) }}h{{ (int) $incoming->duration_minutes % 60 ? sprintf('%02d', (int) $incoming->duration_minutes % 60) : '' }}{{ $incoming->distance_km ? ' · '.round($incoming->distance_km, 1).' km mapped' : ' · path not mapped' }}</span>@else<span>{{ $distance(collect([$incoming])) }} · {{ round((float) $incoming->duration_minutes) }} min · {{ $incoming->routing_profile === 'local-transfer' ? 'Local jeep, bus or taxi' : ($run?->input_snapshot['mode']['label'] ?? 'Transport') }}</span><small>{{ $incoming->estimated_cost === null ? 'Not priced' : (str_contains((string) $incoming->notes, 'first part of this journey') ? 'Included in the fare above' : (str_contains((string) $incoming->notes, 'first day of this journey') && (float) $incoming->estimated_cost === 0.0 ? 'Included in the fare of the first day' : $version->currency.' '.number_format((float) $incoming->estimated_cost, 2).' estimate')) }}</small>@endif</div>@endif
                             @include('traveler.trips.itinerary-place', ['place' => $place])
                             @if($stop->stop_type !== 'overnight')<div class="itinerary-visit-times"><span><small>Arrive</small><strong>{{ $time($stop->planned_arrival, $day->itinerary_date) }}</strong></span><span><small>Leave</small><strong>{{ $time($stop->planned_departure, $day->itinerary_date) }}</strong></span>@if($stop->stop_type === 'attraction')<span><small>Visit</small><strong>{{ $stop->visit_duration_minutes }} min</strong></span><span><small>Entry fee</small><strong>{{ $stop->estimated_cost === null ? 'Unknown' : $version->currency.' '.number_format((float) $stop->estimated_cost, 2) }}</strong></span>@endif</div>@endif
                             @if($editorEnabled && $stop->stop_type === 'attraction')<details class="itinerary-set-time"><summary>Set time</summary><div>
@@ -127,7 +124,7 @@
                                 @include('traveler.trips.visit-progress')
                             @endif
                             @if($stop->stop_type === 'attraction' && filled($stop->notes))<details class="itinerary-provisional"><summary>Check before you go</summary><p>{{ $stop->notes }}</p></details>@elseif($stop->notes === App\Services\Planning\ItineraryProposalWriter::SUGGESTION_NOTE)<span class="map-suggestion-tag">Map suggestion</span>@elseif(($isTrek || $stop->stop_type !== 'attraction') && filled($stop->notes))<p class="field-hint" role="note">{{ $short($stop->notes) }}</p>@endif
-
+                            </div></details>
                         </li>
                     @endforeach
                 </ol>

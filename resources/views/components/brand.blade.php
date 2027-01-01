@@ -1,6 +1,6 @@
-@props(['href' => '/', 'light' => false])
+@props(['href' => '/'])
 
-<a {{ $attributes->class(['brand-mark', 'brand-mark-light' => $light]) }} href="{{ $href }}" aria-label="Smart Trip Planner home">
-    <span class="brand-symbol" aria-hidden="true"><x-application-logo class="size-6" style="--logo-snow: var(--color-brand)" /></span>
+<a {{ $attributes->class(['brand-mark']) }} href="{{ $href }}" aria-label="Smart Trip Planner home">
+    <span class="brand-symbol" aria-hidden="true"><x-application-logo /></span>
     <span class="brand-copy">Smart <strong>Trip Planner</strong></span>
 </a>

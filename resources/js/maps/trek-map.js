@@ -1,5 +1,5 @@
 // Draws trekking/hiking routes: mapped walking paths solid, straight-line estimates dashed.
-const DAY_COLORS = ['#167c68', '#a36b16', '#327ba2', '#a54e59', '#647d29', '#47726d'];
+const DAY_COLORS = ['#267520', '#a36b16', '#327ba2', '#a54e59', '#647d29', '#47726d'];
 const dayColor = day => DAY_COLORS[(Math.max(1, Number(day)) - 1) % DAY_COLORS.length];
 
 export function groupTrekStops(stops) {

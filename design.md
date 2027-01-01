@@ -1569,29 +1569,25 @@ Use travel photography and meaningful visual hierarchy. Avoid generic admin-dash
 
 ## 13.2 Color palette
 
-White is the dominant background. Use green, blue and yellow as controlled accents.
+White cards on a light page. Green is a controlled accent. **Implemented** in `resources/css/app.css` and `resources/css/theme.css`.
 
 | Token | Hex | Usage |
 |---|---|---|
-| Primary green | `#167C68` | Primary buttons, active navigation, brand |
-| Deep green | `#105B4D` | Headings, footer and strong emphasis |
-| Sky blue | `#3187C8` | Secondary actions, map and travel information |
-| Sunshine yellow | `#F2C94C` | Small highlights, selected dates and accents |
-| Pale green | `#F0F8F3` | Subtle supporting sections |
-| Pale blue | `#EFF6FC` | Information surfaces |
-| White | `#FFFFFF` | Main background and surfaces |
-| Main text | `#26352F` | Main copy |
-| Secondary text | `#68766F` | Supporting copy |
-| Border | `#E4EBE6` | Dividers and form boundaries |
-| Success | `#23865D` | Success state |
-| Warning | `#B7791F` | Warnings |
-| Error | `#C94C4C` | Errors |
+| Green | `#267520` | Main button, logo, current menu item, map |
+| Green, hover | `#1F601A` | Main button hover |
+| Lime | `#B9EDAA` | Status labels only |
+| Page | `#F6F6F3` | Page background |
+| White | `#FFFFFF` | Cards and surfaces |
+| Soft fill | `#F1F2EE` | Quiet labels and hover |
+| Ink | `#182018` | Main text, selected tabs and chips |
+| Secondary text | `#555E56` | Supporting copy |
+| Border | `#E4E6DF` | Dividers and card borders |
 
-Use yellow sparingly. Do not make the whole application dark or place long text on colored backgrounds.
+Do not make the whole application dark or place long text on colored backgrounds.
 
 ## 13.3 Typography
 
-Use Inter, Manrope or DM Sans. **Implemented:** Inter.
+Use a simple system font. **Implemented:** `system-ui`, Segoe UI, Arial; weights 400 and 600.
 - Clear page headings.
 - Card titles firmer than the text below them.
 - Comfortable body text.

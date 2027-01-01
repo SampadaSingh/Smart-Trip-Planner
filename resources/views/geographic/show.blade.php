@@ -1,11 +1,11 @@
 @extends('layouts.marketing')
 @section('title', $place->name.' | Smart Trip Planner')
 @section('content')
-<article class="site-container geographic-page">
+<article class="site-container geographic-page place-page">
     <a class="text-link" href="{{ route('geographic.explore', ['catalog' => 'attractions', 'destination_id' => $place->destination_id]) }}">← Explore {{ $place->destination?->name }}</a>
-    <header class="workspace-welcome mt-6">
+    <header class="workspace-welcome mt-2">
         <div>
-            <p class="eyebrow">{{ $place->category?->name ?? 'Place' }} · {{ $place->destination?->name }}</p>
+            <p>{{ $place->category?->name ?? 'Place' }} · {{ $place->destination?->name }}</p>
             <h1>{{ $place->name }}@if($place->local_name) <span class="text-base font-normal text-slate-500">({{ $place->local_name }})</span>@endif</h1>
             @if($summary = $place->description ?: $factSummary)<p>{{ $summary }}</p>@endif
         </div>
@@ -13,24 +13,18 @@
     @if(session('status'))<p class="notice notice-success" role="status">{{ session('status') }}</p>@endif
     <div class="discovery-layout">
         <div>
-            @if($place->media->isNotEmpty())
-                <div class="mb-5 grid gap-3 sm:grid-cols-2">
-                    @foreach($place->media as $photo)
-                        @php
-                            $photoUrl = $photo->displayUrl();
-                        @endphp
-                        @if($photoUrl)
-                            <figure class="rounded border border-slate-200 p-2">
-                                <img class="itinerary-photo w-full" src="{{ $photoUrl }}" alt="{{ $photo->caption ?? $place->name }}" loading="lazy">
-                                <figcaption class="field-hint mt-2 text-xs">
-                                    {{ $photo->formattedAttribution() }}
-                                </figcaption>
-                            </figure>
-                        @endif
-                    @endforeach
-                </div>
-            @elseif($place->image_path)
-                <figure class="mb-5"><img class="itinerary-photo" src="{{ asset($place->image_path) }}" alt="{{ $place->name }}" loading="lazy"></figure>
+            @php $photos = $place->media->filter(fn ($photo) => $photo->displayUrl())->values(); @endphp
+            @if($photos->isNotEmpty())
+                @foreach($photos as $photo)
+                    @if($loop->index === 1)<div class="place-photos">@endif
+                    <figure @class(['place-photo' => $loop->first])>
+                        <img src="{{ $photo->displayUrl() }}" alt="{{ $photo->caption ?? $place->name }}" @unless($loop->first) loading="lazy" @endunless>
+                        <figcaption class="field-hint">{{ $photo->formattedAttribution() }}</figcaption>
+                    </figure>
+                    @if($loop->last && $loop->count > 1)</div>@endif
+                @endforeach
+            @elseif($place->photoUrl())
+                <figure class="place-photo"><img src="{{ $place->photoUrl(\App\Support\CommonsPhoto::LARGE) }}" alt="{{ $place->name }}"></figure>
             @endif
 
             <dl class="place-facts">
@@ -71,22 +65,6 @@
                 @if($season['best'] === 'All year')<p class="season-best"><strong>Good to visit any time of year</strong></p>
                 @elseif($season['best'])<p class="season-best"><strong>Best months to visit:</strong> {{ $season['best'] }}, {{ $season['note'] }}</p>@endif
             @endif
-            @if($forecast)
-                <section class="weather-panel" aria-labelledby="weather-heading">
-                    <h2 id="weather-heading">Weather for a visit</h2>
-                    <ul>
-                        @foreach($forecast as $date => $day)
-                            @php $rating = $weather->rate($day, $indoor, $place->category?->name === 'Viewpoint'); @endphp
-                            <li>
-                                <strong>{{ \Carbon\CarbonImmutable::parse($date)->format('D, M j') }}</strong>
-                                <x-weather-badge :rating="$rating" />
-                                <span>{{ $rating['reason'] }} · {{ $rating['summary'] }}</span>
-                            </li>
-                        @endforeach
-                    </ul>
-                    <p class="field-hint">Forecast by <a class="text-link" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>. It can change, so check again before you go.</p>
-                </section>
-            @endif
             @if($availability['status'] !== 'unknown')@include('geographic.schedule-preview')@endif
             @foreach(['website' => 'Visit website'] as $field => $label)
                 @if($place->$field && in_array(strtolower(parse_url($place->$field, PHP_URL_SCHEME) ?? ''), ['http', 'https'], true))
@@ -106,6 +84,22 @@
         </div>
         <x-maps.interactive-map :config="['tiles' => config('geographic.tiles'), 'places' => [app(\App\Services\Geographic\GeographicCatalogService::class)->serialize($place)]]" />
     </div>
+    @if($forecast)
+        <section class="weather-panel" aria-labelledby="weather-heading">
+            <h2 id="weather-heading">Weather for a visit</h2>
+            <ul>
+                @foreach($forecast as $date => $day)
+                    @php $rating = $weather->rate($day, $indoor, $place->category?->name === 'Viewpoint'); @endphp
+                    <li>
+                        <strong>{{ \Carbon\CarbonImmutable::parse($date)->format('D, M j') }}</strong>
+                        <x-weather-badge :rating="$rating" />
+                        <span>{{ $rating['reason'] }} · {{ $rating['summary'] }}</span>
+                    </li>
+                @endforeach
+            </ul>
+            <p class="field-hint">Forecast by <a class="text-link" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>. It can change, so check again before you go.</p>
+        </section>
+    @endif
     <p class="source-note">Place information © OpenStreetMap contributors (ODbL).</p>
 </article>
 @endsection

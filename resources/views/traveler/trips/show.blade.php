@@ -5,6 +5,9 @@
 
 @section('content')
     @php
+        $priorities = ['must_visit' => 'Mandatory', 'preferred' => 'Preferred', 'excluded' => 'Excluded'];
+        // Places kept as a preference only are listed after the selected stops.
+        $orderedStops = collect($selection['stops'])->sortByDesc('is_selected')->values();
         $destinations = $trip->destinations;
         if ($destinations->isEmpty() && $trip->primaryDestination) {
             $destinations = collect([$trip->primaryDestination]);
@@ -22,7 +25,7 @@
         $mapConfig = [
             'tiles' => config('geographic.tiles'),
             'itinerary' => [
-                'days' => [['id' => 'trip', 'kind' => 'choices', 'color' => '#167c68', 'stops' => $mapStops->values()]],
+                'days' => [['id' => 'trip', 'kind' => 'choices', 'color' => '#267520', 'stops' => $mapStops->values()]],
                 'explore' => [],
                 'fallbackPoints' => $destinations->map(fn ($destination) => [$destination->latitude, $destination->longitude])->values(),
             ],
@@ -40,15 +43,15 @@
             @if($trip->description)<p class="trip-plan-description">{{ $trip->description }}</p>@endif
         </div>
         <div class="trip-overview-actions">
-            @can('expenses', $trip)<a class="button button-outline button-small" href="{{ route('traveler.expenses.show', $trip) }}">Expenses &amp; budget</a>@endcan
+            @can('expenses', $trip)<a class="button button-outline" href="{{ route('traveler.expenses.show', $trip) }}">Expenses &amp; budget</a>@endcan
             @can('update', $trip)
-                <a class="button button-outline button-small" href="{{ route('traveler.trips.edit', $trip) }}">Edit trip</a>
-                <a class="button {{ $activeItinerary || ($itineraries['proposal'] ?? null) ? 'button-outline' : 'button-primary' }} button-small" href="{{ $exploreUrl }}">Explore places</a>
+                <a class="button button-outline" href="{{ route('traveler.trips.edit', $trip) }}">Edit trip</a>
+                <a class="button {{ $activeItinerary || ($itineraries['proposal'] ?? null) ? 'button-outline' : 'button-primary is-main-action' }}" href="{{ $exploreUrl }}">Explore places</a>
             @endcan
             @if($activeItinerary)
-                <a class="button button-primary button-small" href="{{ route('traveler.itineraries.show', [$trip, $activeItinerary->id]) }}">{{ $trip->state() === 'completed' ? 'Review itinerary' : 'Open active itinerary' }}</a>
+                <a class="button button-primary is-main-action" href="{{ route('traveler.itineraries.show', [$trip, $activeItinerary->id]) }}">{{ $trip->state() === 'completed' ? 'Review itinerary' : 'Open active itinerary' }}</a>
             @elseif($itineraries['proposal'] ?? null)
-                <a class="button button-primary button-small" href="{{ route('traveler.itineraries.show', [$trip, $itineraries['proposal']->id]) }}">Review proposal</a>
+                <a class="button button-primary is-main-action" href="{{ route('traveler.itineraries.show', [$trip, $itineraries['proposal']->id]) }}">Review proposal</a>
             @endif
             @include('traveler.trips.actions', ['trip' => $trip, 'activeItineraryId' => $activeItinerary?->id, 'onTripPage' => true])
         </div>
@@ -57,63 +60,61 @@
     @if(session('status'))<p class="notice notice-success" role="status">{{ session('status') }}</p>@endif
     @if($errors->any())<p class="notice notice-error" role="alert">{{ $errors->first() }}</p>@endif
 
-    <div class="itinerary-workspace trip-plan-workspace" data-itinerary-workspace data-mobile-panel="day" data-fresh-on-return>
-        <nav class="itinerary-mobile-controls" aria-label="Trip view">
-            <button type="button" data-itinerary-panel="day" aria-pressed="true">Plan</button>
-            <button type="button" data-itinerary-panel="map" aria-pressed="false">Map</button>
-        </nav>
+    @include('partials.festival-notice')
 
-        <nav class="itinerary-rail trip-plan-rail" aria-label="Trip sections">
-            <a href="#trip-overview">Overview</a>
-            <a href="#trip-choices">Places to visit</a>
-            <a href="#trip-itinerary">Itinerary</a>
-            <a href="#trip-budget">Budget</a>
-            <a href="#trip-settings">Trip settings</a>
-        </nav>
+    @php
+        $itineraryState = match ($itineraries['state'] ?? null) {
+            'generating' => 'Being created', 'proposed' => 'Proposal to review', 'selected' => 'Active',
+            'outdated' => 'Out of date', 'failed' => 'Could not be created', default => 'No itinerary yet',
+        };
+        $chosen = $mapStops->count().' selected '.Str::plural('stop', $mapStops->count());
+    @endphp
+    <dl class="itinerary-overview-stats trip-plan-stats" id="trip-overview" aria-label="Trip summary">
+        <div><dt>{{ ucfirst($trip->state()) }}</dt><dd>{{ $trip->start_date->format('M j, Y') }} – {{ $trip->end_date->format('M j, Y') }}</dd></div>
+        <div><dt>Travelers</dt><dd>{{ $trip->traveler_count }} {{ Str::plural('traveler', $trip->traveler_count) }}</dd></div>
+        <div id="trip-budget"><dt>Trip budget</dt><dd>{{ $trip->budget_amount === null ? 'Not set' : $trip->budget_currency.' '.number_format((float) $trip->budget_amount, 2, '.', '') }}</dd></div>
+        <div><dt>Places to visit</dt><dd>{{ $chosen }}</dd></div>
+        <div><dt>Time zone</dt><dd>{{ $trip->timezone }}</dd></div>
+    </dl>
 
+    {{-- Each tab shows one section. Without JavaScript all three are listed below each other. --}}
+    <nav class="section-tabs" aria-label="Trip sections" data-section-tabs>
+        <a href="#trip-choices">Places to visit<small>{{ $chosen }}</small></a>
+        <a href="#trip-itinerary">Itinerary<small>{{ $itineraryState }}</small></a>
+        <a href="#trip-settings">Trip settings<small>Route, hours and transport</small></a>
+    </nav>
+
+    <div class="itinerary-workspace trip-plan-workspace" data-itinerary-workspace data-fresh-on-return>
         <div class="itinerary-sidebar trip-plan-content">
-            <section id="trip-overview" class="trip-plan-overview">
-                @include('partials.festival-notice')
-                <p class="trip-plan-status">{{ ucfirst($trip->state()) }}</p>
-                <h2>{{ $trip->start_date->format('M j, Y') }} – {{ $trip->end_date->format('M j, Y') }}</h2>
-                <p>{{ $trip->traveler_count }} {{ Str::plural('traveler', $trip->traveler_count) }} · {{ $trip->timezone }}</p>
-                <div id="trip-budget" class="trip-plan-budget">
-                    <span>Trip budget</span>
-                    <strong>{{ $trip->budget_amount === null ? 'Not set' : $trip->budget_currency.' '.number_format((float) $trip->budget_amount, 2, '.', '') }}</strong>
-                </div>
-            </section>
-
             <section id="trip-choices" class="trip-plan-section">
                 <div class="trip-plan-section-title">
                     <h2>Places to visit</h2>
                     <span class="trip-plan-kind">Saved choices · not scheduled</span>
                 </div>
-                @if($mapStops->isNotEmpty())<p class="field-hint">{{ $mapStops->count() }} selected {{ Str::plural('stop', $mapStops->count()) }}</p>@endif
                 <form method="POST" action="{{ route('traveler.trips.stops', $trip) }}" data-trip-editor class="mt-3">
                     @csrf
                     @method('PUT')
                     <input type="hidden" name="stops_present" value="1">
                     <input type="hidden" name="input_revision" value="{{ $trip->input_revision }}">
                     <div data-editor-list="stops" class="trip-plan-stops">
-                        @forelse($selection['stops'] as $index => $stop)
+                        @forelse($orderedStops as $index => $stop)
                             @php($mapStop = $mapStops->get($stop['id']))
                             @php($canMap = $mapStop && $mapStop['latitude'] !== null && $mapStop['longitude'] !== null)
                             <article data-editor-row class="trip-plan-stop" @if($canMap) data-itinerary-card="{{ $mapStop['id'] }}" @endif>
-                                <div class="trip-plan-stop-heading">
+                                <div class="trip-plan-stop-heading" data-row-head>
                                     @if($canMap)
                                         <button type="button" class="trip-plan-stop-number" data-itinerary-select="{{ $mapStop['id'] }}" aria-pressed="false" aria-label="Show {{ $stop['name'] }} on map">{{ $mapStop['number'] }}</button>
-                                    @elseif($mapStop)
-                                        <span class="trip-plan-stop-number">{{ $mapStop['number'] }}</span>
+                                    @else
+                                        <span class="trip-plan-stop-number">{{ $mapStop['number'] ?? '–' }}</span>
                                     @endif
-                                    <h3><a class="text-link" href="{{ $stop['url'] }}">{{ $stop['name'] }}</a></h3>
+                                    @if($stop['image_url'])<img src="{{ $stop['image_url'] }}" alt="" loading="lazy">@else<span class="thumb-empty"></span>@endif
+                                    <div>
+                                        <h3><a href="{{ $stop['url'] }}">{{ $stop['name'] }}</a></h3>
+                                        @if($stop['category'] || $stop['destination'])<p class="field-hint">{{ collect([$stop['category'], $stop['destination']])->filter()->join(' · ') }}</p>@endif
+                                    </div>
+                                    <span @class(['status-tag', 'is-on' => $stop['is_selected'] && $stop['preference_type'] === 'must_visit']) data-stop-tag>{{ $stop['is_selected'] || $stop['preference_type'] === 'excluded' ? $priorities[$stop['preference_type']] ?? ucfirst($stop['preference_type']) : 'Preference only' }}</span>
                                 </div>
-                                @if($stop['image_url'])
-                                    <img class="trip-plan-stop-photo" src="{{ $stop['image_url'] }}" alt="{{ $stop['name'] }}" loading="lazy">
-                                    @if($stop['image_attribution'])<p class="field-hint">{{ $stop['image_attribution'] }}</p>@endif
-                                @endif
-                                @if($stop['category'] || $stop['destination'])
-                                    <p class="field-hint">{{ collect([$stop['category'], $stop['destination']])->filter()->join(' · ') }}</p>
-                                @endif
+                                <details class="itinerary-card-more" data-row-details><summary aria-label="Details for {{ $stop['name'] }}"><x-planner-icon name="chevron" /></summary><div class="trip-plan-stop__body">
                                 @if($description = $stop['short_description'] ?: $stop['description'])
                                     <p class="trip-plan-stop-description">{{ Str::limit($description, 150) }}</p>
                                 @endif
@@ -125,7 +126,7 @@
                                     <div class="trip-plan-stop-actions">
                                         <label>Priority
                                             <select name="stops[{{ $index }}][preference_type]">
-                                                @foreach(['must_visit' => 'Mandatory', 'preferred' => 'Preferred', 'excluded' => 'Excluded'] as $value => $label)
+                                                @foreach($priorities as $value => $label)
                                                     <option value="{{ $value }}" @selected($stop['preference_type'] === $value)>{{ $label }}</option>
                                                 @endforeach
                                             </select>
@@ -143,6 +144,7 @@
                                         </div>
                                     </div>
                                 @endcan
+                                </div></details>
                             </article>
                         @empty
                             <div class="trip-plan-empty">
@@ -154,7 +156,7 @@
                         @endforelse
                     </div>
                     @if($selection['stops'] && auth()->user()->can('update', $trip))
-                        <button type="submit" class="button button-outline button-small mt-3">Save stop choices and order</button>
+                        <button type="submit" class="button button-primary trip-plan-save">Save stop choices and order</button>
                     @endif
                 </form>
             </section>

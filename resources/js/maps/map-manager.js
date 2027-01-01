@@ -78,7 +78,7 @@ function createMap(element) {
             locating = false; if (!alive) return;
             const point = [position.coords.latitude, position.coords.longitude];
             if (locationMarker) map.removeLayer(locationMarker);
-            locationMarker = L.circleMarker(point, { radius: 8, color: '#3187c8', fillOpacity: 0.6 }).addTo(map).bindTooltip('Your requested location');
+            locationMarker = L.circleMarker(point, { radius: 8, color: '#267520', fillOpacity: 0.6 }).addTo(map).bindTooltip('Your requested location');
             map.setView(point, 14); manager.notify('Location shown for this request. No continuous tracking is used.');
         }, () => { locating = false; if (alive) manager.notify('Location permission was denied or a position could not be found. Move the map or select a place instead.'); }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
     }, { signal: signalOwner.signal });

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Attraction;
 use App\Models\Trip;
+use App\Support\CommonsPhoto;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -27,12 +28,8 @@ final class TripCovers
 
         return $trips->mapWithKeys(function (Trip $trip) use ($chosen, $destinations, $first) {
             $url = $chosen->get($trip->id) ?? $destinations->get($first($trip))?->commons_image_url;
-            // Commons serves a resized copy when asked for a width.
-            if ($url && str_contains($url, '/wiki/Special:FilePath/') && ! str_contains($url, '?')) {
-                $url .= '?width=640';
-            }
 
-            return [$trip->id => $url];
+            return [$trip->id => CommonsPhoto::url($url)];
         })->filter()->all();
     }
 }

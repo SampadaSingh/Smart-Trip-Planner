@@ -16,10 +16,19 @@ export function initializePlannerWorkspace(root) {
     const clearButton = root.querySelector?.('[data-clear-filters]');
     // Everything that narrows the results; the trip and the catalog choice are not filters.
     const filterFields = () => Array.from(form?.querySelectorAll?.('[name]') || []).filter((field) => !['trip_id', 'catalog'].includes(field.name));
+    // The filters behind the Filters button are counted on it; search, place and category show their own state.
+    const filterCount = root.querySelector?.('[data-filter-count]');
+    const filterPanel = filterCount?.closest('details');
+    const isSet = (field) => (field.type === 'checkbox' ? field.checked : field.value);
     const refreshFilters = () => {
+        if (filterCount) {
+            const count = filterFields().filter((field) => filterPanel.contains(field) && field !== categoryField() && isSet(field)).length;
+            filterCount.hidden = count === 0;
+            filterCount.textContent = String(count);
+        }
         const category = form && categoryField();
         if (category) chips().forEach((chip) => chip.setAttribute('aria-pressed', String(chip.dataset.plannerCategory === category.value)));
-        if (clearButton) clearButton.hidden = !filterFields().some((field) => (field.type === 'checkbox' ? field.checked : field.value));
+        if (clearButton) clearButton.hidden = !filterFields().some(isSet);
     };
     chips().forEach((button) => button.addEventListener('click', () => {
         const category = categoryField();
@@ -41,6 +50,15 @@ export function initializePlannerWorkspace(root) {
         form.requestSubmit();
     });
     refreshFilters();
+    if (filterPanel) {
+        document.addEventListener('click', (event) => { if (!filterPanel.contains(event.target)) filterPanel.open = false; });
+        filterPanel.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape') return;
+            filterPanel.open = false;
+            filterPanel.querySelector('summary').focus();
+        });
+    }
+    root.querySelector?.('[data-trip-selector]')?.addEventListener('change', (event) => event.target.form.requestSubmit());
     root.addEventListener('planner:show-route', () => changeView('route'));
     root.addEventListener('planner:show-map', () => { if (compactMap?.matches) changeView('map'); });
 }

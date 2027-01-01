@@ -1,39 +1,41 @@
-@import "@fontsource-variable/inter";
 @import "@fontsource-variable/plus-jakarta-sans";
 @import "@fontsource-variable/fraunces/wght-italic.css";
 @import "tailwindcss" source(none);
-@import "./planner.css";
-@import "./itinerary.css";
-@import "./workspace.css";
-@import "./treks.css";
-@import "./trip-cards.css";
-@import "./trips.css";
-@import "./packages.css";
-@import "./detail.css";
-@import "./expenses.css";
-@import "./admin.css";
-@import "./landing.css";
-@import "./typography.css";
+/* Page styles share one layer, so theme.css (no layer) always has the last word. */
+@import "./planner.css" layer(pages);
+@import "./itinerary.css" layer(pages);
+@import "./workspace.css" layer(pages);
+@import "./treks.css" layer(pages);
+@import "./trip-cards.css" layer(pages);
+@import "./trips.css" layer(pages);
+@import "./packages.css" layer(pages);
+@import "./detail.css" layer(pages);
+@import "./expenses.css" layer(pages);
+@import "./admin.css" layer(pages);
+@import "./landing.css" layer(pages);
+@import "./typography.css" layer(pages);
+@import "./theme.css";
 
 @source "../views/**/*.blade.php";
 @source "../js/**/*.js";
 
 @theme {
-    --font-sans: "Inter Variable", "Inter", "Segoe UI", system-ui, sans-serif;
-    --color-brand: #167c68;
-    --color-brand-deep: #105b4d;
-    --color-sky: #3187c8;
+    --font-sans: system-ui, "Segoe UI", Arial, sans-serif;
+    --color-brand: #267520;
+    --color-brand-deep: #1f601a;
+    --color-sky: #267520;
     --color-sunshine: #f2c94c;
-    --color-sage: #f3f6f1;
-    --color-ice: #f7f8f5;
-    --color-ink: #26352f;
-    --color-muted: #68766f;
-    --color-line: #e5e8e3;
+    --color-sage: #f1f2ee;
+    --color-ice: #f6f6f3;
+    --color-ink: #182018;
+    --color-muted: #555e56;
+    --color-line: #e4e6df;
     --color-success: #23865d;
+    --color-lime: #b9edaa;
     --color-warning: #b7791f;
     --color-error: #c94c4c;
     --container-site: 72.5rem;
-    --shadow-soft: 0 12px 32px rgb(26 64 49 / 8%);
+    --shadow-soft: 0 12px 32px rgb(24 32 24 / 9%);
 }
 
 @layer base {
@@ -166,7 +168,7 @@
     .content-page h1 { @apply mb-8; }
     .content-page h2 { @apply mt-8 mb-2 text-xl font-semibold text-brand-deep; }
     .content-page p { @apply mt-3 text-muted; }
-    .workspace-page { @apply bg-[#fbfdfb]; }
+    .workspace-page { @apply bg-ice; }
     .workspace-topbar { @apply border-b border-line bg-white; }
     .workspace-account { @apply flex min-w-0 items-center justify-between gap-3 lg:justify-end; }
     .workspace-account > span { @apply max-w-[16rem] min-w-0 truncate text-xs text-muted sm:text-sm; }
@@ -222,8 +224,8 @@
 
 /* Leaflet controls stay above map layers and below application navigation. */
 .place-marker-shell { background: transparent; border: 0; }
-.place-marker { display: grid; width: 34px; height: 34px; place-items: center; border: 2px solid white; border-radius: 50% 50% 50% 4px; background: #167c68; color: white; font: 700 14px/1 sans-serif; box-shadow: 0 2px 6px rgb(16 91 77 / 30%); }
-.place-marker-shell.is-selected .place-marker { background: #3187c8; outline: 3px solid #f2c94c; }
+.place-marker { display: grid; width: 34px; height: 34px; place-items: center; border: 2px solid white; border-radius: 50% 50% 50% 4px; background: #267520; color: white; font: 700 14px/1 sans-serif; box-shadow: 0 2px 6px rgb(16 91 77 / 30%); }
+.place-marker-shell.is-selected .place-marker { background: #267520; outline: 3px solid #f2c94c; }
 .leaflet-container { font-family: var(--font-sans); }
 .leaflet-container .leaflet-control-attribution { max-width: 100%; font-size: 11px; }
 .leaflet-container .leaflet-control-zoom a { width: 36px; height: 36px; line-height: 36px; }
@@ -233,40 +235,42 @@
 .geographic-map-panel:fullscreen .geographic-map, .geographic-map-panel.map-expanded .geographic-map { flex: 1; height: auto; min-height: 0; }
 @media (max-width: 63.999rem) { .discovery-map-column { grid-row: 1; } }
 
-/* Weather suitability on place pages and itinerary days. */
-.weather-panel { margin: 1.25rem 0; padding: 1rem 1.125rem; border: 1px solid var(--color-line); border-radius: .75rem; background: #fff; }
-.weather-panel h2 { margin-bottom: .5rem; font-weight: 700; }
-.weather-panel li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .625rem; padding: .375rem 0; border-top: 1px solid var(--color-line); font-size: .875rem; }
-.weather-panel li strong { min-width: 6.5rem; }
-.weather-day { margin: .6rem 0 0; font-size: .8125rem; color: var(--color-muted); }
-.weather-day p + p { margin-top: .25rem; }
-.weather-badge { display: inline-block; padding: 0 .5rem; border-radius: .375rem; font-size: .75rem; font-weight: 700; }
-.weather-badge-good { background: #e6f4ea; color: #1d6b45; }
-.weather-badge-fair { background: #fdf3da; color: #86590f; }
-.weather-badge-poor { background: #fbe9e7; color: #a93a32; }
-.weather-mark { display: inline-flex; align-items: center; gap: .375rem; vertical-align: middle; }
-.weather-icon { width: 1.375rem; height: 1.375rem; flex: none; color: #6b7a74; }
-.weather-icon-sun { color: #d99411; }
-.weather-icon-rain, .weather-icon-storm, .weather-icon-snow { color: #2f76ad; }
+@layer pages {
+    /* Weather suitability on place pages and itinerary days. */
+    .weather-panel { margin: 1.25rem 0; padding: 1rem 1.125rem; border: 1px solid var(--color-line); border-radius: .75rem; background: #fff; }
+    .weather-panel h2 { margin-bottom: .5rem; font-weight: 700; }
+    .weather-panel li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .625rem; padding: .375rem 0; border-top: 1px solid var(--color-line); font-size: .875rem; }
+    .weather-panel li strong { min-width: 6.5rem; }
+    .weather-day { margin: .6rem 0 0; font-size: .8125rem; color: var(--color-muted); }
+    .weather-day p + p { margin-top: .25rem; }
+    .weather-badge { display: inline-block; padding: 0 .5rem; border-radius: .375rem; font-size: .75rem; font-weight: 700; }
+    .weather-badge-good { background: #e6f4ea; color: #1d6b45; }
+    .weather-badge-fair { background: #fdf3da; color: #86590f; }
+    .weather-badge-poor { background: #fbe9e7; color: #a93a32; }
+    .weather-mark { display: inline-flex; align-items: center; gap: .375rem; vertical-align: middle; }
+    .weather-icon { width: 1.375rem; height: 1.375rem; flex: none; color: #6b7a74; }
+    .weather-icon-sun { color: #d99411; }
+    .weather-icon-rain, .weather-icon-storm, .weather-icon-snow { color: #2f76ad; }
 
-/* Trip invitations waiting for the signed-in traveller */
-.nav-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 6px; padding: 0 6px; border-radius: 10px; background: #0f6b52; color: #fff; font-size: 11px; font-weight: 700; }
-.trip-invitations { margin-bottom: 20px; padding: 16px 20px; border: 1px solid #bfdccd; border-radius: 13px; background: #f3faf6; }
-.trip-invitations h2 { font-size: 15px; font-weight: 700; }
-.trip-invitations li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; }
-.trip-invitations p { font-size: 13px; color: #56655e; }
-.trip-invitation-actions { display: flex; gap: 8px; }
+    /* Trip invitations waiting for the signed-in traveller */
+    .nav-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 6px; padding: 0 6px; border-radius: 10px; background: #267520; color: #fff; font-size: 11px; font-weight: 700; }
+    .trip-invitations { margin-bottom: 20px; padding: 16px 20px; border: 1px solid #bfdccd; border-radius: 13px; background: #f3faf6; }
+    .trip-invitations h2 { font-size: 15px; font-weight: 700; }
+    .trip-invitations li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; }
+    .trip-invitations p { font-size: 13px; color: #56655e; }
+    .trip-invitation-actions { display: flex; gap: 8px; }
 
-/* Festival and holiday warnings */
-.festival-notice { margin: 12px 0; padding: 14px 18px; border: 1px solid #eed9a8; border-radius: 13px; background: #fffaef; }
-.festival-notice h2, .festival-month h2 { font-size: 15px; font-weight: 700; }
-.festival-notice li, .festival-month li { padding-top: 10px; font-size: 14px; }
-.festival-notice li p, .festival-month li p { font-size: 13px; color: #56655e; }
-.festival-small { margin-top: 10px; font-size: 12px; color: #68766f; }
-.festival-month { margin-bottom: 16px; padding: 14px 18px; border: 1px solid #dfe8e0; border-radius: 13px; background: #fff; }
-.festival-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 5px; font-size: 11px; font-weight: 600; }
-.festival-tag-closures { background: #fbe7e1; color: #9a3412; }
-.festival-tag-crowds { background: #fdf0cc; color: #7c5a0a; }
+    /* Festival and holiday warnings */
+    .festival-notice { margin: 12px 0; padding: 14px 18px; border: 1px solid #eed9a8; border-radius: 13px; background: #fffaef; }
+    .festival-notice h2, .festival-month h2 { font-size: 15px; font-weight: 700; }
+    .festival-notice li, .festival-month li { padding-top: 10px; font-size: 14px; }
+    .festival-notice li p, .festival-month li p { font-size: 13px; color: #56655e; }
+    .festival-small { margin-top: 10px; font-size: 12px; color: #555e56; }
+    .festival-month { margin-bottom: 16px; padding: 14px 18px; border: 1px solid #dfe8e0; border-radius: 13px; background: #fff; }
+    .festival-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 5px; font-size: 11px; font-weight: 600; }
+    .festival-tag-closures { background: #fbe7e1; color: #9a3412; }
+    .festival-tag-crowds { background: #fdf0cc; color: #7c5a0a; }
 
-.season-best { display: inline-block; margin: 8px 0 0; padding: 4px 10px; border-radius: 6px; background: #e3f3ea; color: #1d6b47; font-size: 13px; font-weight: 600; }
-.season-warning { margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: #fbe7e1; color: #9a3412; font-size: 13px; font-weight: 600; }
+    .season-best { display: inline-block; margin: 8px 0 0; padding: 4px 10px; border-radius: 6px; background: #e3f3ea; color: #1d6b47; font-size: 13px; font-weight: 600; }
+    .season-warning { margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: #fbe7e1; color: #9a3412; font-size: 13px; font-weight: 600; }
+}

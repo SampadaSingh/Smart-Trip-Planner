@@ -20,11 +20,6 @@ export function initializeItineraryWorkspace(L, manager) {
     let render = 0;
     let selected = null;
     const isCompact = () => window.matchMedia('(max-width: 899px)').matches;
-    function showMobilePanel(panel) {
-        root.dataset.mobilePanel = panel;
-        root.querySelectorAll('[data-itinerary-panel]').forEach(control =>
-            control.setAttribute('aria-pressed', String(control.dataset.itineraryPanel === panel)));
-    }
     // Highlights one stop in both the list and the map. `reveal` scrolls and focuses the list entry.
     const stopPoint = stop => {
         if (stop?.latitude == null || stop.longitude == null) return null;
@@ -49,10 +44,7 @@ export function initializeItineraryWorkspace(L, manager) {
             target.querySelector('button')?.focus({ preventScroll: true });
         }
     };
-    const revealInPlan = id => {
-        if (isCompact()) showMobilePanel('day');
-        requestAnimationFrame(() => select(id, true));
-    };
+    const revealInPlan = id => requestAnimationFrame(() => select(id, true));
     const popupFor = (stop, kind) => {
         const popup = document.createElement('div');
         const label = document.createElement('strong');
@@ -160,36 +152,17 @@ export function initializeItineraryWorkspace(L, manager) {
             observer = new IntersectionObserver(entries => {
                 const entry = entries.filter(entry => entry.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
                 if (entry && context === 'explore') select(entry.target.dataset.itineraryCard);
-            }, { root: window.matchMedia('(min-width: 900px)').matches ? root.querySelector('.itinerary-sidebar') : null, threshold: 0.65 });
+            }, { threshold: 0.65 });
             root.querySelectorAll('[data-itinerary-day="explore"] [data-itinerary-card]').forEach(card => observer.observe(card));
         }
     };
     root.addEventListener('click', event => {
-        const sectionLink = event.target.closest?.('.trip-plan-rail a');
         const button = event.target.closest?.('button');
-        if (!button) {
-            if (sectionLink && isCompact()) showMobilePanel('day');
-            return;
-        }
-        if (button.dataset.itineraryContext) {
-            show(button.dataset.itineraryContext);
-            if (isCompact()) showMobilePanel('day');
-        }
-        if (button.dataset.itinerarySelect) {
-            const id = button.dataset.itinerarySelect;
-            if (isCompact()) {
-                showMobilePanel('map');
-                requestAnimationFrame(() => { map.invalidateSize(); select(id); });
-                root.querySelector('[data-itinerary-panel="map"]')?.focus({ preventScroll: true });
-            } else select(id);
-        }
-        if (button.dataset.itineraryPanel) {
-            showMobilePanel(button.dataset.itineraryPanel);
-            requestAnimationFrame(() => {
-                map.invalidateSize(); fit();
-                // A popup opened while the map was hidden is re-placed once the map has a real size.
-                if (button.dataset.itineraryPanel === 'map') markers.get(selected)?.openPopup();
-            });
+        if (button?.dataset.itineraryContext) show(button.dataset.itineraryContext);
+        if (button?.dataset.itinerarySelect) {
+            select(button.dataset.itinerarySelect);
+            // On phones the map sits above the plan, out of sight by the time a stop is tapped.
+            if (isCompact()) root.querySelector('.itinerary-map')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
     }, { signal: owner.signal });
     manager.fit = fit;

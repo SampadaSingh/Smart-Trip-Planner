@@ -14,7 +14,7 @@ export function createRouteRenderer(L, map) {
         show(geometry, requestedPoints = [], waypoints = []) {
             const coordinates = routeCoordinates(geometry);
             this.clear();
-            line = L.polyline(coordinates, { color: '#167c68', weight: 5, opacity: 0.9 }).addTo(map);
+            line = L.polyline(coordinates, { color: '#267520', weight: 5, opacity: 0.9 }).addTo(map);
             requestedPoints.forEach((point, index) => {
                 const waypoint = waypoints[index];
                 if (!waypoint || point?.latitude == null || point?.longitude == null) return;
@@ -24,11 +24,11 @@ export function createRouteRenderer(L, map) {
                 const original = [Number(point.latitude), Number(point.longitude)];
                 if (!snapped.every(Number.isFinite) || !original.every(Number.isFinite)) return;
                 if (Math.abs(original[0] - snapped[0]) < 0.00001 && Math.abs(original[1] - snapped[1]) < 0.00001) return;
-                connectors.push(L.polyline([original, snapped], { color: '#167c68', weight: 2, opacity: 0.6, dashArray: '4 5' }).addTo(map));
+                connectors.push(L.polyline([original, snapped], { color: '#267520', weight: 2, opacity: 0.6, dashArray: '4 5' }).addTo(map));
             });
             map.fitBounds(line.getBounds(), { padding: [28, 28], maxZoom: 16 });
         },
-        showSegments(segments = [], requestedPoints = [], color = '#167c68') {
+        showSegments(segments = [], requestedPoints = [], color = '#267520') {
             this.clear();
             const allCoordinates = [];
             segments.forEach((segment) => {

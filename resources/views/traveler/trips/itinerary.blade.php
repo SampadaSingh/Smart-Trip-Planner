@@ -21,15 +21,6 @@
                 <p>{{ $trip->start_date?->format('M j') }} – {{ $trip->end_date?->format('M j, Y') }} · Version {{ $version->version_number }} · {{ $timezone }}</p>
             @endif
         </div>
-        @if($version)
-            <dl class="itinerary-overview-stats" aria-label="Itinerary summary">
-                <div><dt>Estimated total</dt><dd>{{ $version->currency }} {{ number_format((float) $version->total_estimated_cost, 2) }}</dd></div>
-                <div><dt>Planning days</dt><dd>{{ $days->count() }}</dd></div>
-                <div><dt>Scheduled visits</dt><dd>{{ $days->sum(fn ($day) => collect($stops->get($day->id, []))->where('stop_type', 'attraction')->count()) }}</dd></div>
-                <div><dt>Travel time</dt><dd>{{ $version->total_travel_minutes }} min</dd></div>
-                @if(($presentation['kind'] ?? null) !== 'trek' && $routes->isNotEmpty())<div><dt>Distance</dt><dd>{{ $distance($routes->flatten(1)) }}</dd></div>@endif
-            </dl>
-        @endif
         <div class="trip-overview-actions">
             @can('update', $trip)
                 @if($version?->status === 'draft' && $run?->status === App\Models\GenerationRun::COMPLETED && ! $stale)
@@ -37,7 +28,7 @@
                         @csrf
                         <input type="hidden" name="input_revision" value="{{ $trip->input_revision }}">
                         <input type="hidden" name="expected_active" value="{{ $active }}">
-                        <button class="button button-primary button-small" type="submit">Activate itinerary</button>
+                        <button class="button button-primary is-main-action" type="submit">Activate itinerary</button>
                     </form>
                 @endif
             @endcan
@@ -54,6 +45,15 @@
             @endif
         </div>
     </section>
+    @if($version)
+        <dl class="itinerary-overview-stats" aria-label="Itinerary summary">
+            <div><dt>Estimated total</dt><dd>{{ $version->currency }} {{ number_format((float) $version->total_estimated_cost, 2) }}</dd></div>
+            <div><dt>Planning days</dt><dd>{{ $days->count() }}</dd></div>
+            <div><dt>Scheduled visits</dt><dd>{{ $days->sum(fn ($day) => collect($stops->get($day->id, []))->where('stop_type', 'attraction')->count()) }}</dd></div>
+            <div><dt>Travel time</dt><dd>{{ $version->total_travel_minutes }} min</dd></div>
+            @if(($presentation['kind'] ?? null) !== 'trek' && $routes->isNotEmpty())<div><dt>Distance</dt><dd>{{ $distance($routes->flatten(1)) }}</dd></div>@endif
+        </dl>
+    @endif
     @if(session('status'))
         <p class="notice notice-success" role="status">{{ session('status') }}</p>
     @endif
@@ -115,6 +115,9 @@
             @include('traveler.trips.replan-form')
         @endif
         @include('traveler.trips.itinerary-workspace')
+    @endif
+    <div class="itinerary-lower">
+    @if($version)
         <section class="dashboard-section itinerary-estimate" id="itinerary-estimate">
             @if(($presentation['kind'] ?? null) === 'trek')
             <h2>Trek summary</h2>
@@ -144,7 +147,7 @@
             @endif
         </section>
         @if($estimates->isNotEmpty())
-            <details class="dashboard-section mt-6">
+            <details class="dashboard-section">
                 <summary class="cursor-pointer font-semibold">Itemized costs and sources</summary>
                 <ul class="mt-4 divide-y divide-slate-200">
                     @foreach($estimates as $line)
@@ -158,7 +161,7 @@
         @endif
     @endif
     @if($disruptions->isNotEmpty())
-        <details class="dashboard-section mt-6">
+        <details class="dashboard-section">
             <summary class="cursor-pointer font-semibold">Disruption history ({{ $disruptions->count() }})</summary>
             <ul class="mt-3 divide-y divide-slate-200">
                 @foreach($disruptions as $report)
@@ -175,7 +178,7 @@
         </details>
     @endif
     @if($stays = ($presentation['stays'] ?? []))
-        <section class="dashboard-section mt-6">
+        <section class="dashboard-section">
             <h2>Where to stay</h2>
             <p class="field-hint mt-2">Areas that similar published itineraries often use. Nothing is booked, and lodging is not in the estimate.</p>
             <ul class="mt-3 list-disc space-y-2 pl-5">
@@ -188,7 +191,7 @@
     @if($omissions = collect($run?->diagnostics['omissions'] ?? []))
         @php([$missedMust, $missedOther] = $omissions->partition(fn ($issue) => $issue['must_visit'] ?? false))
         @if($missedMust->isNotEmpty())
-            <section class="notice notice-error mt-6" id="missed-must-visits">
+            <section class="notice notice-error" id="missed-must-visits">
                 <h2 class="font-semibold">Must-visit places that did not fit</h2>
                 <ul class="mt-3 list-disc space-y-2 pl-5">
                     @foreach($missedMust as $issue)
@@ -198,7 +201,7 @@
             </section>
         @endif
         @if($missedOther->isNotEmpty())
-            <details class="dashboard-section mt-6" @if($missedOther->count() <= 5) open @endif>
+            <details class="dashboard-section" @if($missedOther->count() <= 5) open @endif>
                 <summary class="cursor-pointer font-semibold">Omitted places ({{ $missedOther->count() }})</summary>
                 <ul class="mt-3 list-disc space-y-2 pl-5">
                     @foreach($missedOther as $issue)
@@ -209,7 +212,7 @@
         @endif
     @endif
     @if($assumptions = ($run?->diagnostics['assumptions'] ?? []))
-        <section class="dashboard-section mt-6">
+        <section class="dashboard-section">
             <h2>Planning assumptions</h2>
             <ul class="mt-3 list-disc space-y-2 pl-5">
                 @foreach($assumptions as $assumption)
@@ -221,4 +224,5 @@
             @endif
         </section>
     @endif
+    </div>
 @endsection

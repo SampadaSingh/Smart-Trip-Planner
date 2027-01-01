@@ -5,6 +5,7 @@ namespace App\Services\TravelPackages;
 use App\Models\Attraction;
 use App\Models\TravelPackage;
 use App\Models\TrekkingRoute;
+use App\Support\CommonsPhoto;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -86,9 +87,8 @@ final class TrekCatalog
             ->map(function (Attraction $place) {
                 $url = $place->commons_image_url;
                 $commons = str_contains($url, '/wiki/Special:FilePath/');
-                $resize = fn (int $width) => $commons && ! str_contains($url, '?') ? $url.'?width='.$width : $url;
 
-                return ['src' => $resize(1280), 'thumb' => $resize(640), 'alt' => $place->name, 'caption' => $place->name,
+                return ['src' => CommonsPhoto::url($url, CommonsPhoto::WIDE), 'thumb' => CommonsPhoto::url($url), 'alt' => $place->name, 'caption' => $place->name,
                     'credit' => $commons ? 'Wikimedia Commons' : null, 'creditUrl' => $commons ? str_replace('Special:FilePath/', 'File:', $url) : null,
                     'license' => null, 'licenseUrl' => null];
             })->all();

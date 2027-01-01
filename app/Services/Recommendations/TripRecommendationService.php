@@ -12,6 +12,7 @@ use App\Models\Trip;
 use App\Models\User;
 use App\Services\Planning\TrekPlanner;
 use App\Services\TravelPackages\LocalPrice;
+use App\Support\CommonsPhoto;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -343,10 +344,8 @@ final class TripRecommendationService
         if ($url === null) {
             return null;
         }
-        // Wikimedia serves a resized copy on request; the originals are several megabytes each.
-        $resize = str_contains($url, '/wiki/Special:FilePath/') && ! str_contains($url, '?');
 
-        return ['url' => $resize ? $url.'?width=640' : $url, 'credit' => null];
+        return ['url' => CommonsPhoto::url($url), 'credit' => null];
     }
 
     private function packageImage(TrekkingRoute $route): ?array

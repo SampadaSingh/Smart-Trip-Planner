@@ -26,9 +26,9 @@
         body { margin: 0; font: 10pt/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1f2a26; background: #fff; }
         .sheet { max-width: 190mm; margin: 0 auto; padding: 18px 20px 40px; }
         .toolbar { display: flex; gap: 12px; justify-content: flex-end; margin-bottom: 14px; }
-        .toolbar button, .toolbar a { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid #167c68; background: #167c68; color: #fff; cursor: pointer; text-decoration: none; }
-        .toolbar a { background: #fff; color: #167c68; }
-        header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-end; border-bottom: 3px solid #167c68; padding-bottom: 8px; }
+        .toolbar button, .toolbar a { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid #267520; background: #267520; color: #fff; cursor: pointer; text-decoration: none; }
+        .toolbar a { background: #fff; color: #267520; }
+        header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-end; border-bottom: 3px solid #267520; padding-bottom: 8px; }
         h1 { font-size: 18pt; margin: 0; overflow-wrap: anywhere; }
         h2 { font-size: 12pt; margin: 18px 0 6px; color: #13493e; break-after: avoid; }
         p { margin: 4px 0; }

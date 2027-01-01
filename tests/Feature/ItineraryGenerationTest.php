@@ -124,10 +124,9 @@ class ItineraryGenerationTest extends TestCase
         $this->get(route('traveler.itineraries.show', [$trip, $version->id]))
             ->assertSee('Day 1')->assertSee('Day 2')->assertSee('Dec 11, 2026')
             ->assertSee('Visited')->assertSee('Explore Attractions')
-            ->assertSee('data-itinerary-panel="map"', false)
+            ->assertSee('data-itinerary-context="explore"', false)
             ->assertSee('--day-color: #8054b3', false)
-            ->assertSee('saved schedule')->assertSee('Current road preview (not saved)')
-            ->assertSee('data-itinerary-panel="day" aria-pressed="true">Plan', false);
+            ->assertSee('saved schedule')->assertSee('Current road preview (not saved)');
     }
 
     public function test_provider_retries_are_bounded_and_the_last_one_accepts_estimates(): void

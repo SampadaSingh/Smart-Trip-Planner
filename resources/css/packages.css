@@ -9,7 +9,7 @@
 .package-search label {
     display: grid;
     gap: 4px;
-    color: #68766f;
+    color: #555e56;
     font-size: 12px;
     font-weight: 600;
 }
@@ -19,10 +19,10 @@
     min-height: 40px;
     min-width: min(100%, 13rem);
     padding: 7px 11px;
-    border: 1px solid #dce5de;
+    border: 1px solid #e4e6df;
     border-radius: 8px;
     background: #fff;
-    color: #26352f;
+    color: #182018;
     font-size: 14px;
 }
 
@@ -36,7 +36,7 @@
 }
 
 .package-search :is(input, select, summary):focus-visible {
-    outline: 2px solid #167c68;
+    outline: 2px solid #267520;
     outline-offset: 1px;
 }
 
@@ -47,7 +47,7 @@
 .package-interests summary {
     width: fit-content;
     padding: 6px 0;
-    color: #167c68;
+    color: #267520;
     font-size: 13.5px;
     font-weight: 600;
     cursor: pointer;
@@ -68,18 +68,18 @@
     gap: 7px;
     min-height: 36px;
     padding: 5px 12px;
-    border: 1px solid #dce5de;
+    border: 1px solid #e4e6df;
     border-radius: 999px;
     background: #fff;
-    color: #26352f;
+    color: #182018;
     font-size: 13px;
     font-weight: 500;
 }
 
 .package-interests label:has(:checked) {
-    border-color: #167c68;
-    background: #f0f8f3;
-    color: #105b4d;
+    border-color: #267520;
+    background: #f1f2ee;
+    color: #1f601a;
 }
 
 .package-interests input {
@@ -88,7 +88,7 @@
     min-height: 0;
     height: 16px;
     padding: 0;
-    accent-color: #167c68;
+    accent-color: #267520;
 }
 
 .package-search-actions {
@@ -108,14 +108,14 @@
 
 .package-heading h2 {
     margin: 0;
-    color: #105b4d;
+    color: #1f601a;
     font-size: 21px;
     font-weight: 700;
 }
 
 .package-heading p {
     margin: 3px 0 0;
-    color: #68766f;
+    color: #555e56;
     font-size: 14px;
 }
 
@@ -127,7 +127,7 @@
 
 .package-source {
     margin: 0;
-    color: #68766f;
+    color: #555e56;
     font-size: 12px;
 }
 
@@ -146,7 +146,7 @@
     display: grid;
     gap: 14px;
     padding: 16px;
-    border: 1px solid #dfe8e0;
+    border: 1px solid #e4e6df;
     border-radius: 12px;
     background: #fff;
     font-size: 14px;
@@ -168,12 +168,12 @@
     width: 100%;
     aspect-ratio: 3 / 2;
     border-radius: 8px;
-    background: #dfeee7;
+    background: #f1f2ee;
     object-fit: cover;
 }
 
 .package-day-number {
-    color: #167c68;
+    color: #267520;
     font-size: 12.5px;
     font-weight: 700;
 }
@@ -183,7 +183,7 @@
 }
 
 .package-day-facts {
-    color: #68766f;
+    color: #555e56;
 }
 
 
@@ -197,7 +197,7 @@
 
 .package-review-facts dd small {
     display: block;
-    color: #68766f;
+    color: #555e56;
     font-size: 12px;
     font-weight: 400;
 }
@@ -223,13 +223,13 @@
     width: 92px;
     aspect-ratio: 4 / 3;
     border-radius: 7px;
-    background: #e8efe8;
+    background: #f1f2ee;
     object-fit: cover;
 }
 
 .package-photo-list small {
     display: block;
-    color: #68766f;
+    color: #555e56;
     font-size: 11.5px;
     overflow-wrap: anywhere;
 }
@@ -244,7 +244,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    color: #68766f;
+    color: #555e56;
     font-size: 13px;
     font-weight: 600;
 }
@@ -252,8 +252,8 @@
 .package-currency select {
     min-height: 36px;
     padding: 5px 9px;
-    border: 1px solid #dce5de;
+    border: 1px solid #e4e6df;
     border-radius: 8px;
     background: #fff;
-    color: #26352f;
+    color: #182018;
 }

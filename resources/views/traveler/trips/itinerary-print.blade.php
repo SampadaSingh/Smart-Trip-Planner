@@ -30,10 +30,10 @@
         body { margin: 0; font: 10.5pt/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1f2a26; background: #fff; }
         .sheet { max-width: 190mm; margin: 0 auto; padding: 18px 20px 40px; }
         .toolbar { display: flex; gap: 12px; align-items: center; justify-content: flex-end; margin-bottom: 14px; }
-        .toolbar button, .toolbar a { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid #167c68; background: #167c68; color: #fff; cursor: pointer; text-decoration: none; }
-        .toolbar a { background: #fff; color: #167c68; }
-        header.brand { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3px solid #167c68; padding-bottom: 10px; margin-bottom: 14px; }
-        .brand-name { display: flex; align-items: center; gap: 8px; font-size: 13pt; color: #167c68; }
+        .toolbar button, .toolbar a { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid #267520; background: #267520; color: #fff; cursor: pointer; text-decoration: none; }
+        .toolbar a { background: #fff; color: #267520; }
+        header.brand { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3px solid #267520; padding-bottom: 10px; margin-bottom: 14px; }
+        .brand-name { display: flex; align-items: center; gap: 8px; font-size: 13pt; color: #267520; }
         .brand-name svg { width: 26px; height: 26px; }
         .brand-name strong { font-weight: 700; }
         .doc-meta { text-align: right; font-size: 9pt; color: #5b6660; }
@@ -50,7 +50,7 @@
         .costs td.num, .costs th.num { text-align: right; white-space: nowrap; }
         .day { break-inside: avoid-page; page-break-inside: avoid; border: 1px solid #d9e4df; border-radius: 6px; padding: 10px 12px; margin: 0 0 12px; }
         .day-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; border-bottom: 1px solid #e3e8e5; padding-bottom: 6px; margin-bottom: 6px; }
-        .day-kicker { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .05em; color: #167c68; font-weight: 700; }
+        .day-kicker { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .05em; color: #267520; font-weight: 700; }
         .day-cost { font-weight: 700; white-space: nowrap; }
         .facts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 9.5pt; color: #3d4a44; margin: 4px 0 6px; padding: 0; list-style: none; }
         table.stops { width: 100%; border-collapse: collapse; font-size: 9.5pt; }

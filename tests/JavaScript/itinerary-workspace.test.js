@@ -21,15 +21,14 @@ test('reported Lo Manthang to Jomsom 1524 km case is withheld without changing s
     assert.equal(reference.geometry, route.geometry);
 });
 
-test('day changes, card and marker selection, exploration focus and mobile controls share one map', () => {
+test('day changes, card and marker selection, exploration focus and row choice share one map', () => {
     const original = { document: globalThis.document, window: globalThis.window, IntersectionObserver: globalThis.IntersectionObserver, requestAnimationFrame: globalThis.requestAnimationFrame };
     const node = (dataset = {}) => ({ dataset, attributes: {}, classes: new Set(), classList: { toggle(key, on) { on ? this.owner.classes.add(key) : this.owner.classes.delete(key); } }, setAttribute(key, value) { this.attributes[key] = value; }, scrollIntoView() { this.scrolled = true; }, focus() { this.focused = true; } });
     const cards = ['s1', 's2', 'e1'].map(id => { const card = node({ itineraryCard: id }); card.classList.owner = card; card.button = node(); card.querySelector = () => card.button; return card; });
     const tabs = ['1', '2', 'explore'].map(id => node({ itineraryContext: id }));
     const panels = ['1', '2', 'explore'].map(id => node({ itineraryDay: id }));
-    const controls = ['day', 'map'].map(id => node({ itineraryPanel: id }));
     let click, intersection;
-    const root = { dataset: {}, addEventListener: (name, callback) => { click = callback; }, querySelector: () => node(), querySelectorAll: selector => selector.includes('data-itinerary-day="explore"') ? [cards[2]] : selector === '[data-itinerary-card]' ? cards : selector === '[data-itinerary-day]' ? panels : selector === '[data-itinerary-context]' ? tabs : controls };
+    const root = { dataset: {}, addEventListener: (name, callback) => { click = callback; }, querySelector: () => node(), querySelectorAll: selector => selector.includes('data-itinerary-day="explore"') ? [cards[2]] : selector === '[data-itinerary-card]' ? cards : selector === '[data-itinerary-day]' ? panels : selector === '[data-itinerary-context]' ? tabs : [] };
     const created = [], lines = [];
     const layer = { addTo() { return this; }, clearLayers() {}, getBounds: () => ({ isValid: () => true }), remove() {} };
     const L = { featureGroup: () => layer, divIcon: options => options, polyline(points, options) { lines.push(options); return { addTo() {} }; }, marker(point, options) {
@@ -61,15 +60,12 @@ test('day changes, card and marker selection, exploration focus and mobile contr
         created[1].click(); assert.equal(cards[1].button.attributes['aria-pressed'], 'true');
         assert.equal(cards[1].scrolled, undefined, 'compact marker taps keep the map visible');
         assert.equal(created[1].popup.children[1].textContent, 'Scheduled stop in this itinerary');
-        root.dataset.mobilePanel = 'map';
         created[1].popup.children[2].onclick();
-        assert.equal(root.dataset.mobilePanel, 'day'); assert.equal(cards[1].scrolled, true); assert.equal(cards[1].button.focused, true);
+        assert.equal(cards[1].scrolled, true); assert.equal(cards[1].button.focused, true);
         press(tabs[2]); assert.match(created[2].options.icon.className, /is-explore/);
         intersection([{ isIntersecting: true, intersectionRatio: 1, target: cards[2] }]);
         assert.equal(cards[2].button.attributes['aria-pressed'], 'true');
-        press(controls[1]); assert.equal(root.dataset.mobilePanel, 'map'); assert.equal(manager.map.invalidated, true);
-        press(tabs[0]); assert.equal(root.dataset.mobilePanel, 'day'); assert.equal(controls[0].attributes['aria-pressed'], 'true');
-        press(controls[0]); assert.equal(root.dataset.mobilePanel, 'day');
+        press(tabs[0]); assert.equal(panels[0].hidden, false); assert.equal(panels[2].hidden, true);
         workspace.destroy();
     } finally { Object.assign(globalThis, original); }
 });

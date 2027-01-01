@@ -13,9 +13,12 @@ import { initializeWorkspaceForms } from './workspace-forms.js';
 import { initializeExpenses } from './expenses.js';
 import { initializeTripMenus } from './trip-menu.js';
 import { initializeDetailPage } from './detail-page.js';
+import { initializeMonthFilter, initializeRowDetails, initializeSectionTabs } from './sections.js';
+import { initializePhotos } from './photos.js';
 import { initializeConfirmForms } from './admin-confirm.js';
 import { initializeAdminModals, initializeAdminShell } from './admin-modal.js';
 
+initializePhotos();
 initializeNavigation();
 initializeFreshOnReturn();
 const updatingItinerary = initializeItinerarySync();
@@ -32,6 +35,9 @@ if (document.body.classList.contains('admin-page')) {
 }
 initializeDestinationPickers();
 initializeTripEditors();
+initializeSectionTabs();
+initializeRowDetails();
+initializeMonthFilter();
 initializeTripLocations();
 initializeGuidedTrip();
 initializeCatalogEditors();
