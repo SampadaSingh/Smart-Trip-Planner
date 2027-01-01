@@ -8,6 +8,7 @@ use App\Models\GenerationRun;
 use App\Models\Trip;
 use App\Services\Geographic\GeographicCatalogService;
 use App\Services\Planning\ItineraryGenerationRuns;
+use App\Services\Planning\ItineraryReplanning;
 use App\Services\Planning\ItinerarySync;
 use App\Services\VisitProgress;
 use App\Support\ShortAddress;
@@ -225,6 +226,32 @@ class ItineraryController extends Controller
         return redirect()->route('traveler.itineraries.show', [$trip, $version])->with('status', $message);
     }
 
+    /** A reported disruption: proposes a revised plan for the rest of the trip. */
+    public function replan(Request $request, Trip $trip, int $version, ItineraryReplanning $replanning)
+    {
+        Gate::authorize('update', $trip);
+        // The one-step buttons on a visit send no time: it is the moment they are pressed.
+        if (! $request->filled('time') && in_array($trip->timezone, timezone_identifiers_list(), true)) {
+            $request->merge(['time' => now($trip->timezone)->format('H:i')]);
+        }
+        $data = $request->validate([
+            'input_revision' => ['required', 'integer', 'min:1'],
+            'generation_head' => ['present', 'nullable', 'integer', 'min:1'],
+            'type' => ['required', Rule::in(array_keys(ItineraryReplanning::TYPES))],
+            'date' => ['required', 'date_format:Y-m-d'],
+            'time' => ['required', 'date_format:H:i'],
+            'minutes' => ['nullable', 'required_if:type,delay,extra_visit_time', 'integer', Rule::when($request->input('type') === 'extra_visit_time', ['between:0,1440'], ['between:1,1440'])],
+            'stop' => ['nullable', 'required_if:type,closure,skip', 'string', 'regex:/^place-[1-9][0-9]*$/'],
+            'location' => ['nullable', 'string', 'regex:/^place-[1-9][0-9]*$/'],
+            'note' => ['nullable', 'string', 'max:500'],
+        ], ['minutes.required_if' => 'Enter how many minutes you lost.', 'stop.required_if' => 'Choose the place.']);
+        $proposal = $replanning->propose($request->user(), $trip, $version, (int) $data['input_revision'],
+            isset($data['generation_head']) ? (int) $data['generation_head'] : null, $data);
+
+        return redirect()->route('traveler.itineraries.show', [$trip, $proposal])
+            ->with('status', 'Revised plan ready. Compare it below, then activate it or keep your current one.');
+    }
+
     /** Marks one visit of the active itinerary as started, done, skipped or not yet. */
     public function progress(Request $request, Trip $trip, int $version, int $stop, VisitProgress $progress)
     {
@@ -265,6 +292,10 @@ class ItineraryController extends Controller
         return view('traveler.trips.itinerary', compact('trip', 'run', 'version', 'active', 'latest',
             'days', 'stops', 'routes', 'estimates', 'totals', 'timezone', 'time', 'describe', 'attractions', 'explore', 'presentation', 'visits', 'short', 'arrivals', 'distance') + [
                 'sync' => $sync,
+                'comparison' => $version?->status !== 'draft' ? null : app(ItineraryReplanning::class)->compare($trip, $version),
+                'disruptions' => DB::table('trip_disruptions as report')->leftJoin('itinerary_stops as stop', 'stop.id', '=', 'report.affected_stop_id')
+                    ->where('report.trip_id', $trip->id)->orderByDesc('report.id')->limit(20)
+                    ->get(['report.*', 'stop.title_override as place']),
                 'missing' => $version === null || $sync ? [] : $this->missingChoices($trip, $run, $presentation),
             ]);
     }

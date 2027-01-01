@@ -23,7 +23,7 @@ The 2026-12-04 transport/scheduling slice passed 41 focused PHP tests / 589 asse
 | FR-015 | Trip overview | `traveler/trips/show.blade.php` | Partial; settings and generation status exist; full cost depends on version | 8 |
 | FR-016 | Manual editing | `itinerary-editor.js`, `ItineraryGenerationRuns::edit` | Partial; reorder, cross-day move, optional remove, lock, bounded visit duration and later day start tested. Per-leg mode and activity status edits absent | Later approval |
 | FR-017 | Edit validation | `ScheduleOptimizer::validate`, edit service | Partial; focused constraint tests | 7, 9 |
-| FR-018 | Replanning | Generation runs, scheduler | Partial; edits reschedule full proposal; skip/delay/mode/hour affected-segment flow absent | 7 |
+| FR-018 | Replanning | Generation runs, scheduler | Partial; city and intercity disruption replanning with before/after confirmation (`ItineraryReplanning`, `ItineraryReplanningTest`); demo mode and trek replanning absent | 7 |
 | FR-019 | Preview/approval | Inactive versions, activation | Partial; explicit activation exists, no full before/after diff | 7 |
 | FR-020 | Activity status | `VisitProgress`, itinerary workspace | Implemented core: start, done, skip, undo on the active itinerary; feature tests | 9 |
 | FR-021 | Actual time | `VisitProgress`, `visit_records` | Implemented core: actual arrival and leaving times; feature tests | 9 |

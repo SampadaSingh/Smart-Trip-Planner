@@ -99,6 +99,8 @@ Route::middleware(['auth', 'auth.session', 'role:traveler'])
             ->whereNumber('version')->name('itineraries.activate');
         Route::post('/trips/{trip}/itineraries/{version}/edit', [ItineraryController::class, 'edit'])
             ->whereNumber('version')->middleware('throttle:12,1')->name('itineraries.edit');
+        Route::post('/trips/{trip}/itineraries/{version}/replan', [ItineraryController::class, 'replan'])
+            ->whereNumber('version')->middleware('throttle:12,1')->name('itineraries.replan');
         Route::post('/trips/{trip}/itineraries/{version}/add', [ItineraryController::class, 'add'])
             ->whereNumber('version')->middleware('throttle:12,1')->name('itineraries.add');
         Route::post('/trips/{trip}/itineraries/{version}/stops/{stop}/progress', [ItineraryController::class, 'progress'])

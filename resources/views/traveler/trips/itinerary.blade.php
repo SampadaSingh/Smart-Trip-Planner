@@ -106,7 +106,14 @@
             @foreach($coverageNotes as $note)<p @class(['mt-1' => ! $loop->first])>{{ $note }}</p>@endforeach
         </section>
     @endif
+    @if($comparison)
+        @include('traveler.trips.replan-comparison')
+    @endif
     @if($version)
+        @php($canReplan = $version->status === 'active' && ($presentation['kind'] ?? null) !== 'trek' && ! $stale && ! $sync && auth()->user()?->can('update', $trip))
+        @if($canReplan)
+            @include('traveler.trips.replan-form')
+        @endif
         @include('traveler.trips.itinerary-workspace')
         <section class="dashboard-section itinerary-estimate" id="itinerary-estimate">
             @if(($presentation['kind'] ?? null) === 'trek')
@@ -149,6 +156,23 @@
                 </ul>
             </details>
         @endif
+    @endif
+    @if($disruptions->isNotEmpty())
+        <details class="dashboard-section mt-6">
+            <summary class="cursor-pointer font-semibold">Disruption history ({{ $disruptions->count() }})</summary>
+            <ul class="mt-3 divide-y divide-slate-200">
+                @foreach($disruptions as $report)
+                    <li class="py-2">
+                        <strong>{{ App\Services\Planning\ItineraryReplanning::TYPES[$report->disruption_type] ?? $report->disruption_type }}</strong>
+                        · {{ Carbon\CarbonImmutable::parse($report->reported_at, 'UTC')->setTimezone($timezone ?? $trip->timezone)->format('M j, H:i') }}
+                        @if($report->place) · {{ $report->place }}@endif
+                        @if($report->delay_minutes) · {{ $report->delay_minutes }} min @endif
+                        @if($report->reported_location_text) · from {{ $report->reported_location_text }}@endif
+                        @if($report->description)<span class="field-hint block">{{ $report->description }}</span>@endif
+                    </li>
+                @endforeach
+            </ul>
+        </details>
     @endif
     @if($stays = ($presentation['stays'] ?? []))
         <section class="dashboard-section mt-6">

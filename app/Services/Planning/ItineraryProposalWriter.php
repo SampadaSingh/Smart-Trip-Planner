@@ -59,6 +59,7 @@ final class ItineraryProposalWriter
                 'coverage' => $proposal['diagnostics']['coverage'] ?? [],
                 'unplaced' => $proposal['unplaced'] ?? [], 'removed_by_you' => $proposal['removed_by_you'] ?? [],
                 'optimization' => $proposal['optimization'] ?? null,
+                'replan' => $proposal['replan'] ?? null,
             ], JSON_THROW_ON_ERROR),
         ]);
         $dayNumber = $sum = 0;

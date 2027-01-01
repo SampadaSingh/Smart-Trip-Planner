@@ -1,6 +1,25 @@
 # Development progress and next steps
 
-Last updated: **2026-12-29 (Asia/Kathmandu)**.
+Last updated: **2026-12-30 (Asia/Kathmandu)**.
+
+## 2026-12-31: Scoring weights documented as implemented
+
+- `design.md` §7.2 and the algorithm documents now give both weight profiles the code uses: itinerary planning (interest 50%) and trip recommendations (interest 30%). No code or weight changed.
+
+## 2026-12-30: Replanning from the place you are at
+
+- Today's visits have **Staying longer here?** with +15, +30, +60 minutes and **Leaving now**: one step to a revised plan for the rest of the day, using the current time.
+- The place you are at is kept even if Start was not pressed (before, it could be scheduled a second time), and its saved end time is when you leave.
+- Fixed: replanning a long trip (about 60 visits or more) returned a server error because one travel-time request asked for too many locations.
+
+## 2026-12-30: Dynamic replanning
+
+- The active itinerary has **Something changed? Replan the rest of the trip**: delay, longer visit, closed or skipped place, weather, transport or other, with the day, time, minutes lost, reported location and a note.
+- Visits started or done are kept. The rest are ranked with Weighted Scoring, placed from the reported time and place, ordered with TSP 2-opt on that day and scheduled again; what does not fit moves to a later day or is named with the reason.
+- The result is a proposal with a before/after list. Nothing changes until it is activated. Reports are listed under **Disruption history**.
+- Code: `app/Services/Planning/ItineraryReplanning.php`; tests: `ItineraryReplanningTest`. No migration (uses `trip_disruptions`).
+- Not done: demo/simulation mode, trek replanning.
+- `design.md` no longer includes Dijkstra or the road graph.
 
 ## 2026-12-29: Best months to visit on the place page
 

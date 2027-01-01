@@ -103,8 +103,8 @@ After receiving the trip details, the system performs the following connected ta
 1. **Find candidate places:** retrieve attractions and supported stops from the system database for the selected destination or route.
 2. **Check basic feasibility:** exclude or flag places that cannot reasonably fit the trip because of unavailable data, opening hours, trip dates, strict budget limits, visit duration or unsupported access.
 3. **Evaluate and rank places:** calculate a preference suitability score for each eligible attraction using the Weighted Scoring Algorithm. The system should explain the main reasons for a place's ranking.
-4. **Calculate travel connections:** obtain supported travel distance, estimated duration and estimated transport cost between relevant locations. Use the application's curated graph for its own shortest-path calculation where applicable and an external routing service only for supported road segments.
-5. **Optimize the visiting sequence:** apply TSP with the 2-opt heuristic to improve the order of selected stops using a consistent travel-cost measure.
+4. **Calculate travel connections:** obtain supported travel distance, estimated duration and estimated transport cost between relevant locations. Use an external routing service only for supported road segments, and labelled estimates elsewhere.
+5. **Optimize the visiting sequence:** build a first order with nearest neighbor and apply TSP with the 2-opt heuristic to improve the order of selected stops using a consistent travel-cost measure.
 6. **Build a day-by-day schedule:** assign stops to trip dates and time slots, accounting for travel time, visit duration, opening hours, daily availability and reasonable breaks.
 7. **Estimate the trip budget:** calculate category-wise and total estimated expenses using available fees and configured cost assumptions. Clearly identify missing or approximate costs.
 8. **Present the plan:** show the traveler the ordered itinerary, dates, planned times, travel legs, route overview where supported, estimated expenses and any feasibility warnings.
@@ -171,7 +171,6 @@ The system reduces the manual effort of researching places, comparing options, a
 - Maintains destinations, attractions and categories.
 - Maintains opening hours, visit durations, fees and seasonal notes.
 - Maintains supported transport modes and configurable transport rates.
-- Maintains the application-owned graph nodes and edges.
 - Maintains curated trekking routes and stages.
 - Maintains occasions and local events displayed in the calendar.
 - Reviews data quality and system reports.
@@ -194,7 +193,7 @@ No separate vendor, hotel, transport operator, payment processor or booking-agen
 - Preference configuration.
 - Weighted attraction scoring.
 - Route-order optimization using TSP with 2-opt.
-- Supporting shortest-path calculations on the application's curated graph.
+- Budget selection (knapsack) and geographic grouping of places into days.
 - Day-and-time itinerary scheduling.
 - Calendar view of planned trip dates and daily activities.
 - Occasion and event display when verified data is available.
@@ -224,6 +223,7 @@ Do not implement these as core features:
 - Live traffic prediction unless a separate verified service is integrated.
 - Guaranteed live weather forecasting.
 - AI chatbot or generative-AI itinerary generation.
+- An application-owned road graph and Dijkstra shortest-path search.
 - Machine-learning recommendation model.
 - Social feed, public traveler profiles or social networking.
 - Complete nationwide road and trail GIS.
@@ -268,7 +268,7 @@ Actual expenses are entered by the traveler as records for personal trip trackin
 8. System validates input and retrieves candidate places.
 9. Weighted Scoring ranks candidate attractions.
 10. The route optimizer improves the visiting sequence using TSP with 2-opt for supported multi-stop sets.
-11. Supporting shortest-path and travel-estimation procedures provide travel legs.
+11. The road-routing service and travel-estimation procedures provide travel legs.
 12. The scheduler assigns activities to dates and time slots while checking constraints.
 13. The system produces an itinerary, calendar, map overview, feasibility summary and estimated budget.
 14. Traveler reviews, edits and saves the itinerary.
@@ -289,7 +289,7 @@ Design rules for this flow:
 - Waiting happens over the page the traveller is on, in plain words, with no job numbers.
 - A place that cannot fit is named with the reason, never dropped silently.
 
-Creating a trip is a three-step form (Places; Dates and people; Your style) with a live summary, a shorter grouping than the pages in 12.3. Editing is a single form, where trip type and trek route can be set. Disruption reporting and replanning (steps 16–17) are not implemented; the Saved choices update is not disruption replanning.
+Creating a trip is a three-step form (Places; Dates and people; Your style) with a live summary, a shorter grouping than the pages in 12.3. Editing is a single form, where trip type and trek route can be set. Disruption reporting and replanning (steps 16–17) are implemented for city and intercity trips: the report proposes a new version, shown before and after, that the traveller activates or ignores. Demo/simulation mode is not implemented; the report form accepts any day and time of the itinerary.
 
 ## 3.2 Main administrator workflow
 
@@ -299,11 +299,10 @@ Creating a trip is a three-step form (Places; Dates and people; Your style) with
 4. Admin manages attractions and categories.
 5. Admin maintains opening hours, fees, durations and tags.
 6. Admin maintains transport modes, rates and cost assumptions.
-7. Admin maintains graph nodes and edges used by the secondary shortest-path procedure.
-8. Admin maintains curated trekking routes, stages and stage relationships.
-9. Admin maintains calendar occasions and events.
-10. Admin reviews missing coordinates, unverified data and stale records.
-11. Admin reviews system usage and itinerary-generation reports.
+7. Admin maintains curated trekking routes, stages and stage relationships.
+8. Admin maintains calendar occasions and events.
+9. Admin reviews missing coordinates, unverified data and stale records.
+10. Admin reviews system usage and itinerary-generation reports.
 
 ---
 
@@ -537,7 +536,7 @@ Calendar design behavior:
 | FR-ADM-03 | Admin can manage categories and interest tags. | Must |
 | FR-ADM-04 | Admin can manage opening hours, durations, fees and coordinates. | Must |
 | FR-ADM-05 | Admin can manage transport modes and cost assumptions. | Must |
-| FR-ADM-06 | Admin can manage graph nodes and edges. | Must |
+| FR-ADM-06 | Admin can manage graph nodes and edges. | Out of scope |
 | FR-ADM-07 | Admin can manage trekking routes and stages. | Must |
 | FR-ADM-08 | Admin can manage occasions and local events with source details. | Should |
 | FR-ADM-09 | Admin can review missing or stale data. | Should |
@@ -568,27 +567,28 @@ Calendar design behavior:
 
 ## 7.1 Algorithm classification
 
-The project implements **two primary algorithms**, consistent with the approved project proposal, and **one supporting algorithm**. Keep this classification consistent in the source code, project report, demonstrations and final defense.
+The project implements **two primary algorithms** and **three supporting algorithms**, all in `app/Algorithms`. Keep this classification consistent in the source code, project report, demonstrations and final defense. Dijkstra's algorithm is **not used**.
 
 ### Primary algorithms
 
-1. **Weighted Scoring Algorithm (Weighted Sum Model / Simple Additive Weighting approach):** ranks candidate attractions according to user preferences and trip suitability.
-2. **Travelling Salesman Problem (TSP) with 2-opt Heuristic:** improves the visiting order of selected attractions to reduce the total supported route cost.
+1. **Weighted Scoring Algorithm (Weighted Sum Model / Simple Additive Weighting approach):** ranks candidate attractions according to user preferences and trip suitability (`PreferenceScorer`).
+2. **Travelling Salesman Problem (TSP) with 2-opt Heuristic:** improves the visiting order of selected attractions (`TwoOpt`), starting from a nearest-neighbor route (`NearestNeighbor`).
 
-### One supporting algorithm
+### Supporting algorithms
 
-3. **Dijkstra's Shortest Path Algorithm:** finds a minimum-cost path between locations in the application's own curated weighted graph. It supports travel-connection calculations and is not a third primary algorithm.
+3. **0/1 Knapsack:** selects optional attractions within the remaining budget (`Knapsack`).
+4. **Geographic clustering:** groups nearby places into travel days (`GeographicClusterer`).
+5. **Haversine formula:** estimates straight-line distance for proximity checks (`Haversine`).
 
 ### Other system functionality (not additional headline algorithms)
 
-The following are ordinary system procedures, validation rules or calculation modules. Do not list them as separate algorithms in the project's headline algorithm count:
-- **Day/time scheduling:** assigns visits to time slots and checks opening hours, travel time, visit duration and daily availability.
-- **Budget estimation:** adds configured transport, entrance, meal, accommodation and other estimated costs.
-- **Nearby-place filtering:** uses geographic proximity as a supporting search filter. Any straight-line distance must be labelled as approximate proximity, not road or trail distance.
-- **Dynamic replanning:** a workflow that preserves completed visits, updates the remaining constraints and reuses Weighted Scoring, TSP with 2-opt, Dijkstra where applicable and the scheduling procedure. It is a system feature, not a fourth algorithm.
+The following are ordinary system procedures, validation rules or calculation modules:
+- **Day/time scheduling (`ScheduleOptimizer`):** assigns visits to time slots and checks opening hours, travel time, visit duration and daily availability.
+- **Budget estimation:** adds configured transport, entrance and other estimated costs.
+- **Dynamic replanning:** a workflow that preserves completed visits, updates the remaining constraints and reuses Weighted Scoring, TSP with 2-opt and the scheduling procedure. It is a system feature, not a separate algorithm.
 - **Opening-hours and feasibility checks:** apply business rules to determine whether an activity can be scheduled.
 
-Do not describe these procedures as additional standalone algorithms. In academic documentation, state simply: **two primary algorithms (Weighted Scoring and TSP with 2-opt) and one supporting algorithm (Dijkstra's Shortest Path).**
+---
 
 ## 7.2 Primary Algorithm 1: Weighted Scoring
 
@@ -597,14 +597,13 @@ Rank candidate attractions according to how well they match the traveler's prefe
 
 ### Inputs
 - User-selected interests.
-- Importance weights.
+- Must-visit and preferred place choices.
 - Attraction category and tags.
-- Attraction quality/rating where reliable.
-- Popularity score where available.
-- Entrance fee or cost category.
-- Travel convenience.
-- Travel-style suitability.
-- Seasonal or environment suitability where verified.
+- Attraction prominence score (stored as `quality_score`; not a visitor rating).
+- Entrance fee compared with the trip budget.
+- Indoor/outdoor preference.
+- Places the traveller has already visited.
+- How often published travel packages include a place.
 
 ### Hard constraints before scoring
 Hard constraints are not simply low scores. They determine whether a candidate can be considered for the current itinerary.
@@ -620,20 +619,26 @@ Examples:
 ### Normalized scoring factors
 Use a normalized 0–1 or 0–100 scale.
 
-Suggested initial default weights:
+The same scorer is used with two weight profiles.
 
-| Factor | Weight | Meaning |
+**Itinerary planning** (`config/planner.php`) ranks places for a trip:
+
+| Factor | Weight | Value from 0 to 1 |
 |---|---:|---|
-| Interest match | 30% | Match between traveler interests and attraction tags |
-| User priority | 15% | Must-visit or preferred place priority |
-| Rating / quality | 15% | Curated rating or quality indicator where reliable |
-| Budget suitability | 15% | Suitability for the trip's budget |
-| Travel convenience | 10% | Convenience based on supported travel estimate |
-| Travel-style match | 10% | Match with relaxed, balanced or packed pace |
-| Seasonal / environment suitability | 5% | Match with verified seasonal and indoor/outdoor metadata |
+| Interest match | 50% | Cosine similarity between traveller interests and place tags |
+| User priority | 10% | Must-visit 1, other chosen places 0.75, the rest 0.5 |
+| Prominence | 10% | `quality_score` divided by 100 |
+| Budget suitability | 10% | 1 − admission cost ÷ budget, not below 0 |
+| Package evidence | 10% | How strongly published travel packages include the place |
+| Indoor/outdoor | 5% | Match 1, mixed 0.5, opposite 0 |
+| Travel history | 5% | Already visited 0, otherwise similarity to places visited before |
 | **Total** | **100%** | |
 
-These are initial configurable defaults. The system should support a trekking-specific weight profile, but avoid making the preference model too complicated for users.
+Interest carries half the weight because personalisation is the purpose of the planner, and the other factors separate places that match equally well. Places whose interest is already covered at a destination are also held back, so one type of place does not fill the trip.
+
+**Trip recommendations** (`PreferenceScorer::DEFAULT_WEIGHTS`) rank whole destinations and treks: interest 30%, priority 15%, prominence 15%, budget 15%, trip-length convenience 10%, travel pace 10%, environment 5%.
+
+Weights are configurable by the developer, not by the traveller.
 
 ### Formula
 
@@ -661,7 +666,7 @@ Test whether the ranking changes appropriately when:
 - The user changes selected interests.
 - A user marks a place as must-visit.
 - The budget becomes stricter.
-- Travel pace changes.
+- A place has already been visited.
 - Attraction data changes.
 
 ## 7.3 Primary Algorithm 2: TSP with 2-opt Heuristic
@@ -698,7 +703,7 @@ Accept the change when it reduces the total route cost and does not violate fixe
 ### Practical implementation steps
 1. Receive the selected attraction IDs and start/end location.
 2. Build or retrieve a cost matrix.
-3. Generate an initial feasible route, such as nearest-neighbor or the selected input order.
+3. Generate an initial feasible route with nearest neighbor.
 4. Iterate through valid pairs of edges.
 5. Calculate the change in route cost.
 6. Apply improving 2-opt swaps.
@@ -726,33 +731,20 @@ Improvement(\%)=\frac{InitialCost-OptimizedCost}{InitialCost}\times100
 
 If initial cost is zero, do not calculate the percentage.
 
-## 7.4 Supporting Algorithm: Dijkstra's Shortest Path
+## 7.4 Supporting algorithms
 
-### Purpose
-Find a minimum-cost path between two nodes in the application's own weighted graph.
+### 0/1 Knapsack
+Chooses the set of optional attractions with the highest total suitability that fits the budget left after must-visit admissions and the travel reserve. Costs are integers in minor currency units.
 
-### Graph representation
-- Nodes represent supported places, transport hubs, trailheads or curated stage locations.
-- Edges represent supported connections.
-- Each edge stores distance, estimated duration, transport mode, segment type and source.
+### Geographic clustering
+Splits the selected places into day groups so that places close to each other are visited together, respecting fixed dates, must-visit places and the daily visit limit.
 
-### Edge weight
-Allow a selected metric:
-- Travel time.
-- Distance.
-- Another configured non-negative cost.
+### Haversine formula
+Straight-line distance between two coordinates. Used for proximity checks and labelled estimates only (see 7.6).
 
-The default for itinerary route optimization should be travel time when reliable time data exists. Do not mix minutes and kilometers in one cost matrix.
+Road distance and duration come from OSRM, an external routing service. Do not claim that the project implemented OSRM's internal routing algorithm.
 
-### Implementation requirements
-- Implement Dijkstra in the PHP backend for the application's curated graph.
-- Use non-negative edge weights.
-- Return path node IDs, total cost and edge details.
-- Handle disconnected nodes and no-path results.
-- Add tests with known small graphs.
-
-### Distinction from OSRM
-Dijkstra is the project's own secondary graph algorithm. OSRM is an external road-routing service that returns supported road routes and metrics. Do not claim that the project implemented OSRM's internal routing algorithm.
+---
 
 ## 7.5 Scheduling procedure (system functionality, not a separate headline algorithm)
 
@@ -806,7 +798,7 @@ Process:
 4. Calculate remaining time for the current day.
 5. Retrieve eligible remaining and optional attractions.
 6. Recalculate Weighted Scoring for remaining candidates if selection changes are needed.
-7. Recalculate supported path costs.
+7. Recalculate supported travel costs.
 8. Reapply TSP with 2-opt to the remaining eligible stops.
 9. Reschedule the remaining stops.
 10. Recalculate estimated remaining expenses.
@@ -827,7 +819,6 @@ Never delete completed visits or overwrite the historical itinerary version.
 | Leaflet.js | Interactive map display, markers, layers and popups | It is a map-rendering library, not a routing engine |
 | OpenStreetMap | Base geographic map data and suitable tile source | Follow attribution and tile usage policy |
 | OSRM | Supported road route geometry, distance and duration | Do not assume pedestrian or mountain trail coverage |
-| PHP + MySQL graph | Project-owned graph used by Dijkstra | Only covers curated nodes and edges entered into the system |
 | Curated trekking stages | Ordered trekking places and stage metadata | Not turn-by-turn trail navigation |
 
 ## 8.2 Segment types
@@ -1509,23 +1500,8 @@ Use the same authentication system with role-based authorization. Do not create 
 - Effective dates.
 - Source and notes.
 
-### A-08 Graph node management
-- Node linked to destination/attraction/transport hub.
-- Node type.
-- Active status.
-
-### A-09 Graph edge management
-- Origin node.
-- Destination node.
-- Segment type.
-- Transport mode.
-- Distance.
-- Duration.
-- Cost.
-- Directionality.
-- Source.
-- Last verified date.
-- Active status.
+### A-08 and A-09 Graph management (not used)
+The project has no application-owned road graph.
 
 ### A-10 Trekking route management
 - Route name.
@@ -1760,7 +1736,6 @@ Main relationships:
 - One destination has many attractions.
 - Attractions can have many categories/tags through junction tables.
 - One attraction has many opening-hour records.
-- Graph nodes connect through graph edges.
 - A trekking route has many ordered stages.
 - A stage references from/to places and optional overnight locations.
 - A destination may have many occasions/events.
@@ -1954,6 +1929,8 @@ Examples: bus, taxi, private_vehicle, ride_sharing, walking.
 
 ### 12. `graph_nodes`
 
+**Not used:** the table exists in the migrations, but no feature reads or writes it.
+
 | Field | Type | Constraints / purpose |
 |---|---|---|
 | id | BIGINT UNSIGNED | PK |
@@ -1968,6 +1945,8 @@ Examples: bus, taxi, private_vehicle, ride_sharing, walking.
 | updated_at | DATETIME | |
 
 ### 13. `graph_edges`
+
+**Not used:** the table exists in the migrations, but no feature reads or writes it.
 
 | Field | Type | Constraints / purpose |
 |---|---|---|
@@ -2338,8 +2317,6 @@ This table supports algorithm evaluation and project demonstration. Do not store
 - A stop should reference an attraction or trekking stage when it is not a custom stop.
 - A completed visit must not be silently reset by replanning.
 - A saved place must be unique per user and attraction.
-- Graph edges must reference valid nodes.
-- Graph edge weights used by Dijkstra must be non-negative.
 - Trekking stage order must be unique within its route.
 - Currency values must be stored with a currency code.
 - Use database transactions when creating and activating a new itinerary version.
@@ -2355,7 +2332,6 @@ At minimum:
 - `itinerary_versions(trip_id, version_number)` unique.
 - `itinerary_days(itinerary_version_id, itinerary_date)`.
 - `itinerary_stops(itinerary_day_id, stop_order)`.
-- `graph_edges(from_node_id, to_node_id, is_active)`.
 - `saved_places(user_id, attraction_id)` unique.
 - `expense_records(trip_id, expense_date)`.
 - `occasion_events(start_date, end_date, destination_id)`.
@@ -2391,8 +2367,6 @@ Use the framework already approved or established in the project. If Laravel is 
 - Trip Management Module.
 - Preference Module.
 - Weighted Scoring Module.
-- Graph Module.
-- Dijkstra Module.
 - OSRM Routing Adapter.
 - TSP 2-opt Route Optimization Module.
 - Itinerary Scheduling Module.
@@ -2412,8 +2386,6 @@ Keep algorithm code independent of controllers and page templates.
 
 Example service responsibilities:
 - `AttractionScoringService`: normalize factors, calculate weights and rank attractions.
-- `GraphService`: load supported nodes and edges.
-- `DijkstraService`: calculate graph shortest paths.
 - `RoutingService`: call OSRM for supported road segments and normalize results.
 - `RouteOptimizationService`: build initial route and apply 2-opt.
 - `ItinerarySchedulingService`: assign ordered stops to days and times.
@@ -2437,7 +2409,6 @@ app/
   Models/
   Services/
     AttractionScoringService.php
-    DijkstraService.php
     RouteOptimizationService.php
     ItinerarySchedulingService.php
     CostEstimationService.php
@@ -2556,23 +2527,6 @@ Every attraction should have:
 - Source.
 - Last verified date.
 
-Every graph edge should have:
-- From node.
-- To node.
-- Segment type.
-- Distance and/or duration.
-- Transport mode where applicable.
-- Source and last verified date.
-
-Every trekking stage should have:
-- Route.
-- Stage order.
-- From and to place.
-- Approximate distance and walking duration if verified.
-- Elevation gain/loss if verified.
-- Overnight point where relevant.
-- Source and last verified date.
-
 ## 17.3 Data quality labels
 
 Use:
@@ -2627,12 +2581,9 @@ Do not invent ratings, opening hours, route distances, accommodation availabilit
 
 ## 18.3 Secondary algorithm tests
 
-Dijkstra:
-- Shortest known path is returned.
-- Disconnected graph returns no path.
-- Zero-weight edge is handled if allowed.
-- Negative weights are rejected.
-- Different edge metrics are not mixed.
+Knapsack and clustering:
+- Selection stays within the budget and matches an exhaustive search on small cases.
+- Nearby places are grouped together and every must-visit place is kept.
 
 Scheduling:
 - Opening-hour constraints are respected.
@@ -2713,7 +2664,7 @@ Measure:
 - Initial route cost versus 2-opt optimized route cost.
 - Percentage route-cost improvement.
 - 2-opt execution time for selected stop counts.
-- Dijkstra path correctness on test graphs.
+- Knapsack selection correctness on small test cases.
 - Number of scheduled attractions.
 - Number of unscheduled attractions and reasons.
 - Schedule feasibility.
@@ -2766,7 +2717,7 @@ Recommended order:
 4. Discovery and saved places.
 5. Trip creation and preferences.
 6. Weighted Scoring implementation.
-7. Graph data and Dijkstra support.
+7. Knapsack selection and geographic grouping.
 8. OSRM routing adapter for supported road segments.
 9. TSP 2-opt implementation.
 10. Scheduling procedure.
@@ -2832,7 +2783,6 @@ To keep the project achievable, implement in priority order.
 - Admin CRUD for essential reference data.
 
 ## Strong supporting features
-- Dijkstra on curated graph.
 - Trekking route/stage workflow.
 - Verified occasions.
 - Actual expense recording.
@@ -2863,7 +2813,7 @@ The project is ready for final evaluation when:
 3. A traveler can create a city or trekking trip with dates, budget, interests and availability.
 4. Weighted Scoring ranks attractions and provides understandable reasons.
 5. TSP with 2-opt improves or retains the initial route cost for a valid test case.
-6. Dijkstra returns correct paths on the application's supported graph.
+6. Knapsack selection stays within budget and places are grouped into sensible days.
 7. The scheduler creates day-and-time plans while respecting configured constraints or clearly reports infeasibility.
 8. The system calculates estimated trip expenses and labels them as estimates.
 9. The calendar shows itinerary activities on their planned dates and displays only stored occasions.
@@ -2871,7 +2821,7 @@ The project is ready for final evaluation when:
 11. The traveler can manually record progress without mandatory GPS.
 12. The traveler can report a disruption and receive a revised itinerary.
 13. Completed activities and old itinerary versions remain preserved.
-14. Admin can maintain the essential destination, attraction, transport, graph and trekking data.
+14. Admin can maintain the essential destination, attraction, transport and trekking data.
 15. Core screens work at mobile, tablet, laptop and desktop widths.
 16. The application does not offer booking, reservation or payment functionality.
 
@@ -2881,7 +2831,7 @@ The project is ready for final evaluation when:
 
 Use this concise description consistently in the project report and defense:
 
-**Smart Trip Planner is a responsive web-based system that generates personalized multi-day travel itineraries by ranking attractions according to user preferences, optimizing the visiting sequence, scheduling activities within available dates and hours, and estimating trip expenses. The system uses the Weighted Scoring Algorithm and TSP with the 2-opt heuristic as its two primary algorithms. Supporting procedures include Dijkstra's shortest path on a curated travel graph, constraint-based scheduling, cost estimation and dynamic replanning. It supports city travel and selected hiking/trekking itineraries, with manual trip-progress updates and no mandatory live GPS. The system is an itinerary planning and estimation platform, not a booking or payment service.**
+**Smart Trip Planner is a responsive web-based system that generates personalized multi-day travel itineraries by ranking attractions according to user preferences, optimizing the visiting sequence, scheduling activities within available dates and hours, and estimating trip expenses. The system uses the Weighted Scoring Algorithm and TSP with the 2-opt heuristic as its two primary algorithms. Supporting techniques include 0/1 knapsack budget selection, geographic clustering, Haversine distance, constraint-based scheduling, cost estimation and dynamic replanning. It supports city travel and selected hiking/trekking itineraries, with manual trip-progress updates and no mandatory live GPS. The system is an itinerary planning and estimation platform, not a booking or payment service.**
 
 ## 22.1 Explain the algorithms in defense
 
@@ -2889,7 +2839,7 @@ Use this concise description consistently in the project report and defense:
 
 **TSP with 2-opt:** “After selecting suitable attractions, the system creates an initial visiting order and applies the 2-opt heuristic to improve the route by replacing inefficient pairs of connections. The goal is to reduce the total supported travel cost, such as travel time or distance.”
 
-**Dijkstra (secondary):** “The system also uses Dijkstra's algorithm on its own curated weighted graph to calculate a shortest supported path between graph nodes. It is a supporting graph algorithm, while the two primary algorithms remain Weighted Scoring and TSP with 2-opt.”
+**Supporting algorithms:** “A 0/1 knapsack picks the optional places that fit the budget, geographic clustering groups nearby places into the same day, and the Haversine formula estimates straight-line distance for proximity checks. Nearest neighbor provides the starting route for 2-opt.”
 
 ## 22.2 What the project does not claim
 
@@ -2913,7 +2863,7 @@ Its two primary algorithms are:
 1. **Weighted Scoring Algorithm** for preference-based attraction ranking.
 2. **TSP with 2-opt Heuristic** for improving the visiting order of selected attractions.
 
-Its secondary supporting techniques include Dijkstra's shortest path on a curated graph, constraint-based day/time scheduling, Haversine proximity estimation, expense aggregation and dynamic replanning.
+Its supporting techniques include 0/1 knapsack budget selection, geographic clustering, constraint-based day/time scheduling, Haversine proximity estimation, expense aggregation and dynamic replanning.
 
 The system converts traveler preferences and trip constraints into a structured itinerary with ordered places, dates, times, supported route information and estimated expenses. It allows manual progress updates and regenerates the remaining plan when disruptions occur.
 
